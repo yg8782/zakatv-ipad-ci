@@ -1,0 +1,5 @@
+build/
+*.xcworkspace/xcuserdata/
+.DS_Store
+Resources/sources.json
+Resources/app-config.json

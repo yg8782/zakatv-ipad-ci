@@ -1,0 +1,167 @@
+name: Build ZakaTV iPad
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'Sources/**'
+      - 'Resources/**'
+      - 'project.yml'
+      - '.github/workflows/build-ipa.yml'
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 70
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@v4
+
+      - name: 选 Xcode
+        run: |
+          set -e
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          elif [ -d /Applications/Xcode_16.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.3.app
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: 装 xcodegen
+        run: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: 缓存 SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: 取清单与配置（不进代码库）
+        run: |
+          set -e
+          curl -fsSL -o Resources/sources.json https://zakatv-src.web.zaka.live/sources.json
+          curl -fsSL -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json
+          echo "清单: $(wc -c < Resources/sources.json) 字节"
+          python3 -c "import json;d=json.load(open('Resources/sources.json'));print('清单 v',d['version'],'台数',sum(len(g['channels']) for g in d['groups']))"
+
+      - name: 生成 Xcode 工程
+        run: |
+          set -e
+          grep -m1 'MARKETING_VERSION' project.yml || true
+          echo "Swift 文件: $(find Sources -name '*.swift' | wc -l | tr -d ' ')"
+          xcodegen generate --spec project.yml
+          ls -d ZakaTVIPad.xcodeproj
+
+      - name: 解析解码库
+        run: |
+          set -e
+          xcodebuild -resolvePackageDependencies \
+            -project ZakaTVIPad.xcodeproj \
+            -scheme ZakaTVIPad \
+            -derivedDataPath "$PWD/build" || true
+          find build/SourcePackages/artifacts -maxdepth 3 -name "*.framework" -type d 2>/dev/null | sed 's#.*/##' | sort -u || true
+
+      - name: 修复解码库最低系统版本
+        run: |
+          set -e
+          python3 scripts/fix_minos.py "$PWD/build/SourcePackages/artifacts"
+
+      - name: 编译 arm64 Release
+        run: |
+          set +e
+          xcodebuild \
+            -project ZakaTVIPad.xcodeproj \
+            -scheme ZakaTVIPad \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet build > /tmp/build.log 2>&1
+          RC=$?
+          cp /tmp/build.log build.log
+          echo "编译退出码: $RC"
+          APP_BIN=$(find build/Build/Products/Release-iphoneos -maxdepth 2 -name "ZakaTV" -type f 2>/dev/null | head -1)
+          if [ -n "$APP_BIN" ]; then
+            echo "产物架构: $(lipo -archs "$APP_BIN" 2>/dev/null)"
+          fi
+          if [ "$RC" -ne 0 ]; then
+            echo "==== 错误行 ===="
+            ERR=$(grep -E "error:" /tmp/build.log | sort -u | head -60)
+            if [ -n "$ERR" ]; then
+              echo "$ERR"
+            else
+              tail -60 /tmp/build.log
+            fi
+            exit 1
+          fi
+          echo "编译通过"
+
+      - name: 打包 ipa
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          test -n "$APP"
+          python3 scripts/fix_minos.py "$APP/Frameworks"
+          rm -rf Payload ZakaTV.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry ZakaTV.ipa Payload
+          rm -rf Payload
+          ls -lh ZakaTV.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" || true
+
+      - name: 上传成品
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZakaTV-ipa
+          path: |
+            ZakaTV.ipa
+            build.log
+          if-no-files-found: error
+
+      - name: 发到 Release（仅本人可见）
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" 2>/dev/null || echo "0")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" 2>/dev/null || echo "0")
+          TAG="v${VER}-${BUILD}"
+          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "$TAG" ZakaTV.ipa --title "ZakaTV ${VER} (${BUILD})" --notes "自动构建 ${GITHUB_SHA:0:7}" || true
+
+      - name: 失败也留日志
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore

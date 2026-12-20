@@ -1,0 +1,120 @@
+import Foundation
+
+// MARK: - 清单数据结构（与线上 sources.json 一致）
+
+struct SrcDTO: Codable {
+    var url: String?
+    var label: String?
+    var verified: Bool?
+    var ipv6: Bool?
+    var unicom: Bool?
+    var ms: Double?
+    var tier: Int?
+    var noaudio: Bool?
+}
+
+struct ChannelDTO: Codable, Identifiable, Hashable {
+    var id: String = ""
+    var name: String = ""
+    var gw: String?
+    var group: String?
+    var note: String?
+    var sources: [SrcDTO] = []
+
+    static func == (a: ChannelDTO, b: ChannelDTO) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+struct GroupDTO: Codable, Identifiable, Hashable {
+    var id: String = ""
+    var name: String = ""
+    var channels: [ChannelDTO] = []
+
+    static func == (a: GroupDTO, b: GroupDTO) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+struct PlaylistDTO: Codable {
+    var version: Int = 0
+    var updated: String?
+    var note: String?
+    var groups: [GroupDTO] = []
+}
+
+// MARK: - 清单仓库：内置一份 + 线上更新一份
+
+enum SourceRepo {
+
+    static func decode(_ data: Data) -> PlaylistDTO? {
+        guard let p = try? JSONDecoder().decode(PlaylistDTO.self, from: data), !p.groups.isEmpty else { return nil }
+        return p
+    }
+
+    static func builtin() -> PlaylistDTO {
+        guard let url = Bundle.main.url(forResource: "sources", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let p = decode(data) else {
+            return PlaylistDTO(version: 0, updated: nil, note: nil, groups: [])
+        }
+        return p
+    }
+
+    static var remoteCacheURL: URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("remote_sources.json")
+    }
+
+    static func remoteCached(builtinVersion: Int) -> PlaylistDTO? {
+        guard let data = try? Data(contentsOf: remoteCacheURL),
+              let p = decode(data), p.version >= builtinVersion else { return nil }
+        return p
+    }
+
+    /// 拉线上清单（版本不低于本地才用）
+    static func fetchRemote() async -> PlaylistDTO? {
+        guard let url = URL(string: "https://zakatv-src.web.zaka.live/sources.json") else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 12
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+            guard let p = decode(data) else { return nil }
+            try? data.write(to: remoteCacheURL)
+            return p
+        } catch {
+            return nil
+        }
+    }
+}
+
+// MARK: - 设置
+
+enum Prefs {
+    private static let d = UserDefaults.standard
+
+    static var favorites: Set<String> {
+        get { Set(d.stringArray(forKey: "fav.ids") ?? []) }
+        set { d.set(Array(newValue), forKey: "fav.ids") }
+    }
+
+    static var adultPass: String {
+        get { d.string(forKey: "adult.pass") ?? "" }
+        set { d.set(newValue, forKey: "adult.pass") }
+    }
+
+    static var lastGroup: String {
+        get { d.string(forKey: "last.group") ?? "taiwan" }
+        set { d.set(newValue, forKey: "last.group") }
+    }
+
+    static var lastChannel: String {
+        get { d.string(forKey: "last.channel") ?? "" }
+        set { d.set(newValue, forKey: "last.channel") }
+    }
+
+    static var volume: Double {
+        get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
+        set { d.set(newValue, forKey: "volume") }
+    }
+}
