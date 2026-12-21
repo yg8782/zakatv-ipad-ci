@@ -1,0 +1,42 @@
+name: Probe GW2
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'probe/urls_gw2.txt'
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl imagemagick
+      - name: probe
+        run: python3 probe/probe3.py probe/urls_gw2.txt 20 2>&1 | tail -20
+      - name: frames
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          try: d=json.load(open('probe/urls_gw2.txt.result.json'))
+          except Exception: d=[]
+          ok=[x['url'] for x in d if x['ok']]
+          open('probe/gw2_ok.txt','w').write("\n".join(ok)+"\n")
+          print(len(d), len(ok))
+          PY
+          mkdir -p probe/frames2; i=0
+          while read u; do [ -z "$u" ] && continue; i=$((i+1)); n=$(printf "%03d" $i)
+            timeout 45 ffmpeg -hide_banner -nostdin -v error -user_agent "Mozilla/5.0" -rw_timeout 10000000 -ss 8 -i "$u" -frames:v 1 -vf scale=480:-1 -y probe/frames2/g$n.jpg 2>/dev/null || true
+            echo "$n $u" >> probe/frames2/index.txt
+          done < probe/gw2_ok.txt
+      - name: save
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@local
+          cp probe/urls_gw2.txt.result.json probe/result_gw2.json 2>/dev/null || true
+          git add -f probe/result_gw2.json probe/gw2_ok.txt probe/frames2 2>/dev/null || true
+          git commit -q -m "gw2 $(date -u +%H%M)" 2>/dev/null || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main 2>/dev/null; git push -q 2>/dev/null && break; sleep 5; done
