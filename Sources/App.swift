@@ -296,8 +296,6 @@ struct PlayerPane: View {
     @ObservedObject private var engine: MPVEngine
     /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
     @State private var chromeHidden = false
-    /// 画面铺满（等比放大、裁掉多余边缘）/ 适应（完整显示、留黑边）
-    @State private var fill = Prefs.fillScreen
     @State private var hideToken = 0
 
     init(store: LiveStore, showLists: Binding<Bool>) {
@@ -313,8 +311,8 @@ struct PlayerPane: View {
             ZStack {
                 Color.black
 
-                // 画面：**永远按视频宽高比等比缩放**。
-                // 铺满 = 放大到溢出容器（多出来的边由 .clipped 裁掉），适应 = 缩到装得下。
+                // 画面：**永远按视频宽高比等比放大到溢出容器**（多出来的边由 .clipped 裁掉）。
+                // 没有「适应」这一说了 —— 不再留黑边、也没有铺满/适应的切换按钮。
                 // 内核那边固定等比出画（panscan=0），所以不管屏幕是 4:3 还是 16:10，都不可能被拉扁。
                 MPVSurface(engine: engine)
                     .frame(width: surfaceSize(in: geo.size).width,
@@ -322,10 +320,9 @@ struct PlayerPane: View {
                     .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     .allowsHitTesting(false)
 
-                // 点画面：显示 / 收起控制条；双击：铺满 / 适应
+                // 点画面：显示 / 收起控制条
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { toggleFill() }
                     .onTapGesture { toggleChrome() }
 
                 if showLoading {
@@ -341,30 +338,6 @@ struct PlayerPane: View {
                             .padding(.horizontal, 24)
                     }
                     .allowsHitTesting(false)
-                }
-
-                // 全屏时右下角这颗：放在最上层（最后一个），点它一定先吃到
-                if chromeHidden {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Button { showChrome() } label: {
-                                Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .frame(width: 60, height: 60)
-                                    .background(Color.black.opacity(0.45))
-                                    .clipShape(Circle())
-                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .padding(.trailing, 22)
-                            .padding(.bottom, 22)
-                        }
-                    }
-                    .transition(.opacity)
                 }
 
                 VStack(spacing: 0) {
@@ -455,23 +428,6 @@ struct PlayerPane: View {
                         .buttonStyle(.plain)
                         .disabled(store.sourceCount <= 1)
 
-                        Button { toggleFill() } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: fill
-                                      ? "rectangle.inset.filled"
-                                      : "rectangle.expand.vertical")
-                                    .font(.system(size: 15))
-                                Text(fill ? "铺满" : "适应")
-                                    .font(.system(size: 14, weight: .medium))
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 46)
-                            .background(Color.white.opacity(0.18))
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-
                         if let c = store.current {
                             Button { store.toggleFav(c) } label: {
                                 Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
@@ -509,39 +465,27 @@ struct PlayerPane: View {
         // 画面铺到整屏（含状态栏那一块）
         .ignoresSafeArea()
         .onAppear {
-            engine.setFill(fill)
+            engine.setFill(true)
             // 起台就是全屏：只留画面，点一下才出控制条
             if store.current != nil { chromeHidden = true }
         }
         .onChange(of: store.current?.id) { _ in
             guard store.current != nil else { return }
-            // 点开台 → 收列表、进全屏、铺满（用户要的就是「一打开就占满整屏」）
+            // 点开台 → 收列表、进全屏（画面永远铺满，没有开关了）
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
-            if !fill {
-                fill = true
-                Prefs.fillScreen = true
-                engine.setFill(true)
-            }
+            engine.setFill(true)
             chromeHidden = true
         }
     }
 
-    /// 画面尺寸：按视频宽高比等比缩放。铺满就放大到溢出（多出的边被裁掉），适应就缩到装得下。
-    /// 这是「铺满之后脸是扁的」的根治办法 —— 比例算死，永远不拉伸。
+    /// 画面尺寸：按视频宽高比等比放大到溢出容器，多出来的边由外层 .clipped 裁掉。
+    /// 比例算死，永远不拉伸；也不会出现「画面缩在中间、四周黑边」。
     private func surfaceSize(in container: CGSize) -> CGSize {
         let vw = CGFloat(max(engine.videoWidth, 0))
         let vh = CGFloat(max(engine.videoHeight, 0))
         guard vw > 0, vh > 0, container.width > 1, container.height > 1 else { return container }
-        let sc = fill ? max(container.width / vw, container.height / vh)
-                      : min(container.width / vw, container.height / vh)
+        let sc = max(container.width / vw, container.height / vh)
         return CGSize(width: vw * sc, height: vh * sc)
-    }
-
-    private func toggleFill() {
-        fill.toggle()
-        Prefs.fillScreen = fill
-        engine.setFill(fill)
-        if chromeHidden == false { scheduleHide() }
     }
 
     private func toggleChrome() {
