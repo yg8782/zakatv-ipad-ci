@@ -17,7 +17,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
       - name: 探测
         run: |
-          python3 probe/probe_url.py probe/urls.txt 8 2>&1 | tee probe/result.log
+          python3 probe/probe2.py probe/urls.txt 8 2>&1 | tee probe/result.log
           echo "=== 结果已存 ==="
           tail -3 probe/result.log
       - name: 回写结果
