@@ -119,6 +119,12 @@ enum Prefs {
         set { d.set(newValue, forKey: "remote.checked") }
     }
 
+    /// 上次「这台全不通 → 立刻去线上看新地址」的时间（60 秒冷却，别一直点一直拉）
+    static var remoteTriedAt: Date {
+        get { d.object(forKey: "remote.tried") as? Date ?? .distantPast }
+        set { d.set(newValue, forKey: "remote.tried") }
+    }
+
     static var volume: Double {
         get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
         set { d.set(newValue, forKey: "volume") }

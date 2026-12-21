@@ -42,6 +42,8 @@ final class LiveStore: ObservableObject {
     /// 点「换源」时跳过前面几条，直接从下一条开始
     private var skipSources = 0
     private var refreshing = false
+    /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
+    private var gwDropped = false
 
     init() {
         let builtin = SourceRepo.builtin()
@@ -185,6 +187,7 @@ final class LiveStore: ObservableObject {
         Prefs.lastChannel = ch.id
         retryRound = 0
         skipSources = 0
+        gwDropped = false
         playGen += 1
         let gen = playGen
         playTask?.cancel()
@@ -333,6 +336,30 @@ final class LiveStore: ObservableObject {
         }
 
         if gen != playGen { return }
+
+        // 全都不通时，先把这台的网关地址作废、现问一个当前 key 再试一次。
+        // 成人台每台只有这一个入口，拿 15 分钟前的地址重试一百次也是同一条死链。
+        if !gwDropped, let gw = ch.gw, !gw.isEmpty {
+            gwDropped = true
+            GwResolver.shared.drop(gw)
+            Diag.shared.add("\(ch.name)：全都不通 → 丢掉网关旧地址，现问一次")
+            status = "重新问网关要当前地址…"
+            if let fresh = await GwResolver.shared.resolveWithin(gw, seconds: 5) {
+                if gen != playGen { return }
+                Fast.shared.clearBads(for: ch.id)
+                engine.load(url: fresh)
+                let w = await waitFirstFrame(gen, url: fresh, timeout: 7.0, quickProbe: true)
+                if gen != playGen { return }
+                if w.got {
+                    Fast.shared.remember(ch.id, fresh)
+                    status = "播放中 · 网关当前地址"
+                    Diag.shared.add("\(ch.name)：出画面 ✔（网关新地址）")
+                    if await monitor(gen) { return }
+                }
+            }
+        }
+
+        if gen != playGen { return }
         status = "这台这会儿源站没给数据，过一会儿再点一次"
         if await refreshThenReplay(ch, gen) { return }
         if gen != playGen { return }
@@ -422,24 +449,41 @@ final class LiveStore: ObservableObject {
     @discardableResult
     private func maybeRefreshRemote(_ ch: ChannelDTO) async -> Bool {
         guard !refreshing else { return false }
-        let since = Date().timeIntervalSince(Prefs.remoteChecked)
-        guard since > 6 * 3600 else { return false }
+        // 以前这里卡 6 小时：一小时内点十几次都是同一批死地址，用户看到的就是「永远播不出来」。
+        // 现在 60 秒冷却 —— 源站一换地址，下一次点开就跟上。
+        let since = Date().timeIntervalSince(Prefs.remoteTriedAt)
+        guard since > 60 else { return false }
         refreshing = true
-        Prefs.remoteChecked = Date()
+        Prefs.remoteTriedAt = Date()
         defer { refreshing = false }
-        guard let remote = await SourceRepo.fetchRemote(), remote.version > playlist.version else { return false }
-        playlist = remote
-        Diag.shared.add("线上清单已自动更新 v\(remote.version) · \(channels.count) 台")
-        return true
+        guard let remote = await SourceRepo.fetchRemote() else { return false }
+        if remote.version >= playlist.version {
+            if remote.version > playlist.version {
+                playlist = remote
+                Diag.shared.add("线上清单已自动更新 v\(remote.version) · \(channels.count) 台")
+            }
+            return true
+        }
+        return false
     }
 
-    /// 清单换新了就用新清单里同一个台按新地址重开（旧对象带着旧地址，不换等于没用上新清单）
+    /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
+    /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
     @discardableResult
     private func refreshThenReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
         guard await maybeRefreshRemote(ch) else { return false }
         guard gen == playGen else { return true }
-        guard let fresh = channels.first(where: { $0.id == ch.id }) else { return true }
-        status = "源清单已更新到 v\(playlist.version)，按新地址重开"
+        guard let fresh = channels.first(where: { $0.id == ch.id })
+                ?? channels.first(where: { $0.name == ch.name }) else { return false }
+        let oldURLs = Set(ch.sources.compactMap { $0.url })
+        let newURLs = Set(fresh.sources.compactMap { $0.url })
+        guard oldURLs != newURLs || (fresh.gw ?? "") != (ch.gw ?? "") else {
+            Diag.shared.add("\(ch.name)：线上清单没换地址，不原地空转")
+            return false
+        }
+        Fast.shared.clearBads(for: ch.id)
+        status = "线上已换地址，按最新源重开"
+        Diag.shared.add("\(ch.name)：线上地址有变化，按最新源重开")
         play(fresh)
         return true
     }
@@ -483,9 +527,13 @@ final class LiveStore: ObservableObject {
         var ranked: [(url: String, rank: Int, idx: Int)] = []
         for (i, s) in ch.sources.enumerated() {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
+            // 本机没有 IPv6 就别拿它的地址去撞：连不上还白占一截超时
+            if s.ipv6 == true && !Net6.available { continue }
             let label = s.label ?? ""
             let rank: Int
-            if label.contains("待测") {
+            if s.ipv6 == true {
+                rank = 1                      // 有 IPv6 时正常参与，实测过的直链仍排它前面
+            } else if label.contains("待测") {
                 rank = 2
             } else if label.contains("已验") || label.contains("实测") || label.contains("网关直链") || label.contains("网关入口") {
                 rank = 0

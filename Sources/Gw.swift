@@ -10,7 +10,9 @@ final class GwResolver {
 
     /// 网关入口（随包兜底一份，运行时可从站点刷新）
     private var base: String { AppConfig.gwBase }
-    private let ttl: TimeInterval = 90 * 60
+    /// key 轮换比这快得多。以前存 90 分钟，等于把一份可能已经作废的地址当命根子用一整集；
+    /// 现在 15 分钟重问，而且播不出来会主动丢掉（drop）立刻问当前 key。
+    private let ttl: TimeInterval = 15 * 60
     private var cache: [String: (url: String, at: Date)] = [:]
     private var inflight: [String: Task<String?, Never>] = [:]
     private let lock = NSLock()
@@ -61,6 +63,14 @@ final class GwResolver {
         guard !base.isEmpty else { return nil }
         let (s, id) = Self.split(gw)
         return base + id + "&s=" + String(s)
+    }
+
+    /// 丢掉这台记着的地址。播不出来时必须调：否则下一次起播还是拿同一条死地址，
+    /// 重试几次都一模一样 —— 成人台每台只有这一个入口，key 一换就整台黑。
+    func drop(_ gw: String) {
+        lock.lock()
+        cache[gw] = nil
+        lock.unlock()
     }
 
     /// 最多等 seconds 秒的解析：切换台时不为了网关把用户挂在「正在找线路」上。
