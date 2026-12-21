@@ -149,27 +149,31 @@ final class MPVEngine: ObservableObject {
         mpv_set_option_string(h, "gpu-api", "vulkan")
         mpv_set_option_string(h, "gpu-context", "moltenvk")
 
-        // 解码：iPad 上走 VideoToolbox 硬解
+        // 解码：默认走 VideoToolbox 硬解。裸流（辽宁那批组播转单播）在 load() 里会切成软解 ——
+        // VideoToolbox 遇到丢包造成的坏帧不会自愈，会一直花到下一个关键帧（这就是「打开就花屏」）。
         mpv_set_option_string(h, "hwdec", "videotoolbox")
         mpv_set_option_string(h, "hwdec-codecs", "h264,hevc,prores")
 
-        // 直播缓存：给一点余量，断一下不至于直接黑
+        // 直播缓存：以前给了 20 秒。直播流一卡就要追回 20 秒的积压，表现就是「卡住就一直卡」，
+        // 追不上还会来回抖。8 秒足够扛家宽抖动，追起来也快。
         mpv_set_option_string(h, "cache", "yes")
-        mpv_set_option_string(h, "cache-secs", "20")
-        mpv_set_option_string(h, "demuxer-max-bytes", "96MiB")
-        mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB")
-        mpv_set_option_string(h, "demuxer-readahead-secs", "20")
+        mpv_set_option_string(h, "cache-secs", "8")
+        mpv_set_option_string(h, "demuxer-max-bytes", "64MiB")
+        mpv_set_option_string(h, "demuxer-max-back-bytes", "8MiB")
+        mpv_set_option_string(h, "demuxer-readahead-secs", "8")
         mpv_set_option_string(h, "demuxer-seekable-cache", "yes")
         mpv_set_option_string(h, "cache-pause-initial", "no")
-        mpv_set_option_string(h, "cache-pause-wait", "2")
+        mpv_set_option_string(h, "cache-pause-wait", "1")
 
         mpv_set_option_string(h, "framedrop", "decoder+vo")
-        mpv_set_option_string(h, "video-sync", "audio")
+        // 直播流的音频时间戳本来就抖（尤其组播转单播）。video-sync=audio 会不停等音频、追音频，
+        // 看着就是一顿一顿。desync 让画面跟着解码走，不追音频 —— 音画最多差几十毫秒，感觉不到。
+        mpv_set_option_string(h, "video-sync", "desync")
         mpv_set_option_string(h, "interpolation", "no")
         mpv_set_option_string(h, "stream-buffer-size", "2MiB")
 
         mpv_set_option_string(h, "hls-bitrate", "max")
-        mpv_set_option_string(h, "network-timeout", "15")
+        mpv_set_option_string(h, "network-timeout", "10")
         mpv_set_option_string(h, "stream-lavf-o",
                               "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
 
@@ -248,6 +252,18 @@ final class MPVEngine: ObservableObject {
         videoHeight = 0
         loadAt = Date()
         endedSeq = 0
+
+        // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
+        //
+        // ① 软解。VideoToolbox 碰到 TCP 丢包造成的坏帧不会自愈，会一直花到下一个关键帧 ——
+        //    家宽转发的裸流丢包本来就常见，所以一打开就花。软解遇到坏帧丢掉接着解，画面很快自己回来。
+        //    iPad 软解 1080p 毫无压力，代价只是耗电。
+        // ② 明确按 mpegts 解。`/rtp/232.0.0.154:1234` 没有扩展名，以前全靠 lavf 自己 probe，
+        //    猜偏了就是花屏或时长错乱。
+        let raw = Net.isRaw(url)
+        setProp("hwdec", raw ? "no" : "videotoolbox")
+        setProp("demuxer-lavf-format", raw ? "mpegts" : "")
+
         guard let h = mpv else {
             // 内核还在起：以前这里直接 return，loadfile 就丢了，
             // 用户看到的是「正在找线路」直到超时换源（第一台几乎必踩）。
@@ -375,6 +391,13 @@ final class MPVEngine: ObservableObject {
     }
 
     // MARK: mpv 底层
+
+    /// 运行时改属性（mpv_set_option_* 只能在 initialize 之前用）。
+    /// hwdec / demuxer-lavf-format 都是可写属性，改了对下一次 loadfile 生效。
+    private func setProp(_ name: String, _ value: String) {
+        guard let h = mpv else { return }
+        _ = mpv_set_property_string(h, name, value)
+    }
 
     @discardableResult
     private func command(_ args: [String]) -> Int32 {
