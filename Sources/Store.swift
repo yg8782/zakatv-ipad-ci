@@ -94,8 +94,10 @@ final class LiveStore: ObservableObject {
         let chans = g.channels
         guard !chans.isEmpty else { return }
         // 裸流区（辽宁那批）用端口快探，0.6 秒一条、不打源站，整区开 4 路也快；
-        // 普通流还是 2 路（并发再高会把源站自己的 CDN 打挂，安卓那版踩过）
-        let workers = chans.allSatisfy { ch in ch.sources.contains { Net.isRaw($0.url ?? "") } } ? 4 : 2
+        // 网关台只是问一次网关（不打流），开 3 路；普通流还是 2 路（并发再高会把源站 CDN 打挂）
+        let allRaw = chans.allSatisfy { ch in ch.sources.contains { Net.isRaw($0.url ?? "") } }
+        let allGw = chans.allSatisfy { !($0.gw ?? "").isEmpty }
+        let workers = allRaw ? 4 : (allGw ? 3 : 2)
         heatTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var hits = 0
@@ -128,6 +130,19 @@ final class LiveStore: ObservableObject {
     /// 探一台：先看本机记过没，再按候选顺序最多试几条（裸流的端口快探很便宜，多试几条）
     private func heatOne(_ ch: ChannelDTO) async -> Bool {
         guard Fast.shared.verified(ch.id) == nil else { return true }
+
+        // 网关台（成人线 11|N、台湾线 3|N）：预热的正确做法是「提前把网关解析好」，
+        // 不是拿那个动态入口去做 HTTP 探活 —— 入口回的是 302，一探就是「明确死」，
+        // 整台进黑名单，起播时候选被过滤空 →「没有可用地址」。
+        if let gw = ch.gw, !gw.isEmpty {
+            if GwResolver.shared.cached(gw) != nil { return true }
+            if let u = await GwResolver.shared.resolveWithin(gw, seconds: 6.0) {
+                Diag.shared.add("预热解析 \(ch.name) · \(u)")
+                return true
+            }
+            return false
+        }
+
         let list = await candidates(ch)
         let cap = list.contains { Net.isRaw($0) } ? 4 : 3
         var n = 0
@@ -236,8 +251,15 @@ final class LiveStore: ObservableObject {
                 engine.load(url: url)
                 // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
                 // 大批能播的台就是这么被判死的（快探仍在，明确死源 1 秒内就跳）
-                let budget: Double = Net.isRaw(url) ? (attempt == 1 ? 8.0 : 6.0)
-                                                   : (attempt == 1 ? 15.0 : 12.0)
+                // 网关入口实测 302+首字节约 2 秒：10 秒足够判这一轮，不必让用户盯黑屏等 15 秒
+                let budget: Double
+                if Net.isRaw(url) {
+                    budget = attempt == 1 ? 8.0 : 6.0
+                } else if Net.isDynamic(url) {
+                    budget = attempt == 1 ? 10.0 : 7.0
+                } else {
+                    budget = attempt == 1 ? 15.0 : 12.0
+                }
                 // 后面还有备胎时才并行探活：源站明确死了就跳，别白等
                 let r = await waitFirstFrame(gen, url: url,
                                              timeout: budget,
@@ -368,37 +390,41 @@ final class LiveStore: ObservableObject {
     }
 
     /// 候选线路（顺序就是优先级）：
-    /// 1. 网关此刻解析的地址（它才是当前 key 有效的那条）
+    /// 1. 网关此刻解析好的直链（少了 302 一跳，实测首字节 0.06~0.26 秒）
     /// 2. 清单里当天实测过的直链；标了「待测」的垫到最后
-    /// 3. 网关长线（302 到当前有效地址）：key 轮换也能跟上的最后兜底
+    /// 3. 网关动态入口（网关自己 302 到当前有效地址）—— 兜底，**永远不空**
+    ///
+    /// 三条铁律（都是这轮踩出来的）：
+    /// · 动态入口不受黑名单约束：成人区 32 台每台只有一个入口，过滤掉就是「没有可用地址」；
+    /// · 不为解析把用户挂住：以前最多等 1.2 秒，成人线实测网关 0.9~8.9 秒，等于白等；
+    /// · 候选永远不该为空：只要这台有网关号，就一定有一条入口可试。
     /// 辽宁这批裸流：清单第一条实测是坏的，本机没验证过第一条能播就从第二条起播，第一条留最后。
     private func candidates(_ ch: ChannelDTO) async -> [String] {
         var out: [String] = []
         var seen = Set<String>()
 
-        func push(_ raw: String?) {
+        func push(_ raw: String?, force: Bool = false) {
             guard var u = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty else { return }
             if u.hasPrefix("https://") && u.contains("ezzgz.cn") {
                 u = "http://" + String(u.dropFirst(8))
             }
             guard u.hasPrefix("http://") || u.hasPrefix("https://") else { return }
             if seen.contains(u) { return }
-            if Fast.shared.isBad(u) { return }
+            if !force && !Net.isDynamic(u) && Fast.shared.isBad(u) { return }
             seen.insert(u)
             out.append(u)
         }
 
+        // 1 网关解析好的直链（预热已提前问过；没有就后台补一次，不作阻塞）
         if let gw = ch.gw, !gw.isEmpty {
             if let c = GwResolver.shared.cached(gw) {
                 push(c)
             } else {
-                // 没预热到就最多等 1.2 秒，别让用户对着「正在找线路」干等
-                let r = await GwResolver.shared.resolveWithin(gw, seconds: 1.2)
-                if let r { push(r) }
+                Task { _ = await GwResolver.shared.resolve(gw) }
             }
         }
 
-        // 清单直链：已验/实测优先，标「待测」的垫后（那是没验证过的，先别拿它当第一条）
+        // 2 清单直链：已验/实测优先，标「待测」的垫后（那是没验证过的，先别拿它当第一条）
         var ranked: [(url: String, rank: Int, idx: Int)] = []
         for (i, s) in ch.sources.enumerated() {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
@@ -406,7 +432,7 @@ final class LiveStore: ObservableObject {
             let rank: Int
             if label.contains("待测") {
                 rank = 2
-            } else if label.contains("已验") || label.contains("实测") || label.contains("网关直链") {
+            } else if label.contains("已验") || label.contains("实测") || label.contains("网关直链") || label.contains("网关入口") {
                 rank = 0
             } else {
                 rank = 1
@@ -426,9 +452,9 @@ final class LiveStore: ObservableObject {
             for u in plain { push(u) }
         }
 
-        // 网关长线：永远有效的入口，播放时网关自己 302 到当前 key
+        // 3 网关动态入口：兜底，不受黑名单约束，保证「有网关号就一定有条路可试」
         if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) {
-            push(line)
+            push(line, force: true)
         }
 
         // 避免无限长：最多 6 条

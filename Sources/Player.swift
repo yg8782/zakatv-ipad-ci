@@ -94,6 +94,10 @@ final class MPVEngine: ObservableObject {
     private var pendingURL: String?
     private var failSeq = 0
     private var uiURL = ""
+    /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
+    private var loadAt = Date.distantPast
+    private var lastEnd = Date.distantPast
+    private var endedSeq = 0
 
     var failToken: Int { failSeq }
 
@@ -242,6 +246,8 @@ final class MPVEngine: ObservableObject {
         failed = ""
         videoWidth = 0
         videoHeight = 0
+        loadAt = Date()
+        endedSeq = 0
         guard let h = mpv else {
             // 内核还在起：以前这里直接 return，loadfile 就丢了，
             // 用户看到的是「正在找线路」直到超时换源（第一台几乎必踩）。
@@ -291,12 +297,22 @@ final class MPVEngine: ObservableObject {
                 switch ev.pointee.event_id {
                 case MPV_EVENT_END_FILE:
                     if let raw = ev.pointee.data {
+                        // 刚 loadfile 就到的结束事件必然是上一条流的收尾（异步投递，比 load 还晚）。
+                        // 这里不挡的话，新地址会被上一条的结束记成「明确不通」——日志里
+                        // 起播后 40 毫秒就判死的那些台全是这么来的。
+                        if Date().timeIntervalSince(self.loadAt) < 0.45 { break }
                         let end = raw.assumingMemoryBound(to: mpv_event_end_file.self).pointee
                         if end.error != 0 {
                             let why = mpv_error_string(end.error).map { String(cString: $0) } ?? "未知"
-                            self.raise(why)
+                            // 「Immediate exit requested」是我们自己换源把上一条打断，不是源站死了
+                            if why.contains("Immediate exit") || why.contains("exit requested") {
+                                self.ended()
+                            } else {
+                                self.raise(why)
+                            }
                         } else {
-                            self.raise("流已结束")
+                            // 正常 EOF：可能是换源收尾，也可能是这条真播不下去，交给 ended() 分辨
+                            self.ended()
                         }
                     }
                 case MPV_EVENT_LOG_MESSAGE:
@@ -306,13 +322,45 @@ final class MPVEngine: ObservableObject {
                         if let p = m.prefix { line += String(cString: p) + ": " }
                         if let t = m.text { line += String(cString: t) }
                         let s = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !s.isEmpty { Diag.shared.add("内核 " + s) }
+                        if !s.isEmpty {
+                            // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
+                            // 会把有用日志全挤出缓冲、自检页还一直重绘
+                            if s.contains("Will reconnect") || s.contains("reconnect") {
+                                Diag.shared.addThrottled("内核 " + s, key: "reconnect", seconds: 3)
+                            } else {
+                                Diag.shared.add("内核 " + s)
+                            }
+                        }
                     }
                 default:
                     break
                 }
             }
         }
+    }
+
+    /// 正常 EOF（`end.error == 0`）走这里，不再一律记成「这条死了」。
+    ///
+    /// 两种完全不同的情况以前被混成一个「明确不通」：
+    /// · **换源收尾**：`loadfile replace` 会让上一条流先报结束，事件是异步投递的，
+    ///   到这一步 uiURL 已经换成新地址了 —— 于是把上一条的结束记到**新地址**头上，
+    ///   刚预热命中、明明能播的地址被判死 25 分钟（日志里 40 毫秒就「明确不通」全是这个）。
+    /// · **真播不下去**：HLS 播完一小段就结束，或源回了 78 字节的垃圾页（内核反复「Will reconnect」）。
+    ///   这种会在 2.5 秒里连报几次，且一直没画面 —— 那才算死。
+    private func ended() {
+        let now = Date()
+        // 刚 load 完这 0.45 秒内的结束事件，只能是上一条的收尾
+        if now.timeIntervalSince(loadAt) < 0.45 { return }
+
+        if now.timeIntervalSince(lastEnd) > 2.5 { endedSeq = 0 }
+        lastEnd = now
+        endedSeq += 1
+
+        if endedSeq >= 3 && videoWidth == 0 {
+            raise("反复结束、一直没画面")
+            return
+        }
+        Diag.shared.addThrottled("流已结束（等重连） · \(uiURL)", key: "eof", seconds: 1.5)
     }
 
     private func raise(_ why: String) {

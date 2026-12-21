@@ -14,6 +14,15 @@ enum Net {
         url.contains("/rtp/")
     }
 
+    /// 网关动态入口：`live.php?id=N&s=11` 这种。
+    ///
+    /// 它不是一条定死的资源，而是个「问一次就 302 到此刻有效 key」的入口。
+    /// 所以不能拿一次探活/一次失败给它判死 —— 成人区 32 台每台就靠这一个入口，
+    /// 判死一次等于把这台封 25 分钟，用户看到的就是「整区全黑、没有可用地址」。
+    static func isDynamic(_ url: String) -> Bool {
+        url.contains("/live.php")
+    }
+
     /// TCP 连一次 host:port：连上就是活的，连不上立刻判死。
     static func portOpen(_ urlString: String, timeout: Double = 0.6) async -> Bool {
         guard let u = URL(string: urlString),

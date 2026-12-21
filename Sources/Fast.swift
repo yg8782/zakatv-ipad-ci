@@ -61,7 +61,7 @@ final class Fast {
         let now = Date().timeIntervalSince1970
         let before = ok.count + bad.count
         ok = ok.filter { now - $0.value.at < okTTL }
-        bad = bad.filter { now - $0.value.at < badTTL }
+        bad = bad.filter { now - $0.value.at < badTTL && !Net.isDynamic($0.key) }
         if ok.count + bad.count != before { save() }
     }
 
@@ -91,11 +91,15 @@ final class Fast {
     // MARK: 不通
 
     func isBad(_ url: String) -> Bool {
+        // 网关动态入口永远不算死：它每次 302 到当前有效 key，上一次没接上不代表这台没了
+        if Net.isDynamic(url) { return false }
         prune()
         return bad[url] != nil
     }
 
     func markBad(_ channelId: String, _ url: String) {
+        // 同上：动态入口不进黑名单，否则整台被封（成人区每台只有一个入口）
+        if Net.isDynamic(url) { return }
         prune()
         bad[url] = Bad(at: Date().timeIntervalSince1970, ch: channelId)
         if ok[channelId]?.url == url { ok[channelId] = nil }

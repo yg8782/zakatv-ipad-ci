@@ -85,8 +85,14 @@ final class HeadProbe {
                 finish(.dead)
                 return
             }
-            if http.statusCode == 200 || http.statusCode == 206 {
+            if (200...299).contains(http.statusCode) {
                 completionHandler(.allow)
+            } else if (300...399).contains(http.statusCode) {
+                // 网关入口就是 302。以前这里一刀判死 —— 成人区每台只有这一个入口，
+                // 预热一判死，起播时候选列表直接是空的（日志里「没有可用地址」就是这么来的）。
+                // 重定向目标是「此刻有效」的地址，会轮换，探活这一下说明不了任何事：记不确定。
+                completionHandler(.cancel)
+                finish(.unknown)
             } else {
                 completionHandler(.cancel)
                 finish(.dead)
