@@ -240,9 +240,15 @@ struct ChannelList: View {
                         )
                     }
                     if store.visibleChannels.isEmpty {
-                        Text(store.groupId == "__fav" ? "还没有收藏的台" : "这个分组是空的")
+                        Text(store.groupId == "__fav"
+                             ? "还没有收藏的台"
+                             : (store.hiddenEmptyCount > 0
+                                ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
+                                : "这个分组是空的"))
+                            .multilineTextAlignment(.center)
                             .font(.system(size: 12))
                             .foregroundColor(.gray)
+                            .padding(.horizontal, 20)
                             .padding(.top, 30)
                     }
                 }
@@ -623,6 +629,7 @@ struct SettingsSheet: View {
     @State private var copied = false
     @State private var fastOK = 0
     @State private var fastBad = 0
+    @State private var showEmpty = Prefs.showEmptyChannels
 
     var body: some View {
         NavigationView {
@@ -656,6 +663,24 @@ struct SettingsSheet: View {
                             }
                         }
                     }
+                }
+
+                Section("列表") {
+                    Toggle("显示暂无源的台", isOn: $showEmpty)
+                        .onChange(of: showEmpty) { v in
+                            Prefs.showEmptyChannels = v
+                            store.listRev += 1
+                        }
+                    if !showEmpty {
+                        HStack {
+                            Text("当前区已隐藏")
+                            Spacer()
+                            Text("\(store.hiddenEmptyCount) 台").foregroundColor(.secondary)
+                        }
+                    }
+                    Text("这些台是付费 OTT / 运营商付费包的内容，公开源里没有地址。关着的时候列表里不会出现，点到的每个台都能播。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
                 }
 
                 Section("成人区密码") {

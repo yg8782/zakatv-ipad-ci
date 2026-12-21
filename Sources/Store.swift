@@ -28,6 +28,8 @@ final class LiveStore: ObservableObject {
     @Published var status: String = "选一个台开始"
     @Published var favorites: Set<String>
     @Published var search: String = ""
+    /// 只用来在「显示暂无源的台」开关切换时让列表立刻刷新，不参与业务
+    @Published var listRev = 0
     @Published var adultUnlocked = false
     /// 正在播第几条源 / 这台共几条（播放器上「换源」按钮要显示）
     @Published var sourceIndex = 0
@@ -81,11 +83,38 @@ final class LiveStore: ObservableObject {
         } else {
             base = currentGroup?.channels ?? []
         }
+        // 清单里一条源都没有、也没有网关入口的台：默认不列出来。
+        // 这类台点开只能等一个「暂无可用源」，不如让它不出现，用户点到的每一个都能播。
+        if !Prefs.showEmptyChannels {
+            base = base.filter { !isEmptyChannel($0) }
+        }
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
             base = base.filter { $0.name.localizedCaseInsensitiveContains(q) }
         }
         return base
+    }
+
+    /// 这台是不是「清单里根本没源」（不是探活失败，是压根没有地址可试）
+    func isEmptyChannel(_ ch: ChannelDTO) -> Bool {
+        let hasGw = !(ch.gw ?? "").isEmpty
+        let hasSrc = ch.sources.contains { u in
+            guard let s = u.url?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+            return !s.isEmpty
+        }
+        return !hasGw && !hasSrc
+    }
+
+    /// 当前分组里因为没源被隐藏掉的台数（设置页给个数，免得起疑）
+    var hiddenEmptyCount: Int {
+        guard !Prefs.showEmptyChannels else { return 0 }
+        var base: [ChannelDTO]
+        if groupId == "__fav" {
+            base = channels.filter { favorites.contains($0.id) }
+        } else {
+            base = currentGroup?.channels ?? []
+        }
+        return base.filter { isEmptyChannel($0) }.count
     }
 
     func selectGroup(_ id: String) {

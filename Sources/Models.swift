@@ -108,6 +108,14 @@ enum Prefs {
         set { d.set(newValue, forKey: "last.group") }
     }
 
+    /// 是否把「清单里一条源都没有」的台也列出来。
+    /// 默认 false：这类台（台湾付费 OTT、央视几个付费频道）公开源确实没有，
+    /// 列出来只会让人点进去等黑屏，所以默认不显示；想看台名可在设置里打开。
+    static var showEmptyChannels: Bool {
+        get { d.bool(forKey: "list.showEmpty") }
+        set { d.set(newValue, forKey: "list.showEmpty") }
+    }
+
     static var lastChannel: String {
         get { d.string(forKey: "last.channel") ?? "" }
         set { d.set(newValue, forKey: "last.channel") }

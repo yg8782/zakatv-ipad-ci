@@ -1,8 +1,8 @@
 {
- "version": 44,
+ "version": 45,
  "v": 42,
- "updated": "2026-12-22T06:30:00+08:00",
- "note": "v44：清串台54条+海外死源120条+测试卡冒充台33条；台湾/央视无源台明确标出；摘掉已停推的网关",
+ "updated": "2026-12-21 22:21",
+ "note": "v45 台湾按抽帧台标修正3处串台；央视补16条国内CDN实测线路",
  "groups": [
   {
    "id": "taiwan",
@@ -33,10 +33,16 @@
      "gw": null,
      "sources": [
       {
+       "url": "http://220.135.64.124:5050/of-4gtv-4gtv040/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·4gtv镜像"
+      },
+      {
        "url": "http://220.135.64.124:5050/of-4gtv-4gtv074/index.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测"
+       "label": "实测·4gtv镜像"
       }
      ]
     },
@@ -46,14 +52,10 @@
      "gw": null,
      "sources": [
       {
-       "url": "http://220.135.64.124:5050/of-4gtv-4gtv041/index.m3u8",
-       "label": "4gtv实测"
-      },
-      {
        "url": "http://220.135.64.124:5050/of-4gtv-4gtv052/index.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测"
+       "label": "实测·4gtv镜像"
       }
      ]
     },
@@ -98,12 +100,6 @@
        "verified": true,
        "unicom": false,
        "label": "实测·真解码"
-      },
-      {
-       "url": "http://220.135.64.124:5050/of-litv-longturn14/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测"
       },
       {
        "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8",
@@ -182,10 +178,10 @@
      "gw": null,
      "sources": [
       {
-       "url": "http://220.135.64.124:5050/of-4gtv-4gtv040/index.m3u8",
+       "url": "http://220.135.64.124:5050/of-4gtv-4gtv041/index.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测"
+       "label": "实测·4gtv镜像"
       }
      ]
     },
@@ -2498,6 +2494,12 @@
        "label": "官方·百视通联通CDN"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv1",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://ldncctvwbcdtxy.liveplay.myqcloud.com/ldncctvwbcd/cdrmldcctv1_1/index.m3u8",
        "verified": true,
        "unicom": false,
@@ -2552,6 +2554,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv2",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://61.148.223.18:8888/newlive/live/hls/3/live.m3u8",
@@ -2610,6 +2618,12 @@
        "label": "官方·百视通联通CDN"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv3",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://61.148.223.18:8888/newlive/live/hls/4/live.m3u8",
        "verified": true,
        "unicom": false,
@@ -2658,6 +2672,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv4",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://61.148.223.18:8888/newlive/live/hls/5/live.m3u8",
@@ -2710,6 +2730,12 @@
        "label": "官方·百视通联通CDN"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv5",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://61.148.223.18:8888/newlive/live/hls/6/live.m3u8",
        "verified": true,
        "unicom": false,
@@ -2758,6 +2784,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv6",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://61.148.223.18:8888/newlive/live/hls/7/live.m3u8",
@@ -2872,6 +2904,12 @@
        "label": "官方·百视通联通CDN"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv8",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://61.148.223.18:8888/newlive/live/hls/9/live.m3u8",
        "verified": true,
        "unicom": false,
@@ -2916,6 +2954,12 @@
        "label": "官方·联通/百视通"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv9",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
        "verified": true,
        "unicom": false,
@@ -2958,6 +3002,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv10",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://61.148.223.18:8888/newlive/live/hls/11/live.m3u8",
@@ -3014,6 +3064,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv11",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://tlivectfree-cdn.ysp.cctv.cn/ysp/2000204103.m3u8",
@@ -3076,6 +3132,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv12",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://61.148.223.18:8888/newlive/live/hls/13/live.m3u8",
@@ -3190,6 +3252,12 @@
        "label": "官方·百视通联通CDN"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv14",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://61.148.223.18:8888/newlive/live/hls/15/live.m3u8",
        "verified": true,
        "unicom": false,
@@ -3244,6 +3312,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv15",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://tlivectfree-cdn.ysp.cctv.cn/ysp/2000205003.m3u8",
@@ -3302,6 +3376,12 @@
        "label": "实测·出画面"
       },
       {
+       "url": "http://cdn5.163189.xyz/163189/cctv16",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
+      },
+      {
        "url": "http://39.135.129.166/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221227071/index.m3u8",
        "verified": true,
        "unicom": false,
@@ -3326,6 +3406,12 @@
        "verified": true,
        "unicom": false,
        "label": "实测·出画面"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv17",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://74.91.26.218:82/live/cctv17hd.m3u8",
@@ -3376,6 +3462,12 @@
        "verified": true,
        "unicom": true,
        "label": "官方·百视通联通CDN"
+      },
+      {
+       "url": "http://cdn5.163189.xyz/163189/cctv5p",
+       "verified": true,
+       "unicom": true,
+       "label": "国内CDN·实测台标正确"
       },
       {
        "url": "http://tlivectfree-cdn.ysp.cctv.cn/ysp/2000204503.m3u8",
