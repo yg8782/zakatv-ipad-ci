@@ -260,21 +260,37 @@ final class LiveStore: ObservableObject {
         // 才看到下一条，这就是「每次打开都要等几秒」。探活只用来挑先后，不判生死。
         if urls.count > 1, !Net.isRaw(urls[0]) {
             let head = Array(urls.prefix(5))
-            let verdicts = await withTaskGroup(of: (Int, Verdict).self) { grp -> [(Int, Verdict)] in
+            let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
-                    grp.addTask { (i, await HeadProbe.shared.judge(u, timeout: 2.5)) }
+                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 2.5)) }
                 }
-                var out: [(Int, Verdict)] = []
+                var out: [(Int, HeadProbe.Scan)] = []
                 for await v in grp { out.append(v) }
                 return out
             }
             if gen != playGen { return }
-            let aliveSet = Set(verdicts.filter { $0.1 == .alive }.map { $0.0 })
-            if !aliveSet.isEmpty {
-                let pick = head.enumerated().filter { aliveSet.contains($0.offset) }.map { $0.element }
+            // 有数据的分两档：清单够厚的先开；只剩 2~3 片的排在有厚源之后。
+            // 实测 CCTV-1 那条清单 301 字节 / 3 片，播十秒就整段过期，
+            // 内核跳片后时间戳从 9.98 跳到 19.99 → 画面一顿、声音对不上。
+            var thick: [Int] = []
+            var thinIdx: [Int] = []
+            for (i, r) in scans where r.verdict == .alive {
+                if let n = r.segments, n < 4 {
+                    Fast.shared.markThin(head[i], segments: n)
+                    thinIdx.append(i)
+                } else {
+                    thick.append(i)
+                }
+            }
+            thick.sort()
+            thinIdx.sort()
+            if !thick.isEmpty || !thinIdx.isEmpty {
+                let pick = (thick + thinIdx).map { head[$0] }
                 let rest = urls.filter { !pick.contains($0) }
                 urls = pick + rest
-                Diag.shared.add("\(ch.name)：\(aliveSet.count) 条此刻有数据 · 先开第 1 条")
+                var msg = "\(ch.name)：\(thick.count + thinIdx.count) 条此刻有数据"
+                if !thinIdx.isEmpty { msg += "，其中 \(thinIdx.count) 条清单太薄排后" }
+                Diag.shared.add(msg + " · 先开第 1 条")
             }
         }
 
@@ -594,8 +610,10 @@ final class LiveStore: ObservableObject {
                 rank = 1
             }
             // 花屏的源再往后放一格：用户宁可换一条慢的，也不要满屏绿块
-            let q = Fast.shared.isBadQuality(raw) ? 1 : 0
-            ranked.append((raw, rank + q * 10, i))
+            let q = Fast.shared.isBadQuality(raw) ? 10 : 0
+            // 薄清单（只剩 2~3 片）播十秒就过期、时间戳一跳就顿，和花屏同等靠后
+            let tn = Fast.shared.isThin(raw) ? 9 : 0
+            ranked.append((raw, rank + q + tn, i))
         }
         var plain = ranked
             .sorted { a, b in a.rank == b.rank ? a.idx < b.idx : a.rank < b.rank }

@@ -25,17 +25,30 @@ final class Fast {
         var kind: String?
     }
 
+    /// 薄清单：HLS 列表里只剩 3 段这种。
+    /// 为什么单独记：实测 CCTV-1 那条源清单只有 301 字节（3 片），播 10 秒就全部过期，
+    /// 内核跳过旧片后音视频时间戳从 9.98 直接跳到 19.99 → `Reset playback due to audio timestamp reset`
+    /// → 画面一顿、声音对不上。这不是解码参数的事，是这条源本身给不出连续的直播窗口。
+    private struct Thin: Codable {
+        var at: Double
+        var seg: Int
+    }
+
     private let d = UserDefaults.standard
     private let kOK = "fast.ok.v1"
     private let kBad = "fast.bad.v1"
+    private let kThin = "fast.thin.v1"
 
     private let okTTL: Double = 20 * 60
     private let badTTL: Double = 25 * 60
     /// 花屏的源恢复得比死源快（家宽抖动），别让它被封太久
     private let badQTTL: Double = 8 * 60
+    /// 薄清单是源站推流窗口短，短时间不会变厚；但换 key 会换源，20 分钟重测一次
+    private let thinTTL: Double = 20 * 60
 
     private var ok: [String: Ok] = [:]
     private var bad: [String: Bad] = [:]
+    private var thin: [String: Thin] = [:]
 
     private init() {
         load()
@@ -53,24 +66,30 @@ final class Fast {
            let m = try? JSONDecoder().decode([String: Bad].self, from: data) {
             bad = m
         }
+        if let data = d.data(forKey: kThin),
+           let m = try? JSONDecoder().decode([String: Thin].self, from: data) {
+            thin = m
+        }
     }
 
     private func save() {
         if let data = try? JSONEncoder().encode(ok) { d.set(data, forKey: kOK) }
         if let data = try? JSONEncoder().encode(bad) { d.set(data, forKey: kBad) }
+        if let data = try? JSONEncoder().encode(thin) { d.set(data, forKey: kThin) }
     }
 
     /// 过期就丢，别把旧 key 的地址当命根子
     private func prune() {
         let now = Date().timeIntervalSince1970
-        let before = ok.count + bad.count
+        let before = ok.count + bad.count + thin.count
         ok = ok.filter { now - $0.value.at < okTTL }
+        thin = thin.filter { now - $0.value.at < thinTTL }
         bad = bad.filter {
             guard !Net.isDynamic($0.key) else { return false }
             let ttl = ($0.value.kind == "quality") ? badQTTL : badTTL
             return now - $0.value.at < ttl
         }
-        if ok.count + bad.count != before { save() }
+        if ok.count + bad.count + thin.count != before { save() }
     }
 
     // MARK: 能播
@@ -112,8 +131,25 @@ final class Fast {
         return bad[url]?.kind == "quality"
     }
 
-    func markBad(_ channelId: String, _ url: String, kind: String = "dead") {
-        // 同上：动态入口不进黑名单，否则整台被封（成人区每台只有一个入口）
+    /// 清单太薄（段数 < 4）：播十秒就过期，必卡。排序时往后放，有别的源就不选它。
+    func isThin(_ url: String) -> Bool {
+        prune()
+        return thin[url] != nil
+    }
+
+    func markThin(_ url: String, segments: Int) {
+        prune()
+        thin[url] = Thin(at: Date().timeIntervalSince1970, seg: segments)
+        save()
+    }
+
+    func clearThin(_ url: String) {
+        guard thin[url] != nil else { return }
+        thin[url] = nil
+        save()
+    }
+
+    func markBad(_ channelId: String, _ url: String, kind: String = "dead") {        // 同上：动态入口不进黑名单，否则整台被封（成人区每台只有一个入口）
         if Net.isDynamic(url) { return }
         prune()
         bad[url] = Bad(at: Date().timeIntervalSince1970, ch: channelId, kind: kind)

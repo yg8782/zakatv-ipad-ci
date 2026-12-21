@@ -136,6 +136,12 @@ final class MPVEngine: ObservableObject {
     /// 内核「Will reconnect」计数：有的源回 200 但只给几十字节（CCTV-12 那条回 78 字节），
     /// mpv 会一直重连、永远出不了画面，必须靠这个把它认出来
     private var reconnectSeq = 0
+    /// 清单过期 / 跳片计数：薄清单（只剩 2~3 片）播十几秒就整段过期，内核跳过旧片后
+    /// 音视频时间戳会跳（日志 `Reset playback due to audio timestamp reset`），表现就是一顿一顿。
+    private var staleListHits = 0
+    private var lastStaleAt = Date.distantPast
+    private var lastRealignAt = Date.distantPast
+    private var realignCount = 0
 
     var failToken: Int { failSeq }
 
@@ -362,6 +368,9 @@ final class MPVEngine: ObservableObject {
         lastProgress = Date()
         lastPos = -1
         softReconnects = 0
+        staleListHits = 0
+        realignCount = 0
+        lastRealignAt = Date.distantPast
 
         // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
         //
@@ -507,6 +516,13 @@ final class MPVEngine: ObservableObject {
                         if let t = m.text { line += String(cString: t) }
                         let s = line.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !s.isEmpty {
+                            // 清单过期 / 跳片：这条源给不出连续窗口（实测 CCTV-1 那条只有 3 片），
+                            // 内核自己跳过旧片后音轨时间戳会跳，接着就是重置和音画不同步。
+                            if s.contains("expired from playlists")
+                                || (s.contains("skipping") && s.contains("segments ahead"))
+                                || s.contains("Reset playback due to audio timestamp reset") {
+                                self.noteStalePlaylist()
+                            }
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘
                             // 花屏计数：只算解码层的坏帧，别把网络重连也算进去
@@ -559,8 +575,37 @@ final class MPVEngine: ObservableObject {
         Diag.shared.addThrottled("流已结束（等重连） · \(uiURL)", key: "eof", seconds: 1.5)
     }
 
-    private func raise(_ why: String) {
-        failSeq += 1
+    /// 清单过期 / 跳片 / 音频时间戳被重置时调这里。
+    ///
+    /// 为什么不能只交给内核自己跳：它会「跳过一段 → 音轨时间戳跳 → 整段重置 → 再跳」，
+    /// 用户看到的就是一直一顿一顿、声音跟画面差一截。这里连着两次就在原地重载一份当前清单，
+    /// 让内核从新窗口对齐接着播 —— 不换台、不清画面状态，最多重载 3 次（每次至少隔 8 秒）。
+    private func noteStalePlaylist() {
+        let now = Date()
+        if now.timeIntervalSince(lastStaleAt) > 20 { staleListHits = 0 }
+        lastStaleAt = now
+        staleListHits += 1
+
+        guard hadPicture, staleListHits >= 2,
+              now.timeIntervalSince(lastRealignAt) > 8,
+              realignCount < 3 else { return }
+
+        lastRealignAt = now
+        staleListHits = 0
+        realignCount += 1
+        let n = realignCount
+        Diag.shared.addThrottled("清单过期跳片 → 原地重载对齐（第 \(n) 次，不换台） · \(uiURL)",
+                                 key: "realign", seconds: 4)
+        loadAt = Date()
+        core.async { [weak self] in
+            guard let self, self.mpv != nil else { return }
+            // uiURL 是源地址；4gtv 那批写的是相对地址，必须再经中继补全，否则重载必黑
+            let real = PlaylistRelay.shared.wrap(self.uiURL)
+            _ = self.commandAsync(["loadfile", real, "replace"])
+        }
+    }
+
+    private func raise(_ why: String) {        failSeq += 1
         let u = uiURL
 
         // 已经出过画面 = 这台是能播的，这一下只是源断了一口气。

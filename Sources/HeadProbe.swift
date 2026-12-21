@@ -18,36 +18,66 @@ final class HeadProbe {
 
     static let shared = HeadProbe()
 
+    /// 一次探活的结果：能不能出数据 + 如果是 HLS 清单，里面有几片。
+    ///
+    /// **为什么要把片数带出来**：实测 CCTV-1 那条源清单只有 301 字节 / 3 片，
+    /// 播十秒就整段过期，内核跳过旧片后时间戳从 9.98 直接跳到 19.99
+    /// （日志 `Reset playback due to audio timestamp reset` + `Audio/Video desynchronisation`），
+    /// 表现就是一顿一顿、声音对不上。这不是解码参数能治的，是这条源给不出连续窗口。
+    /// 数片数不额外发请求 —— 清单本身只有几百字节，探活这一下顺手就数了。
+    struct Scan {
+        var verdict: Verdict
+        /// nil = 不是 HLS 清单（裸流 / flv / ts / 直链），谈不上片数
+        var segments: Int?
+
+        var isThin: Bool {
+            if let n = segments { return n < 4 }
+            return false
+        }
+    }
+
     func alive(_ urlString: String, timeout: Double = 2.2) async -> Bool {
         await judge(urlString, timeout: timeout) == .alive
     }
 
     func judge(_ urlString: String, timeout: Double = 4.0) async -> Verdict {
-        guard let url = URL(string: urlString) else { return .dead }
+        await scan(urlString, timeout: timeout).verdict
+    }
+
+    /// 起播前并行探活用这个：一次请求同时回答「这一刻有没有数据」和「清单够不够厚」
+    func scan(_ urlString: String, timeout: Double = 4.0) async -> Scan {
+        guard let url = URL(string: urlString) else {
+            return Scan(verdict: .dead, segments: nil)
+        }
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
         // 以前带 Range: bytes=0-1 去探。实测有一批源站对 Range 请求直接回 416 / 空 body，
         // 被判成「明确不通」——日志里成片「探活判定这条明确不通」，底下那条源其实拉得动。
         // 现在按普通 GET 要第一包，拿到数据就断，代价只有几十 KB。
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
-        let probe = One(url: req, timeout: timeout)
-        return await probe.start()
+        return await One(url: req, timeout: timeout, countSegments: true).start()
     }
 
     private final class One: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
         private let req: URLRequest
         private let timeout: Double
+        private let countSegments: Bool
         private var session: URLSession?
-        private var cont: CheckedContinuation<Verdict, Never>?
+        private var cont: CheckedContinuation<Scan, Never>?
         private var done = false
         private let lock = NSLock()
+        /// 只对清单累积；非清单第一包就收工
+        private var text = ""
+        private var isPlaylist: Bool?
+        private var seg = 0
 
-        init(url: URLRequest, timeout: Double) {
+        init(url: URLRequest, timeout: Double, countSegments: Bool = false) {
             self.req = url
             self.timeout = timeout
+            self.countSegments = countSegments
         }
 
-        func start() async -> Verdict {
+        func start() async -> Scan {
             await withCheckedContinuation { c in
                 self.cont = c
                 let cfg = URLSessionConfiguration.ephemeral
@@ -64,7 +94,7 @@ final class HeadProbe {
             }
         }
 
-        private func finish(_ v: Verdict) {
+        private func finish(_ v: Verdict, segments: Int? = nil) {
             lock.lock()
             if done {
                 lock.unlock()
@@ -73,10 +103,11 @@ final class HeadProbe {
             done = true
             let c = cont
             cont = nil
+            let segs = segments ?? (isPlaylist == true ? seg : nil)
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
-            c?.resume(returning: v)
+            c?.resume(returning: Scan(verdict: v, segments: segs))
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
@@ -106,19 +137,55 @@ final class HeadProbe {
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-            if !data.isEmpty {
-                // 有的源用 200 回一个错误页，头一段是 HTML 就当没流
-                if let head = String(data: data.prefix(16), encoding: .utf8),
-                   head.contains("<!DOC") || head.contains("<html") || head.contains("<HTML") {
-                    finish(.dead)
-                    return
-                }
+            guard !data.isEmpty else { return }
+            // 有的源用 200 回一个错误页，头一段是 HTML 就当没流
+            if let head = String(data: data.prefix(16), encoding: .utf8),
+               head.contains("<!DOC") || head.contains("<html") || head.contains("<HTML") {
+                dataTask.cancel()
+                finish(.dead)
+                return
+            }
+            guard countSegments else {
                 dataTask.cancel()
                 finish(.alive)
+                return
+            }
+
+            var decided: (Verdict, Int?)?
+
+            lock.lock()
+            if isPlaylist == nil {
+                text += String(decoding: data, as: UTF8.self)
+                if text.count >= 7 {
+                    isPlaylist = text.hasPrefix("#EXTM3U")
+                    if isPlaylist == false { decided = (.alive, nil) }
+                }
+            } else if isPlaylist == true {
+                text += String(decoding: data, as: UTF8.self)
+                seg = Self.countSegments(in: text)
+                // 够厚了就不必再读：已经能确定它不是薄清单
+                if seg >= 4 { decided = (.alive, seg) }
+                else if text.utf8.count > 256 * 1024 { decided = (.alive, seg) }
+            } else {
+                decided = (.alive, nil)
+            }
+            lock.unlock()
+
+            if let d = decided {
+                dataTask.cancel()
+                finish(d.0, segments: d.1)
             }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if error == nil {
+                // 正常读完。清单能读全，这条源这一刻就是活的（薄清单也算活，只是记下来排后）
+                lock.lock()
+                let pl = isPlaylist
+                lock.unlock()
+                finish(pl == true ? .alive : .unknown)
+                return
+            }
             guard let error = error as? URLError else {
                 finish(.unknown)
                 return
@@ -135,6 +202,17 @@ final class HeadProbe {
             default:
                 finish(.unknown)
             }
+        }
+
+        private static func countSegments(in s: String) -> Int {
+            var n = 0
+            var idx = s.startIndex
+            while let r = s.range(of: "#EXTINF", range: idx..<s.endIndex) {
+                n += 1
+                idx = r.upperBound
+                if n >= 200 { break }
+            }
+            return n
         }
     }
 }
