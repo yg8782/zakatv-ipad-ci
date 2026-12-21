@@ -117,6 +117,13 @@ enum Prefs {
         set { d.set(newValue, forKey: "list.showEmpty") }
     }
 
+    /// 画面「铺满 / 完整」的选择。默认完整（不裁切）；用户双击选了铺满就记住，
+    /// 换台不再被打回完整 —— 否则每次换台都要再双击一次。
+    static var fill: Bool {
+        get { d.bool(forKey: "video.fill2") }
+        set { d.set(newValue, forKey: "video.fill2") }
+    }
+
     static var lastChannel: String {
         get { d.string(forKey: "last.channel") ?? "" }
         set { d.set(newValue, forKey: "last.channel") }
@@ -137,12 +144,5 @@ enum Prefs {
     static var volume: Double {
         get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
         set { d.set(newValue, forKey: "volume") }
-    }
-
-    /// 画面模式：true = 铺满（等比放大到铺满屏幕，切掉多余边缘，不留黑边）；false = 适应（完整显示，留黑边）
-    /// 默认铺满 —— 这批源 16:9，iPad 是 4:3/更宽，适应模式四周一大圈黑边，用户第一眼就是「怎么不是全屏」
-    static var fillScreen: Bool {
-        get { d.object(forKey: "video.fill") == nil ? true : d.bool(forKey: "video.fill") }
-        set { d.set(newValue, forKey: "video.fill") }
     }
 }

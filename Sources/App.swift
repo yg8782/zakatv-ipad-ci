@@ -327,7 +327,7 @@ struct PlayerPane: View {
     /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
     /// **默认完整显示**：整幅画面全在，台标、字幕、边角一个都不切。
     /// 双击画面切换铺满，切的时候中间闪一下提示。
-    @State private var fill = false
+    @State private var fill = Prefs.fill
     @State private var fillTip: String? = nil
     @State private var fillTipToken = 0
     @State private var hideToken = 0
@@ -533,7 +533,7 @@ struct PlayerPane: View {
             guard store.current != nil else { return }
             // 点开台 → 收列表、进全屏、回到铺满（每个台打开都是铺满整屏）
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
-            fill = false
+            fill = Prefs.fill
             fillTip = nil
             engine.setFill(fill)
             chromeHidden = true
@@ -603,6 +603,7 @@ struct PlayerPane: View {
 
     private func toggleFill() {
         fill.toggle()
+        Prefs.fill = fill
         engine.setFill(fill)
         fillTipToken += 1
         let token = fillTipToken
