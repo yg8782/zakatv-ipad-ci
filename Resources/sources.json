@@ -1,8 +1,8 @@
 {
- "version": 46,
+ "version": 47,
  "v": 42,
- "updated": "2026-12-21 22:24",
- "note": "v46 台湾按抽帧台标修正3处串台并去重；央视补16条国内CDN实测线路；无源台改由App默认隐藏",
+ "updated": "2026-12-21 22:26",
+ "note": "v47 台湾按实测首帧重排线路(快的在前)；v46 台湾抽帧修正3处串台、央视补16条国内CDN实测线路",
  "groups": [
   {
    "id": "taiwan",
@@ -14,13 +14,13 @@
      "gw": null,
      "sources": [
       {
-       "url": "https://ktpremium.world/live/80996723/20332/870539.ts",
+       "url": "http://220.135.64.124:5050/of-4gtv-4gtv009/index.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测"
       },
       {
-       "url": "http://220.135.64.124:5050/of-4gtv-4gtv009/index.m3u8",
+       "url": "https://ktpremium.world/live/80996723/20332/870539.ts",
        "verified": true,
        "unicom": false,
        "label": "实测"
@@ -33,13 +33,13 @@
      "gw": null,
      "sources": [
       {
-       "url": "http://220.135.64.124:5050/of-4gtv-4gtv040/index.m3u8",
+       "url": "http://220.135.64.124:5050/of-4gtv-4gtv074/index.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测·4gtv镜像"
       },
       {
-       "url": "http://220.135.64.124:5050/of-4gtv-4gtv074/index.m3u8",
+       "url": "http://220.135.64.124:5050/of-4gtv-4gtv040/index.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测·4gtv镜像"
@@ -96,16 +96,16 @@
      "gw": null,
      "sources": [
       {
-       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8?tid=mc2ccf10825296&ct=11722670369&tsum=ba479c99434d98d",
-       "verified": true,
-       "unicom": false,
-       "label": "实测·真解码"
-      },
-      {
        "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "备用·50.7"
+      },
+      {
+       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8?tid=mc2ccf10825296&ct=11722670369&tsum=ba479c99434d98d",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·真解码"
       }
      ]
     },
@@ -115,16 +115,16 @@
      "gw": null,
      "sources": [
       {
-       "url": "http://38.64.72.148/hls/modn/list/4027/chunklist0.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测"
-      },
-      {
        "url": "http://61.221.215.25:8800/hls/9/index.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测·台湾镜像"
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4027/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测"
       }
      ]
     },
@@ -580,16 +580,16 @@
        "label": "4gtv实测"
       },
       {
-       "url": "http://38.64.72.148/hls/modn/list/4013/chunklist0.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测"
-      },
-      {
        "url": "http://38.64.72.148/hls/modn/list/4013/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "备用·modn"
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4013/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测"
       }
      ]
     },
@@ -657,10 +657,10 @@
      "group": "taiwan",
      "sources": [
       {
-       "url": "https://ktpremium.world/live/80996723/20332/1003297.ts",
+       "url": "http://61.221.215.25:8800/hls/48/index.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测"
+       "label": "实测·台湾镜像"
       },
       {
        "url": "http://50.7.38.210:8072/ettvzhonghe/playlist.m3u8",
@@ -669,10 +669,10 @@
        "label": "备用·50.7"
       },
       {
-       "url": "http://61.221.215.25:8800/hls/48/index.m3u8",
+       "url": "https://ktpremium.world/live/80996723/20332/1003297.ts",
        "verified": true,
        "unicom": false,
-       "label": "实测·台湾镜像"
+       "label": "实测"
       }
      ]
     },
@@ -682,13 +682,13 @@
      "group": "taiwan",
      "sources": [
       {
-       "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist1.m3u8",
+       "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist0.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测"
       },
       {
-       "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist0.m3u8",
+       "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist1.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测"
