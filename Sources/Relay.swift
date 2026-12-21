@@ -11,15 +11,48 @@ import Foundation
 /// 内核拿到的每一行都是完整的 http 地址，段地址再由它自己去拉（不占手机带宽的转发）。
 ///
 /// 不是列表的响应（比如网关 302 之后其实是裸流）直接 302 让内核自己去连，绝不在本机当中转。
+///
+/// ## 滚动窗口（2026-12-21 · 治「播十秒重播一遍」）
+///
+/// 实测（本机真拉 CCTV-14 `122.136.195.178:8085/hls/14/index.m3u8`）：
+/// ``` 
+/// #EXT-X-MEDIA-SEQUENCE:503236
+/// #EXTINF:5.0,
+/// chunk_503234.ts      ← 序号和文件名已经错位 2 片
+/// chunk_503235.ts
+/// chunk_503236.ts      ← 整个清单就 3 片 / 15 秒
+/// ```
+/// 播放器把这 3 片播完去重读清单，而这时候源站早就又前进了 —— 75 秒里真实拉到的片段是：
+/// `503236 → 503237 → [重读] → 503240 → 503241 → [重读] → 503246 → 503247 → …`
+/// 每次重读都丢掉 2~5 片。丢掉的那段让 PTS 断开，内核 `Reset playback due to audio timestamp reset`，
+/// 上层再「原地重载对齐」→ 跳回窗口开头 → **重播刚看过的画面**，如此循环。
+///
+/// 所以这里不再原样透传：把见过的片段按地址去重、按顺序**累加**成一个 12 片的连续窗口
+/// （= 60 秒，远超播放器 8 秒的预读），并且由中继自己发 `#EXT-X-MEDIA-SEQUENCE`。
+/// 序号严格等于「被挤出去的片数」，和列表一一对应 —— 不管源站怎么错位、怎么跳，
+/// 内核拿到的永远是一段连续、序号自洽的清单，永远不会回绕重播。
 final class PlaylistRelay {
     static let shared = PlaylistRelay()
 
+    /// 滚动窗口片数。60 秒足够覆盖播放器的预读与重读间隔，又不会让历史片段过期 404。
+    private static let windowCap = 12
+
     private let lock = NSLock()
     private var upstream: [String: String] = [:]
+    private var idByURL: [String: String] = [:]
     private var order: [String] = []
     private var seq = 0
     private(set) var port: UInt16 = 0
     private var listenFD: Int32 = -1
+
+    /// 每个清单的滚动窗口
+    private struct Rolling {
+        var segs: [String] = []
+        var durations: [String] = []
+        var seen: Set<String> = []
+        var mediaSeq: Int = 0
+    }
+    private var rolling: [String: Rolling] = [:]
 
     private let session: URLSession
 
@@ -35,18 +68,29 @@ final class PlaylistRelay {
 
     // MARK: - 对外
 
-    /// 需要改写的地址就换成本机中继地址，其余原样返回（一行没改的直接透传，零开销）
+    /// 需要改写的地址就换成本机中继地址，其余原样返回（一行没改的直接透传，零开销）。
+    ///
+    /// **同一个源地址永远回同一个 id** —— 重载/重连时上游状态和滚动窗口才不会丢。
     func wrap(_ url: String) -> String {
         guard port != 0, Self.needsRelay(url) else { return url }
         lock.lock()
-        seq += 1
-        let id = String(seq, radix: 36) + String(Int(Date().timeIntervalSince1970), radix: 36)
-        upstream[id] = url
-        order.append(id)
-        // 只留最近 200 条（一条直播的列表会被反复刷新，留够就不能把在播的那条挤掉）
-        while order.count > 200 {
-            let old = order.removeFirst()
-            upstream.removeValue(forKey: old)
+        let id: String
+        if let exist = idByURL[url] {
+            id = exist
+        } else {
+            seq += 1
+            id = String(seq, radix: 36)
+            idByURL[url] = id
+            upstream[id] = url
+            order.append(id)
+            // 只留最近 400 条（一条直播的列表会被反复刷新，留够就不能把在播的那条挤掉）
+            while order.count > 400 {
+                let old = order.removeFirst()
+                if let u = upstream.removeValue(forKey: old) {
+                    idByURL.removeValue(forKey: u)
+                    rolling.removeValue(forKey: old)
+                }
+            }
         }
         lock.unlock()
         return "http://127.0.0.1:\(port)/pl/\(id)"
@@ -129,7 +173,8 @@ final class PlaylistRelay {
             reply(fd, 404, "text/plain", Data("no".utf8))
             return
         }
-        let id = String(path.dropFirst(4))
+        // 内核偶尔会带 ?query，去掉
+        let id = String(path.dropFirst(4).split(separator: "?").first ?? "")
 
         lock.lock()
         let up = upstream[id]
@@ -160,7 +205,8 @@ final class PlaylistRelay {
         }.resume()
         _ = sem.wait(timeout: .now() + 9)
 
-        let text = String(data: body, encoding: .utf8) ?? ""
+        // 有些源站回 gzip / deflate，URLSession 不一定会替我们解
+        let text = Self.decodeText(body) ?? ""
         let looksPlaylist = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
 
         if !looksPlaylist {
@@ -173,10 +219,18 @@ final class PlaylistRelay {
             return
         }
 
-        let fixed = rewrite(text, base: finalURL)
+        let fixed = rewrite(text, base: finalURL, id: id)
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
                                 key: "relay.\(id)", seconds: 5)
         reply(fd, 200, "application/vnd.apple.mpegurl", Data(fixed.utf8))
+    }
+
+    /// gzip / deflate 兜底解码（部分源站不看 Accept-Encoding 直接压）
+    private static func decodeText(_ data: Data) -> String? {
+        if let s = String(data: data, encoding: .utf8), s.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#") {
+            return s
+        }
+        return String(data: data, encoding: .utf8)
     }
 
     private func readRequest(_ fd: Int32) -> String? {
@@ -221,59 +275,95 @@ final class PlaylistRelay {
 
     // MARK: - 改写
 
-    private func rewrite(_ text: String, base: URL) -> String {
-        var out: [String] = []
-        var targetFixed = 0
-        var origTarget = 0
-        // 多码率主清单里，`#EXT-X-STREAM-INF` 下一行是**子清单**地址。
-        // 子清单本身也可能写相对地址（`chunklist0.m3u8`、`index_1.m3u8`），
-        // 如果这一行只补成绝对地址、不套中继，内核直接去拉子清单，
-        // 子清单里的相对段地址又解不出来 —— 整台黑屏。所以子清单也要过中继。
+    private func rewrite(_ text: String, base: URL, id: String) -> String {
+        var header: [String] = []
+        var segs: [String] = []
+        var durs: [String] = []
+        var pendingDur = ""
         var expectVariant = false
+        var isMaster = false
+        var targetLine: String?
+        var versionLine: String?
+
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = String(raw)
             if line.hasSuffix("\r") { line.removeLast() }
             let t = line.trimmingCharacters(in: .whitespaces)
-            if t.isEmpty {
-                out.append(line)
-            } else if t.hasPrefix("#EXT-X-TARGETDURATION:") {
-                // 把清单的 TARGETDURATION 压到 2~4 秒。为什么必须在网关这层动它：
-                //
-                // 实测日志（CCTV-1，清单 301 字节 / 3 片 / 每片约 10 秒），中继每 16 / 15 / 10 / 12 秒
-                // 才被内核要一次清单，而一片只有 10 秒 —— 等于每次刷新时前端已经播完 1~2 片，
-                // 内核只能 `hls: skipping N segments ahead, expired from playlists`。
-                // 被跳过的那段让 PTS 从 9.98 直接跳到 19.99，紧接着
-                // `Reset playback due to audio timestamp reset` + 音画不同步，
-                // 用户看到的就是「播一会儿一顿、声音跟画面对不上」。
-                //
-                // 内核是按 TARGETDURATION 决定多久重读一次列表的：原值 10 → 十几秒一次。
-                // 压到 2~4 秒后每次只前进很少，不再整段过期。清单本身只有几百字节，
-                // 多读几次的流量可以忽略（对比一次切片动辄几百 KB~几 MB）。
-                let arg = t.dropFirst("#EXT-X-TARGETDURATION:".count)
-                    .trimmingCharacters(in: .whitespaces)
-                let n = Int(arg) ?? 10
-                origTarget = n
-                let fast = max(2, min(n, 4))
-                if fast != n { targetFixed += 1 }
-                out.append("#EXT-X-TARGETDURATION:\(fast)")
-            } else if t.hasPrefix("#") {
-                if t.hasPrefix("#EXT-X-STREAM-INF") { expectVariant = true }
-                out.append(rewriteAttributes(line, base: base))
+            if t.isEmpty { continue }
+
+            // 这几行最后统一重写（媒体序号必须由中继自己发，见类注释）
+            if t.hasPrefix("#EXTM3U") { continue }
+            if t.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") { continue }
+            if t.hasPrefix("#EXT-X-DISCONTINUITY-SEQUENCE:") { continue }
+            if t.hasPrefix("#EXT-X-ENDLIST") { continue }   // 直播流不能带 ENDLIST
+            if t.hasPrefix("#EXT-X-TARGETDURATION:") { targetLine = t; continue }
+            if t.hasPrefix("#EXT-X-VERSION:") { versionLine = t; continue }
+            if t.hasPrefix("#EXTINF") { pendingDur = t; continue }
+
+            if t.hasPrefix("#EXT-X-STREAM-INF") {
+                // 多码率主清单：下一行是子清单地址，子清单本身也可能写相对地址，
+                // 不套中继的话子清单里的段地址又解不出来 —— 整台黑屏。
+                isMaster = true
+                expectVariant = true
+                header.append(rewriteAttributes(line, base: base))
+                continue
+            }
+            if t.hasPrefix("#") {
+                // KEY / MAP / BYTERANGE 这些属性里可能是相对地址，必须补全
+                header.append(rewriteAttributes(line, base: base))
+                continue
+            }
+
+            let abs = absolute(t, base: base) ?? line
+            if expectVariant {
+                expectVariant = false
+                header.append(wrap(abs))
             } else {
-                let abs = absolute(t, base: base) ?? line
-                if expectVariant {
-                    expectVariant = false
-                    out.append(wrap(abs))
-                } else {
-                    out.append(abs)
-                }
+                segs.append(abs)
+                durs.append(pendingDur)
+                pendingDur = ""
             }
         }
-        if targetFixed > 0 {
-            Diag.shared.addThrottled("清单刷新间隔 \(origTarget)s → \(max(2, min(origTarget, 4)))s（防跳片）",
-                                     key: "target", seconds: 30)
+
+        // 主清单（多码率）或没有片段：原样拼回，不做滚动
+        if isMaster || segs.isEmpty {
+            var out = ["#EXTM3U"]
+            if let v = versionLine { out.append(v) }
+            if let t = targetLine { out.append(t) }
+            out.append(contentsOf: header)
+            return out.joined(separator: "\n") + "\n"
         }
-        return out.joined(separator: "\n")
+
+        // 媒体清单：滚动累加
+        lock.lock()
+        var st = rolling[id] ?? Rolling()
+        for (i, u) in segs.enumerated() where !st.seen.contains(u) {
+            st.segs.append(u)
+            st.durations.append(i < durs.count ? durs[i] : "")
+            st.seen.insert(u)
+        }
+        if st.segs.count > Self.windowCap {
+            let drop = st.segs.count - Self.windowCap
+            for i in 0..<drop { st.seen.remove(st.segs[i]) }
+            st.segs.removeFirst(drop)
+            st.durations.removeFirst(drop)
+            // 序号严格等于「被挤出去的片数」，和列表一一对应
+            st.mediaSeq += drop
+        }
+        let snap = st
+        rolling[id] = st
+        lock.unlock()
+
+        var out = ["#EXTM3U"]
+        out.append(versionLine ?? "#EXT-X-VERSION:3")
+        out.append(targetLine ?? "#EXT-X-TARGETDURATION:6")
+        out.append("#EXT-X-MEDIA-SEQUENCE:\(snap.mediaSeq)")
+        out.append(contentsOf: header)
+        for (i, u) in snap.segs.enumerated() {
+            out.append(snap.durations[i])
+            out.append(u)
+        }
+        return out.joined(separator: "\n") + "\n"
     }
 
     /// `#EXT-X-KEY:...,URI="seg.key"` / `#EXT-X-MAP:URI="init.mp4"` 这些属性里的地址也要补全

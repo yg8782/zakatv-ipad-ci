@@ -140,8 +140,6 @@ final class MPVEngine: ObservableObject {
     /// 音视频时间戳会跳（日志 `Reset playback due to audio timestamp reset`），表现就是一顿一顿。
     private var staleListHits = 0
     private var lastStaleAt = Date.distantPast
-    private var lastRealignAt = Date.distantPast
-    private var realignCount = 0
 
     var failToken: Int { failSeq }
 
@@ -371,8 +369,6 @@ final class MPVEngine: ObservableObject {
         lastPos = -1
         softReconnects = 0
         staleListHits = 0
-        realignCount = 0
-        lastRealignAt = Date.distantPast
 
         // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
         //
@@ -412,7 +408,9 @@ final class MPVEngine: ObservableObject {
                 // 紧接着 `Failed to recognize file format` —— 所有台全灭。
                 // 上一台如果是裸流（设了 mpegts），换普通台必须清回空串，否则 mpegts 残留在 flv 上。
                 self.setProp("demuxer-lavf-format", "")
-                self.setProp("demuxer-lavf-o", "")
+                // 起播位置默认是 -3（倒数第 3 片 = 45 秒前），那是为了短清单兜底。
+                // 中继现在给 12 片连续窗口，不需要再多留 —— 改 -1（1 片前），延迟直接少 30 秒。
+                self.setProp("demuxer-lavf-o", "live_start_index=-1")
             }
             // 画面「铺满 / 适应」现在由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做，
             // 内核必须 1:1 等比出画（不留黑边也不拉伸）—— 见 PlayerPane 的 displaySize。
@@ -579,32 +577,24 @@ final class MPVEngine: ObservableObject {
 
     /// 清单过期 / 跳片 / 音频时间戳被重置时调这里。
     ///
-    /// 为什么不能只交给内核自己跳：它会「跳过一段 → 音轨时间戳跳 → 整段重置 → 再跳」，
-    /// 用户看到的就是一直一顿一顿、声音跟画面差一截。这里连着两次就在原地重载一份当前清单，
-    /// 让内核从新窗口对齐接着播 —— 不换台、不清画面状态，最多重载 3 次（每次至少隔 8 秒）。
+    /// **这里以前会 `loadfile replace` 重载同一条源 —— 那正是「播十秒重播一遍」的制造者**
+    /// （2026-12-21 实测改掉）。重载会回到 `live_start_index` 指定的窗口位置，
+    /// 也就是把刚才播过的那段重新播一遍，于是「跳片 → 重载 → 重播 → 再跳」无限循环。
+    ///
+    /// 真正的根子在源站只给 2~4 片的短清单（实测 CCTV-14 那条 188 字节 / 3 片 / 15 秒），
+    /// 已经交给 `PlaylistRelay` 的滚动窗口从根上解决：中继把见过的片累加成 12 片连续窗口、
+    /// 序号自己发，内核不会再 `expired from playlists`。
+    ///
+    /// 所以这里只做记录，不再动播放位置。真丢了几秒就让内核自己追 —— 丢几秒远好过重播。
     private func noteStalePlaylist() {
         let now = Date()
         if now.timeIntervalSince(lastStaleAt) > 20 { staleListHits = 0 }
         lastStaleAt = now
         staleListHits += 1
-
-        guard hadPicture, staleListHits >= 2,
-              now.timeIntervalSince(lastRealignAt) > 8,
-              realignCount < 3 else { return }
-
-        lastRealignAt = now
+        guard staleListHits >= 4 else { return }
         staleListHits = 0
-        realignCount += 1
-        let n = realignCount
-        Diag.shared.addThrottled("清单过期跳片 → 原地重载对齐（第 \(n) 次，不换台） · \(uiURL)",
-                                 key: "realign", seconds: 4)
-        loadAt = Date()
-        core.async { [weak self] in
-            guard let self, self.mpv != nil else { return }
-            // uiURL 是源地址；4gtv 那批写的是相对地址，必须再经中继补全，否则重载必黑
-            let real = PlaylistRelay.shared.wrap(self.uiURL)
-            _ = self.commandAsync(["loadfile", real, "replace"])
-        }
+        Diag.shared.addThrottled("清单持续过期（源给不出连续窗口）· \(uiURL)",
+                                 key: "stale4", seconds: 20)
     }
 
     private func raise(_ why: String) {        failSeq += 1
