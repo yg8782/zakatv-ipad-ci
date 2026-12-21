@@ -11,6 +11,7 @@ struct SrcDTO: Codable {
     var ms: Double?
     var tier: Int?
     var noaudio: Bool?
+    var slow: Bool?
 }
 
 struct ChannelDTO: Codable, Identifiable, Hashable {

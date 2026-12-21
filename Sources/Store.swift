@@ -265,6 +265,10 @@ final class LiveStore: ObservableObject {
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
         var urls: [String] = []
         var seen = Set<String>()
+        // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，
+        // 否则统一 4 秒会把它判超时——明明有流却提示不通
+        var slowSet = Set<String>()
+        for s in ch.sources where s.slow == true { if let u = s.url { slowSet.insert(u) } }
 
         // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
         if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
@@ -382,7 +386,10 @@ final class LiveStore: ObservableObject {
                 // 大批能播的台就是这么被判死的（快探仍在，明确死源 1 秒内就跳）
                 // 网关入口实测 302+首字节约 2 秒：10 秒足够判这一轮，不必让用户盯黑屏等 15 秒
                 let budget: Double
-                if Net.isRaw(url) {
+                if slowSet.contains(url) {
+                    // 8K 这类高码率源首帧就是十几秒，预算给够再判
+                    budget = attempt == 1 ? 16.0 : 12.0
+                } else if Net.isRaw(url) {
                     // 实测辽宁影视剧这条家宽转发裸流，首帧要 11.9 秒才出来（1920×1080，
                     // 拉的是真流，不是死源）。以前给 8 秒，等于把能播的台自己判超时跳掉 ——
                     // 用户看到的就是「辽宁区怎么点都是黑的」。
