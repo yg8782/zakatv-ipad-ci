@@ -46,6 +46,9 @@ final class MPVHostView: UIView {
         backgroundColor = .black
         metal.backgroundColor = UIColor.black.cgColor
         metal.isOpaque = true
+        // 视频层不接手势：它一旦接住触摸，盖在上面的 SwiftUI 按钮/列表就可能点不到。
+        // 画面本身不需要任何手势，关掉最省事。
+        isUserInteractionEnabled = false
     }
 
     required init?(coder: NSCoder) { fatalError("不支持") }
@@ -95,6 +98,9 @@ final class MPVEngine: ObservableObject {
     /// 而开流、换源、死源超时的时候内核正抱着这把锁做网络 IO（network-timeout 10 秒）。
     /// 主线程一等，整个 App 就冻住 —— 用户看到的就是「点了台没反应，自检日志也不往下走」。
     private let core = DispatchQueue(label: "zakatv.mpv.core", qos: .userInitiated)
+    /// 轮询背压：上一次读内核还没回来，这一拍就跳过
+    private let pollLock = NSLock()
+    private var pollInFlight = false
     private var tick: Timer?
     private var layer: CAMetalLayer?
     private var starting = false
@@ -254,11 +260,26 @@ final class MPVEngine: ObservableObject {
         }
 
         // 读内核状态放到 core 队列，别在主线程同步读（见 core 的注释）
+        // 背压：上一次还没回来就跳过这一拍。内核卡在死源上时 mpv_get_property 会等好几秒，
+        // 不跳过的话 core 队列会被 4 次/秒的轮询塞满，后面真正的 loadfile 排在这堆轮询后面 —— 起播白白变慢。
+        pollLock.lock()
+        if pollInFlight {
+            pollLock.unlock()
+            return
+        }
+        pollInFlight = true
+        pollLock.unlock()
+
         core.async { [weak self] in
             guard let self else { return }
             let w = Int(self.getInt(h, "width"))
             let hh = Int(self.getInt(h, "height"))
-            DispatchQueue.main.async { self.applyResolution(w, hh) }
+            DispatchQueue.main.async {
+                self.applyResolution(w, hh)
+                self.pollLock.lock()
+                self.pollInFlight = false
+                self.pollLock.unlock()
+            }
         }
     }
 

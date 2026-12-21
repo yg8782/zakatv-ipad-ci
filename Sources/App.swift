@@ -130,7 +130,7 @@ struct Sidebar: View {
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(store.groupId == g.id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
                             .cornerRadius(8)
@@ -150,7 +150,7 @@ struct Sidebar: View {
                                 Text("\(store.favorites.count)").font(.system(size: 9)).foregroundColor(.gray)
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
+                            .padding(.vertical, 10)
                             .background(store.groupId == "__fav" ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
                             .cornerRadius(8)
                             .foregroundColor(store.groupId == "__fav" ? .white : .init(white: 0.82))
@@ -255,7 +255,7 @@ struct ChannelRow: View {
             Button(action: onTap) {
                 HStack(spacing: 6) {
                     Text(channel.name)
-                        .font(.system(size: 13.5, weight: active ? .semibold : .regular))
+                        .font(.system(size: 15, weight: active ? .semibold : .regular))
                         .lineLimit(1)
                     if channel.gw != nil {
                         Text("网关")
@@ -275,12 +275,13 @@ struct ChannelRow: View {
                 Image(systemName: fav ? "star.fill" : "star")
                     .font(.system(size: 11))
                     .foregroundColor(fav ? .yellow : Color(white: 0.35))
-                    .frame(width: 22, height: 22)
+                    .frame(width: 40, height: 40)
             }
             .buttonStyle(.plain)
         }
         .padding(.leading, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
         .background(active ? Color(red: 0.30, green: 0.10, blue: 0.16) : Color.clear)
         .cornerRadius(6)
         .foregroundColor(active ? .white : .init(white: 0.85))
@@ -337,9 +338,9 @@ struct PlayerPane: View {
                             withAnimation(.easeInOut(duration: 0.18)) { fullScreen = false }
                         } label: {
                             Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                .font(.system(size: 13))
-                                .foregroundColor(.white.opacity(0.55))
-                                .frame(width: 44, height: 44)
+                                .font(.system(size: 17))
+                                .foregroundColor(.white.opacity(0.7))
+                                .frame(width: 56, height: 56)
                                 .background(Color.black.opacity(0.28))
                                 .clipShape(Circle())
                         }
@@ -367,9 +368,10 @@ struct PlayerPane: View {
                         Image(systemName: showLists
                               ? "arrow.up.left.and.arrow.down.right"
                               : "arrow.down.right.and.arrow.up.left")
-                            .font(.system(size: 14))
+                            .font(.system(size: 18))
                             .foregroundColor(.white)
-                            .frame(width: 34, height: 30)
+                            .frame(width: 52, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -382,50 +384,60 @@ struct PlayerPane: View {
 
                 Spacer()
 
-                HStack(spacing: 18) {
+                HStack(spacing: 14) {
                     Button { store.step(-1) } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "backward.end.fill").font(.system(size: 14))
-                            Text("上一台").font(.system(size: 12))
+                        HStack(spacing: 6) {
+                            Image(systemName: "backward.end.fill").font(.system(size: 17))
+                            Text("上一台").font(.system(size: 15, weight: .medium))
                         }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
                     Button { engine.togglePause() } label: {
-                        Image(systemName: engine.paused ? "play.fill" : "pause.fill").font(.system(size: 17))
+                        Image(systemName: engine.paused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 22))
+                            .frame(width: 52, height: 46)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
                     Button { store.step(1) } label: {
-                        HStack(spacing: 4) {
-                            Text("下一台").font(.system(size: 12))
-                            Image(systemName: "forward.end.fill").font(.system(size: 14))
+                        HStack(spacing: 6) {
+                            Text("下一台").font(.system(size: 15, weight: .medium))
+                            Image(systemName: "forward.end.fill").font(.system(size: 17))
                         }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
 
-                    Image(systemName: "speaker.wave.2.fill").font(.system(size: 12)).foregroundColor(.white.opacity(0.7))
+                    Image(systemName: "speaker.wave.2.fill").font(.system(size: 15)).foregroundColor(.white.opacity(0.7))
                     Slider(value: Binding(get: { Prefs.volume }, set: { v in
                         Prefs.volume = v
                         store.engine.setVolume(v)
                     }), in: 0...100)
-                    .frame(width: 110)
+                    .frame(width: 130)
 
                     Spacer()
 
                     // 换源：同台换下一条线路，不用退出去重进
                     Button { store.switchSource() } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 13))
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16))
                             Text(store.sourceCount > 1
                                  ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
                                  : "换源")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.white.opacity(store.sourceCount > 1 ? 0.16 : 0.07))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 46)
+                        .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
                         .clipShape(Capsule())
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .disabled(store.sourceCount <= 1)
@@ -436,26 +448,29 @@ struct PlayerPane: View {
                         Prefs.fillScreen = fill
                         engine.setFill(fill)
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Image(systemName: fill
                                   ? "rectangle.inset.filled"
                                   : "rectangle.expand.vertical")
-                                .font(.system(size: 12))
+                                .font(.system(size: 15))
                             Text(fill ? "铺满" : "适应")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 14, weight: .medium))
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.white.opacity(0.16))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 46)
+                        .background(Color.white.opacity(0.18))
                         .clipShape(Capsule())
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
 
                     if let c = store.current {
                         Button { store.toggleFav(c) } label: {
                             Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
-                                .font(.system(size: 14))
+                                .font(.system(size: 19))
                                 .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
+                                .frame(width: 46, height: 46)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -474,14 +489,15 @@ struct PlayerPane: View {
                         Image(systemName: fullScreen
                               ? "arrow.down.right.and.arrow.up.left"
                               : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 14))
-                        .frame(width: 34, height: 30)
+                        .font(.system(size: 18))
+                        .frame(width: 52, height: 46)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
                 .foregroundColor(.white)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 .opacity(fullScreen ? 0 : 1)
                 .allowsHitTesting(!fullScreen)
                 .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.75)],
