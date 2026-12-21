@@ -99,7 +99,7 @@ final class LiveStore: ObservableObject {
         heatTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var hits = 0
-            await withTaskGroup(of: Bool.self) { grp in
+            await withTaskGroup(of: Int.self) { grp in
                 for start in 0..<min(workers, chans.count) {
                     grp.addTask {
                         var got = 0
@@ -244,7 +244,8 @@ final class LiveStore: ObservableObject {
                     if Net.isRaw(url) {
                         // 端口还通、只是没按时出画面：别记进死源（可能只是这轮没给关键帧），
                         // 真死了才记（家宽那批死地址是 TCP 直接连不上）
-                        if !(await Net.portOpen(url, timeout: 0.5)) { Fast.shared.markBad(ch.id, url) }
+                        let stillOpen = await Net.portOpen(url, timeout: 0.5)
+                        if !stillOpen { Fast.shared.markBad(ch.id, url) }
                     } else {
                         Fast.shared.markBad(ch.id, url)
                     }
