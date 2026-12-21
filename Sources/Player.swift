@@ -327,7 +327,9 @@ final class MPVEngine: ObservableObject {
 
     /// 把内核报的分辨率贴到 UI 上，顺便判花屏
     private func applyResolution(_ w: Int, _ hh: Int) {
-        if w > 0 { hadPicture = true; lastProgress = Date(); autoCropOnce() }
+        // 自动裁边已经彻底摘掉（见 autoCropOnce 的说明）：它对直播流根本判不准，
+        // 会把画面顶部整段当黑边裁掉，用户看到的就是「只剩腿和脚、上半身没了」。
+        if w > 0 { hadPicture = true; lastProgress = Date() }
         // 比例抖动会让 SwiftUI 的 aspectRatio 反复重排 —— 看上去就是画面一直在闪。
         // 只有比例真的变了（>1.5%）才更新，出画那一下就按真实比例定住。
         if w > 0, hh > 0 {
@@ -647,40 +649,17 @@ final class MPVEngine: ObservableObject {
     ///
     /// 实测证据（本机拉真实流抽帧）：辽宁影视剧 1920×1080 的画面里，
     /// 左右各有 16.8% 是纯黑 —— 那是 4:3 的原始信号装在 16:9 画布里。
-    /// 以前只能二选一：留着（用户看到「两边黑边过多」）或者整体放大（把台标字幕切掉）。
-    /// 现在把真实画面框量出来，只裁掉那圈黑，内容一像素不动。
+    /// 自动裁边：**已停用**。
     ///
-    /// 每台只量一次，出画 2.5 秒后落定；量不到就什么都不做。
+    /// 原来出画 2.5 秒后挂一次 cropdetect，判出「黑边」就设 video-crop 把边框裁掉。
+    /// 实测这条在直播流上就是灾难：
+    /// ① 广告/电视剧/夜景大量区域本来就暗（limit=24 判成黑），判出来的框会把画面顶部或两侧整段切掉 ——
+    ///    用户看到的是「画面被放大了一截、人只剩半截」；
+    /// ② 生效时机在开播 5 秒后，画面会毫无预兆地跳一下，看着像卡了/闪了；
+    /// ③ 每台只测一次、测完就定死，切场景（亮场→暗场）后那个框就彻底错了。
+    /// 直播画面里真正需要裁的源极少，裁错的代价却是整幅画面废掉 —— 这笔买卖不划算，一律不裁。
     private func autoCropOnce() {
-        guard !edgeChecked else { return }
-        edgeChecked = true
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) { [weak self] in
-            guard let self else { return }
-            self.core.async { [weak self] in
-                guard let self, self.mpv != nil else { return }
-                _ = self.commandAsync(["vf", "add", "@cd:lavfi=[cropdetect=limit=24:round=2:reset=0]"])
-            }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                guard let self else { return }
-                self.core.async { [weak self] in
-                    guard let self, let h = self.mpv else { return }
-                    let sw = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.w")
-                    let sh = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.h")
-                    let sx = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.x")
-                    let sy = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.y")
-                    _ = self.commandAsync(["vf", "remove", "@cd"])
-                    guard let w = Int(sw ?? ""), let hh = Int(sh ?? ""), w > 64, hh > 64 else { return }
-                    let x = Int(sx ?? "0") ?? 0
-                    let y = Int(sy ?? "0") ?? 0
-                    let ow = Int(self.getInt(h, "video-params/w"))
-                    let oh = Int(self.getInt(h, "video-params/h"))
-                    if ow > 0, oh > 0, w * hh < Int(Double(ow * oh) * 0.97) {
-                        self.setProp("video-crop", "\(w):\(hh):\(x):\(y)")
-                        Diag.shared.add("画面自带黑边已裁掉：\(w)×\(hh) 起点 \(x),\(y)（原始 \(ow)×\(oh)）")
-                    }
-                }
-            }
-        }
+        // 故意留空：保留函数名，避免别处引用编译不过；逻辑已移除。
     }
 
     private func getString(_ h: OpaquePointer, _ name: String) -> String? {
