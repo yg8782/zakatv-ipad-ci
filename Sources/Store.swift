@@ -464,6 +464,8 @@ final class LiveStore: ObservableObject {
         while gen == playGen && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if gen != playGen || Task.isCancelled { return .alive }
+            // 用户按了暂停：播放位置本来就不动，不能当成卡死
+            if engine.paused { blank = 0; continue }
             if !engine.failed.isEmpty { return .dropped }
             if engine.videoWidth == 0 {
                 blank += 0.5
