@@ -313,7 +313,10 @@ final class LiveStore: ObservableObject {
                 // 网关入口实测 302+首字节约 2 秒：10 秒足够判这一轮，不必让用户盯黑屏等 15 秒
                 let budget: Double
                 if Net.isRaw(url) {
-                    budget = attempt == 1 ? 8.0 : 6.0
+                    // 实测辽宁影视剧这条家宽转发裸流，首帧要 11.9 秒才出来（1920×1080，
+                    // 拉的是真流，不是死源）。以前给 8 秒，等于把能播的台自己判超时跳掉 ——
+                    // 用户看到的就是「辽宁区怎么点都是黑的」。
+                    budget = attempt == 1 ? 14.0 : 10.0
                 } else if Net.isDynamic(url) {
                     budget = attempt == 1 ? 10.0 : 7.0
                 } else {

@@ -120,6 +120,8 @@ final class MPVEngine: ObservableObject {
     private var endedSeq = 0
     /// 这台已经出过画面（True 之后断流按「原地重连」处理，不再整台重开）
     private var hadPicture = false
+    /// 这台是否已经量过「源画面自带的黑边」（每台只量一次）
+    private var edgeChecked = false
     /// 上一次画面真的在推进的时刻（monitor 靠它判「卡死」，不靠尺寸清零）
     var lastProgress = Date()
     private var lastPos: Double = -1
@@ -319,7 +321,7 @@ final class MPVEngine: ObservableObject {
 
     /// 把内核报的分辨率贴到 UI 上，顺便判花屏
     private func applyResolution(_ w: Int, _ hh: Int) {
-        if w > 0 { hadPicture = true; lastProgress = Date() }
+        if w > 0 { hadPicture = true; lastProgress = Date(); autoCropOnce() }
         // 比例抖动会让 SwiftUI 的 aspectRatio 反复重排 —— 看上去就是画面一直在闪。
         // 只有比例真的变了（>1.5%）才更新，出画那一下就按真实比例定住。
         if w > 0, hh > 0 {
@@ -356,6 +358,7 @@ final class MPVEngine: ObservableObject {
         endedSeq = 0
         reconnectSeq = 0
         hadPicture = false
+        edgeChecked = false
         lastProgress = Date()
         lastPos = -1
         softReconnects = 0
@@ -407,6 +410,8 @@ final class MPVEngine: ObservableObject {
             self.setProp("keepaspect", "yes")
             self.setProp("panscan", "0")
             self.setProp("video-unscaled", "no")
+            // 上一台如果裁过源自带的黑边，这台必须清掉，否则会拿上一台的裁切框切新台
+            self.setProp("video-crop", "")
 
             // 播放列表里写的是相对地址（台湾 4gtv 那批全是 `/proxy/ts?url=...`）时先过本地改写：
             // mpv 给 ffmpeg 的是自定义 AVIO，base URL 是空的，相对地址解出来还是相对地址，
@@ -591,6 +596,52 @@ final class MPVEngine: ObservableObject {
             self.videoWidth = 0
             self.videoHeight = 0
         }
+    }
+
+    /// 量一次「源画面自带的黑边」并裁掉。
+    ///
+    /// 实测证据（本机拉真实流抽帧）：辽宁影视剧 1920×1080 的画面里，
+    /// 左右各有 16.8% 是纯黑 —— 那是 4:3 的原始信号装在 16:9 画布里。
+    /// 以前只能二选一：留着（用户看到「两边黑边过多」）或者整体放大（把台标字幕切掉）。
+    /// 现在把真实画面框量出来，只裁掉那圈黑，内容一像素不动。
+    ///
+    /// 每台只量一次，出画 2.5 秒后落定；量不到就什么都不做。
+    private func autoCropOnce() {
+        guard !edgeChecked else { return }
+        edgeChecked = true
+        core.async { [weak self] in
+            guard let self, let h = self.mpv else { return }
+            _ = self.commandAsync(["vf", "add", "@cd:lavfi=[cropdetect=limit=24:round=2:reset=0]"])
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) {
+                self.core.async {
+                    guard let self.mpv != nil else { return }
+                    let sw = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.w")
+                    let sh = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.h")
+                    let sx = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.x")
+                    let sy = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.y")
+                    _ = self.commandAsync(["vf", "remove", "@cd"])
+                    guard let w = Int(sw ?? ""), let hh = Int(sh ?? ""), w > 64, hh > 64 else { return }
+                    let x = Int(sx ?? "0") ?? 0
+                    let y = Int(sy ?? "0") ?? 0
+                    let ow = Int(self.getInt(h, "video-params/w"))
+                    let oh = Int(self.getInt(h, "video-params/h"))
+                    // 只有真的裁掉一圈（<97% 面积）才动它，别给满画面瞎裁
+                    if ow > 0, oh > 0, w * hh < Int(Double(ow * oh) * 0.97) {
+                        self.setProp("video-crop", "\(w):\(hh):\(x):\(y)")
+                        Diag.shared.add("画面自带黑边已裁掉：\(w)×\(hh) 起点 \(x),\(y)（原始 \(ow)×\(oh)）")
+                    }
+                }
+            }
+        }
+    }
+
+    private func getString(_ h: OpaquePointer, _ name: String) -> String? {
+        var p: UnsafeMutablePointer<CChar>? = nil
+        let rc = mpv_get_property_string(h, name, &p)
+        guard rc >= 0, let c = p else { return nil }
+        let str = String(cString: c)
+        mpv_free(c)
+        return str
     }
 
     private func getDouble(_ h: OpaquePointer, _ name: String) -> Double {
