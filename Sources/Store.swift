@@ -93,47 +93,59 @@ final class LiveStore: ObservableObject {
         heatTask?.cancel()
         let chans = g.channels
         guard !chans.isEmpty else { return }
+        // 裸流区（辽宁那批）用端口快探，0.6 秒一条、不打源站，整区开 4 路也快；
+        // 普通流还是 2 路（并发再高会把源站自己的 CDN 打挂，安卓那版踩过）
+        let workers = chans.allSatisfy { ch in ch.sources.contains { Net.isRaw($0.url ?? "") } } ? 4 : 2
         heatTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await withTaskGroup(of: Void.self) { grp in
-                // 2 路：并发再高就会把源站自己的 CDN 打挂（安卓那版踩过）
-                for start in 0..<min(2, chans.count) {
+            var hits = 0
+            await withTaskGroup(of: Bool.self) { grp in
+                for start in 0..<min(workers, chans.count) {
                     grp.addTask {
+                        var got = 0
                         var i = start
                         while i < chans.count {
-                            if Task.isCancelled { return }
-                            await self.heatOne(chans[i])
+                            if Task.isCancelled { return got }
+                            if await self.heatOne(chans[i]) { got += 1 }
                             // 正在播的时候让出带宽：探活放慢，别跟播放抢
                             let busy = await self.current
                             if busy != nil {
                                 try? await Task.sleep(nanoseconds: 800_000_000)
                             }
-                            i += 2
+                            i += workers
                         }
+                        return got
                     }
                 }
+                for await got in grp { hits += got }
+            }
+            if !Task.isCancelled {
+                Diag.shared.add("已提前预热本区 \(chans.count) 台 · 命中 \(hits) 台")
             }
         }
     }
 
-    private func heatOne(_ ch: ChannelDTO) async {
-        guard Fast.shared.verified(ch.id) == nil else { return }
+    /// 探一台：先看本机记过没，再按候选顺序最多试几条（裸流的端口快探很便宜，多试几条）
+    private func heatOne(_ ch: ChannelDTO) async -> Bool {
+        guard Fast.shared.verified(ch.id) == nil else { return true }
         let list = await candidates(ch)
+        let cap = list.contains { Net.isRaw($0) } ? 4 : 2
         var n = 0
         for u in list {
-            if n >= 2 { break }
+            if n >= cap { break }
             n += 1
             if Fast.shared.isBad(u) { continue }
-            let ok = await HeadProbe.shared.alive(u, timeout: 1.6)
-            if Task.isCancelled { return }
+            let ok = await Net.reachable(u)
+            if Task.isCancelled { return false }
             if ok {
                 Fast.shared.remember(ch.id, u)
                 Diag.shared.add("预热命中 \(ch.name) · \(u)")
-                return
+                return true
             } else {
                 Fast.shared.markBad(ch.id, u)
             }
         }
+        return false
     }
 
     // MARK: 收藏
@@ -204,15 +216,39 @@ final class LiveStore: ObservableObject {
             while attempt < 2 {
                 if gen != playGen || Task.isCancelled { return }
                 attempt += 1
+                // 裸流先 TCP 快探一次端口（0.6 秒）：家宽那批死地址是直接连不上，
+                // 端口不通立刻换下一条，不交给内核干等（以前每条死源白等 4 秒）
+                if Net.isRaw(url) {
+                    let open = await Net.portOpen(url, timeout: 0.6)
+                    if gen != playGen { return }
+                    if !open {
+                        Fast.shared.markBad(ch.id, url)
+                        status = "第 \(i + 1)/\(urls.count) 条端口不通 · 换下一条"
+                        Diag.shared.add("\(ch.name)：裸流端口不通（第 \(i + 1)/\(urls.count) 条）→ 换下一条")
+                        break
+                    }
+                }
+                if gen != playGen { return }
                 status = "第 \(i + 1)/\(urls.count) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
-                // 后面还有备胎时才并行探活：源站 5xx / 没数据就 1 秒多换掉，不白等 7 秒
+                // 裸流：连上了但不给数据，2.6 秒就判死（家宽的断流一眼就能看出来，
+                // 等满 7 秒用户看到的就是「这个区每台都要等」）
+                let budget: Double = Net.isRaw(url) ? (attempt == 1 ? 3.2 : 2.6)
+                                                   : (attempt == 1 ? 7.0 : 5.0)
+                // 后面还有备胎时才并行探活：源站 5xx / 没数据就 1 秒多换掉，不白等
                 let ok = await waitFirstFrame(gen, url: url,
-                                              timeout: attempt == 1 ? 7.0 : 5.0,
-                                              quickProbe: urls.count > 1)
+                                              timeout: budget,
+                                              quickProbe: urls.count > 1 && !Net.isRaw(url))
                 if gen != playGen { return }
                 if !ok {
-                    Fast.shared.markBad(ch.id, url)
+                    if Net.isRaw(url) {
+                        // 端口还通、只是没按时出画面：别记进死源（可能只是这轮没给关键帧），
+                        // 真死了才记（家宽那批死地址是 TCP 直接连不上）
+                        if !(await Net.portOpen(url, timeout: 0.5)) { Fast.shared.markBad(ch.id, url) }
+                    } else {
+                        Fast.shared.markBad(ch.id, url)
+                    }
+                    if gen != playGen { return }
                     Diag.shared.add("\(ch.name)：第 \(i + 1) 条没出画面，自动跳下一条")
                     break
                 }
