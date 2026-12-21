@@ -296,6 +296,11 @@ struct PlayerPane: View {
     @ObservedObject private var engine: MPVEngine
     /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
     @State private var chromeHidden = false
+    /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
+    /// 默认铺满；按钮已删除，双击画面切换，切的时候中间闪一下提示。
+    @State private var fill = true
+    @State private var fillTip: String? = nil
+    @State private var fillTipToken = 0
     @State private var hideToken = 0
 
     init(store: LiveStore, showLists: Binding<Bool>) {
@@ -312,7 +317,7 @@ struct PlayerPane: View {
                 Color.black
 
                 // 画面：**永远按视频宽高比等比放大到溢出容器**（多出来的边由 .clipped 裁掉）。
-                // 没有「适应」这一说了 —— 不再留黑边、也没有铺满/适应的切换按钮。
+                // 默认就是铺满（不留黑边）；想看完整画面双击画面切「完整」，再双击切回。
                 // 内核那边固定等比出画（panscan=0），所以不管屏幕是 4:3 还是 16:10，都不可能被拉扁。
                 MPVSurface(engine: engine)
                     .frame(width: surfaceSize(in: geo.size).width,
@@ -320,10 +325,24 @@ struct PlayerPane: View {
                     .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     .allowsHitTesting(false)
 
-                // 点画面：显示 / 收起控制条
+                // 点画面：显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
                 Color.clear
                     .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { toggleFill() }
                     .onTapGesture { toggleChrome() }
+
+                // 双击切换时中间闪一下，免得不知道有没有生效
+                if let tip = fillTip {
+                    Text(tip)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(Color.black.opacity(0.62))
+                        .clipShape(Capsule())
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
 
                 if showLoading {
                     VStack(spacing: 10) {
@@ -471,8 +490,10 @@ struct PlayerPane: View {
         }
         .onChange(of: store.current?.id) { _ in
             guard store.current != nil else { return }
-            // 点开台 → 收列表、进全屏（画面永远铺满，没有开关了）
+            // 点开台 → 收列表、进全屏、回到铺满（每个台打开都是铺满整屏）
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+            fill = true
+            fillTip = nil
             engine.setFill(true)
             chromeHidden = true
         }
@@ -484,8 +505,22 @@ struct PlayerPane: View {
         let vw = CGFloat(max(engine.videoWidth, 0))
         let vh = CGFloat(max(engine.videoHeight, 0))
         guard vw > 0, vh > 0, container.width > 1, container.height > 1 else { return container }
-        let sc = max(container.width / vw, container.height / vh)
+        let sc = fill ? max(container.width / vw, container.height / vh)
+                      : min(container.width / vw, container.height / vh)
         return CGSize(width: vw * sc, height: vh * sc)
+    }
+
+    /// 双击画面：铺满 ↔ 完整画面（不留按钮，画面上一个控件都不压）
+    private func toggleFill() {
+        fill.toggle()
+        engine.setFill(true)
+        fillTipToken += 1
+        let token = fillTipToken
+        fillTip = fill ? "铺满" : "完整画面"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            guard token == fillTipToken else { return }
+            fillTip = nil
+        }
     }
 
     private func toggleChrome() {
