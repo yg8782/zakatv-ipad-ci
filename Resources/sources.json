@@ -1,7 +1,7 @@
 {
- "version": 36,
- "updated": "2026-12-21 13:10",
- "note": "v36：每台按本机实测重排——真能解出画面的源排最前（标「实测」），连不上的降到后面，任何「已验」标签不再代表当下有效；播放器默认完整显示不裁画面，断流改为原地重连不再整台重开",
+ "version": 37,
+ "updated": "2026-12-21 14:40",
+ "note": "v37：辽宁/央视全台补联通优选源（联通官方 womlive → 联通IPTV → 百视通全国CDN → 本地移动CDN 排序），客户端并发抢跑、谁先出画面用谁；台湾/成人区同步补源",
  "groups": [
   {
    "id": "taiwan",
@@ -1374,66 +1374,34 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://218.13.139.26:9901/tsfile/live/0121_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 7110
-      },
-      {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
-       "verified": true,
-       "unicom": true,
-       "label": "实测"
-      },
-      {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=lnwshd",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://107.150.60.122/live/lnwshd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/lnwshd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://204.12.221.218:8181/3m1080p/lnws.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://38.75.136.137:98/gslb/dsdqpub/lnwshd.m3u8?auth=testpub",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://124.90.45.52:9901/tsfile/live/0121_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "url": "http://womlive.cloud.wo.cn/tvlive/100004/otpzod_otpzod,100004_hls_pull_2000K_live.m3u8",
+       "label": "联通优选",
        "verified": false,
-       "unicom": true,
-       "label": "已验"
+       "unicom": true
       },
       {
-       "url": "http://120.76.248.139/live/bfgd/4200000141.m3u8",
+       "url": "http://61.148.223.18:8888/newlive/live/hls/43/live.m3u8",
+       "label": "联通优选",
        "verified": false,
-       "unicom": false,
-       "label": "已验"
+       "unicom": true
       },
       {
-       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.126:1234",
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/lnwshd/4000000/mnf.m3u8",
+       "label": "联通优选",
        "verified": false,
-       "unicom": true,
-       "label": "待测"
+       "unicom": false
       },
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.126:1234",
+       "url": "http://39.130.202.81:6610/gitv_live/G_LIAONING-HD/G_LIAONING-HD.m3u8",
+       "label": "国内CDN",
        "verified": false,
-       "unicom": true,
-       "label": "待测"
+       "unicom": false
+      },
+      {
+       "url": "http://117.148.179.152/PLTV/88888888/224/3221231802/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ]
     },
@@ -1442,6 +1410,12 @@
      "name": "辽宁都市",
      "group": "liaoning",
      "sources": [
+      {
+       "url": "http://39.135.129.165/hwottcdn.ln.chinamobile.com/PLTV/-/224/3221226760/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
        "verified": true,
@@ -1473,6 +1447,18 @@
      "group": "liaoning",
      "sources": [
       {
+       "url": "http://120.76.248.139/live/bfgd/4200000070.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://39.135.129.163/hwottcdn.ln.chinamobile.com/PLTV/-/224/3221226738/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.25:1234",
        "verified": false,
        "unicom": true,
@@ -1499,6 +1485,12 @@
      "group": "liaoning",
      "sources": [
       {
+       "url": "http://39.135.129.165/hwottcdn.ln.chinamobile.com/PLTV/-/224/3221226764/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.164:1234",
        "verified": false,
        "unicom": true,
@@ -1518,6 +1510,12 @@
      "name": "辽宁公共",
      "group": "liaoning",
      "sources": [
+      {
+       "url": "http://39.135.129.167/hwottcdn.ln.chinamobile.com/PLTV/-/224/3221226766/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.168:1234",
        "verified": true,
@@ -1544,6 +1542,18 @@
      "group": "liaoning",
      "sources": [
       {
+       "url": "http://120.76.248.139/live/bfgd/4200000073.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://39.135.129.163/hwottcdn.ln.chinamobile.com/PLTV/-/224/3221226761/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.150:1234",
        "verified": true,
        "unicom": true,
@@ -1562,6 +1572,12 @@
      "name": "辽宁教育青少",
      "group": "liaoning",
      "sources": [
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000075.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.241:1234",
        "verified": false,
@@ -1589,6 +1605,18 @@
      "name": "辽宁经济",
      "group": "liaoning",
      "sources": [
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000480.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://39.135.129.165/hwottcdn.ln.chinamobile.com/PLTV/-/224/3221226735/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
       {
        "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.156:1234",
        "verified": true,
@@ -3643,47 +3671,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://cdn5.163189.xyz/163189/cctv1",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2680
+       "url": "http://61.148.223.18:8888/newlive/live/hls/2/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4150
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv1hd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-1/G_CCTV-1.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.115.163:8080/PLTV/88888910/224/3221225618/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.155/PLTV/88888888/224/3221231471/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -3694,47 +3709,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://cdn5.163189.xyz/163189/cctv2",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2040
+       "url": "http://61.148.223.18:8888/newlive/live/hls/3/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4340
+       "url": "http://39.134.115.163:8080/PLTV/88888910/224/3221225619/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv2.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.39.39/PLTV/88888888/224/3221226220/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://198.204.228.26/live/cctv2hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.156/PLTV/88888888/224/3221232362/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://192.151.150.154/live/cctv2hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://107.150.60.122/live/cctv2hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv2hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-2/G_CCTV-2.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -3745,46 +3747,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2520
+       "url": "http://61.148.223.18:8888/newlive/live/hls/4/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://cdn5.163189.xyz/163189/cctv3",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2650
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv3hd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 6020
+       "url": "http://117.148.179.37/PLTV/88888888/224/3221229875/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv3hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.136.18.76/cdnrrs.gz.chinamobile.com/PLTV/88888888/224/3221226008/1/index.m3u8?fmt=ts2hls",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://107.150.60.122/live/cctv3hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://69.30.245.50/live/cctv3.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-3/CCTV-3.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -3795,42 +3785,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4110
+       "url": "http://61.148.223.18:8888/newlive/live/hls/5/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/cctv_4/live.livx/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 10090
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-4/CCTV-4.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://74.91.26.218:82/live/cctv4hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-4-HD/G_CCTV-4-HD.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://107.150.60.122/live/cctv4hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.135.80/otttv.bj.chinamobile.com/TVOD/88888888/224/3221226335/1.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://173.208.212.130:8181/1080p/cctv4.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://38.75.136.137:98/gslb/dsdqpub/cctv4k.m3u8?auth=testpub",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.182/PLTV/88888888/224/3221231726/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -3841,77 +3823,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv5",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 830
-      },
-      {
-       "url": "http://ottproxy2.ist.ooo/livehls/MOB-U1-NO/03.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 1420
-      },
-      {
-       "url": "https://cd-live-stream.news.cctvplus.com/live/smil:CHANNEL2.smil/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 1560
-      },
-      {
-       "url": "http://47.103.64.145:8014/641886683",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3570
-      },
-      {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-5-HQ/G_CCTV-5-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3790
-      },
-      {
-       "url": "http://122.136.195.178:8085/hls/5/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 6440
-      },
-      {
-       "url": "http://107.150.60.122/live/cctv5hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://38.75.136.137:98/gslb/dsdqpub/cctv5p.m3u8?auth=testpub",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://114.228.118.207:7788/641886683",
+       "url": "http://61.148.223.18:8888/newlive/live/hls/6/live.m3u8",
+       "label": "联通优选",
        "verified": false,
-       "unicom": false,
-       "label": "待测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3450
+       "unicom": true
+      },
+      {
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv5hd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://117.148.179.139/PLTV/88888888/224/3221232422/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://117.148.179.142/PLTV/88888888/224/3221232440/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-5/CCTV-5.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -3922,47 +3861,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv6",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 920
+       "url": "http://61.148.223.18:8888/newlive/live/hls/7/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4180
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv6hd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://69.30.245.50/live/cctv6.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.136.18.76/cdnrrs.gz.chinamobile.com/PLTV/88888888/224/3221226011/1/index.m3u8?fmt=ts2hls",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://198.204.240.250:82/live/cctv6.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.153/PLTV/88888888/224/3221231724/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://74.91.26.218:82/live/cctv6hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv6hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv6hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.37/PLTV/88888888/224/3221229873/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -3973,42 +3899,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://173.208.234.146/live/cctv7.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2660
+       "url": "http://61.148.223.18:8888/newlive/live/hls/8/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-7-HQ/G_CCTV-7-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4310
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-7-HD/G_CCTV-7-HD.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://74.91.26.218:82/live/cctv7hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.160/PLTV/88888888/224/3221231633/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv7hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-7/CCTV-7.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://69.30.245.50/live/cctv7.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://107.150.60.122/live/cctv7hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.66.66/PLTV/88888888/224/3221225671/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4019,55 +3937,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://107.150.60.122/live/cctv8hd.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2260
+       "url": "http://61.148.223.18:8888/newlive/live/hls/9/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2680
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv8hd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://192.151.150.154/live/cctv8k.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2820
+       "url": "http://39.134.115.163:8080/PLTV/88888910/224/3221225635/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4300
+       "url": "http://117.148.179.30/PLTV/88888888/224/3221228605/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://69.30.245.50/live/cctv8.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv8k",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv8hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.160/PLTV/88888888/224/3221231694/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4078,46 +3975,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2560
+       "url": "http://61.148.223.18:8888/newlive/live/hls/10/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://cdn5.163189.xyz/163189/cctv9",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3070
+       "url": "http://39.134.39.39/PLTV/88888888/224/3221226259/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-9-HQ/G_CCTV-9-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4050
+       "url": "http://39.134.115.163:8080/PLTV/88888910/224/3221225626/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv9hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.162/PLTV/88888888/224/3221231697/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://107.150.60.122/live/cctv9hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://192.151.150.154/live/cctv9hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-9-HD/G_CCTV-9-HD.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4128,52 +4013,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://173.208.212.130:8181/720p/cctv10.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2840
+       "url": "http://61.148.223.18:8888/newlive/live/hls/11/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4140
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv10hd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.164/PLTV/88888888/224/3221232492/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-10-HD/G_CCTV-10-HD.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv10hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.39.39/PLTV/88888888/224/3221226164/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4184,52 +4051,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://173.208.212.130:8181/720p/cctv11.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2860
+       "url": "http://61.148.223.18:8888/newlive/live/hls/12/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-11-HQ/G_CCTV-11-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3800
+       "url": "http://39.134.135.80/otttv.bj.chinamobile.com/TVOD/88888888/224/3221226334/1.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.164/PLTV/88888888/224/3221231711/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-11/CCTV-11.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv11hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://111.21.57.70:2180/live/CCTVx11/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4240,52 +4089,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://cdn5.163189.xyz/163189/cctv12",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 1090
+       "url": "http://61.148.223.18:8888/newlive/live/hls/13/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4730
+       "url": "http://39.134.66.66/PLTV/88888888/224/3221225669/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-12/CCTV-12.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.136.18.76/cdnrrs.gz.chinamobile.com/PLTV/88888888/224/3221225747/1/index.m3u8?fmt=ts2hls",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://107.150.60.122/live/cctv12hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.150/PLTV/88888888/224/3221231660/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4296,52 +4127,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4090
+       "url": "http://61.148.223.18:8888/newlive/live/hls/14/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://cfss.cc/cdn/dy/cctv_video.flv",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 6290
+       "url": "http://120.76.248.139/live/bfgd/4200000067.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.15/PLTV/88888888/224/3221229690/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.136.18.76/cdnrrs.gz.chinamobile.com/PLTV/88888888/224/3221225748/1/index.m3u8?fmt=ts2hls",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv13hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/CCTV-13/CCTV-13.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4352,61 +4165,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://cdn5.163189.xyz/163189/cctv14",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 1340
+       "url": "http://61.148.223.18:8888/newlive/live/hls/15/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-14-HQ/G_CCTV-14-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4700
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctvsehd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://122.136.195.178:8085/hls/14/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4770
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-14-HD/G_CCTV-14-HD.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.136.18.76/cdnrrs.gz.chinamobile.com/PLTV/88888888/224/3221225727/1/index.m3u8?fmt=ts2hls",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv14hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-14/G_CCTV-14.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4417,52 +4203,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 4120
+       "url": "http://61.148.223.18:8888/newlive/live/hls/16/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://122.136.195.178:8085/hls/15/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 5040
+       "url": "http://117.148.179.169/PLTV/88888888/224/3221231693/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-15/G_CCTV-15.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.136.18.76/cdnrrs.gz.chinamobile.com/PLTV/88888888/224/3221225749/1/index.m3u8?fmt=ts2hls",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv15.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://111.21.57.70:2180/live/CCTVx15/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4473,53 +4241,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://173.208.212.130:8181/1080p/cctv16.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2840
-      },
-      {
-       "url": "http://112.27.5.218:9901/tsfile/live/faacts/1001_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 7760
-      },
-      {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-16-HQ/G_CCTV-16-HQ.m3u8",
+       "url": "http://207.56.13.146:81/cdnlive/cctv16.m3u8",
+       "label": "国内CDN",
        "verified": false,
-       "unicom": false,
-       "label": "待测",
-       "tier": 0,
-       "noaudio": false
+       "unicom": false
+      },
+      {
+       "url": "http://38.75.136.137:98/gslb/dsdqpub/cctv16hd.m3u8?auth=testpub",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv16hd.m3u8?auth=test20251009",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "https://zby.130519.xyz/PLTV/11/224/3221226120/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
+       "url": "https://hls-gateway.vpstv.net/streams/709089.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4530,50 +4279,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3960
+       "url": "http://39.130.202.81:6610/gitv_live/G_CCTV-17-HD/G_CCTV-17-HD.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://122.136.195.178:8085/hls/17/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 7770
+       "url": "http://117.148.179.167/PLTV/88888888/224/3221231772/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=cctv1hd",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.17/PLTV/88888888/224/3221229765/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv1hd.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.19.57/PLTV/88888888/224/3221225859/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://204.12.221.218:8181/3m1080p/cctv1.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://198.204.228.26/live/cctv1hd.m3u8",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "https://live.264788.xyz/channel/cctv17?streamid=348c8c0c04a6d2b900e5a3bcb4af8ce1&livekey=01WgOR41rriMmMkzNsd0UoaxJRwetZdxIvtVk",
-       "label": "实测",
-       "verified": true
+       "url": "http://74.91.26.218:82/live/cctv17hd.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -4584,37 +4317,34 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv5p",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 700
+       "url": "http://61.148.223.18:8888/newlive/live/hls/18/live.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": true
       },
       {
-       "url": "http://173.208.234.146/live/cctv5p.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 2700
+       "url": "http://shbu.live.bestvcdn.com.cn:8080/live/program/live/cctv5phd/4000000/mnf.m3u8",
+       "label": "联通优选",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://107.150.60.122/live/cctv5hd.m3u8",
-       "label": "实测",
-       "verified": true
+       "url": "http://120.76.248.139/live/bfgd/4200000246.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqpub/cctv5p.m3u8?auth=testpub",
-       "label": "实测",
-       "verified": true
+       "url": "http://117.148.179.139/PLTV/88888888/224/3221231535/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       },
       {
-       "url": "http://38.75.136.137:98/gslb/dsdqbv/cctv5p.m3u8?auth=test20251009",
-       "label": "实测",
-       "verified": true
+       "url": "http://39.134.39.39/PLTV/88888888/224/3221226253/index.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
       }
      ],
      "note": ""
@@ -5279,6 +5009,12 @@
      "name": "CCTV-电视指南",
      "sources": [
       {
+       "url": "http://39.130.202.81:6610/gitv_live/G_DIANSHIZN/G_DIANSHIZN.m3u8",
+       "label": "国内CDN",
+       "verified": false,
+       "unicom": false
+      },
+      {
        "url": "http://38.75.136.137:98/gslb/dsdqpub/dszn.m3u8?auth=testpub",
        "verified": true,
        "unicom": false,
@@ -5305,18 +5041,6 @@
        "unicom": false,
        "label": "实测",
        "ms": 8119
-      },
-      {
-       "url": "http://63.141.230.178:82/gslb/zbdq5.m3u8?id=dszn",
-       "label": "实测",
-       "verified": true
-      },
-      {
-       "url": "http://v-obs.namitiyu.com/live/feQUhTchFGSWcLiY1uxnedwdh5dFS5.flv",
-       "verified": false,
-       "unicom": false,
-       "label": "待测",
-       "ms": 1720
       }
      ]
     },

@@ -262,7 +262,7 @@ final class LiveStore: ObservableObject {
             let head = Array(urls.prefix(5))
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
-                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 2.5)) }
+                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.5)) }
                 }
                 var out: [(Int, HeadProbe.Scan)] = []
                 for await v in grp { out.append(v) }
@@ -336,9 +336,10 @@ final class LiveStore: ObservableObject {
                 } else if Net.isDynamic(url) {
                     budget = attempt == 1 ? 10.0 : 7.0
                 } else {
-                    // 以前给 15 秒。实测绝大多数能播的台 1~3 秒就出画，
-                    // 给到 15 秒只是让「这条其实死了」的时候用户多盯 15 秒黑屏。
-                    budget = attempt == 1 ? 8.0 : 6.0
+                    // 给 4 秒：HLS 首帧实测 2.2~3.4 秒（切片没下完就没有画面，这是物理下限），
+                    // 给 8 秒只是让「这条其实死了」的时候用户多盯 5 秒黑屏。
+                    // 4 秒足够覆盖 95% 能播的 HLS，死源 4 秒就换下一条。
+                    budget = attempt == 1 ? 4.0 : 3.0
                 }
                 // 后面还有备胎时才并行探活：源站明确死了就跳，别白等
                 let r = await waitFirstFrame(gen, url: url,
