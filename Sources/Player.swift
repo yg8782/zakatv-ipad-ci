@@ -98,6 +98,9 @@ final class MPVEngine: ObservableObject {
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
     private var endedSeq = 0
+    /// 内核「Will reconnect」计数：有的源回 200 但只给几十字节（CCTV-12 那条回 78 字节），
+    /// mpv 会一直重连、永远出不了画面，必须靠这个把它认出来
+    private var reconnectSeq = 0
 
     var failToken: Int { failSeq }
 
@@ -252,6 +255,7 @@ final class MPVEngine: ObservableObject {
         videoHeight = 0
         loadAt = Date()
         endedSeq = 0
+        reconnectSeq = 0
 
         // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
         //
@@ -342,6 +346,12 @@ final class MPVEngine: ObservableObject {
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘
                             if s.contains("Will reconnect") || s.contains("reconnect") {
+                                // 真流断一下重连是正常的（出过画面就不算死）；
+                                // 一直重连又一直没画面 = 源回的是几十字节的空壳，换下一条。
+                                self.reconnectSeq += 1
+                                if self.reconnectSeq >= 4 && self.videoWidth == 0 {
+                                    self.raise("源一直回空数据（反复重连）")
+                                }
                                 Diag.shared.addThrottled("内核 " + s, key: "reconnect", seconds: 3)
                             } else {
                                 Diag.shared.add("内核 " + s)
