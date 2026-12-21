@@ -280,6 +280,8 @@ final class PlaylistRelay {
         var segs: [String] = []
         var durs: [String] = []
         var pendingDur = ""
+        var skipNext = false
+        var droppedZero = 0
         var expectVariant = false
         var isMaster = false
         var targetLine: String?
@@ -298,7 +300,20 @@ final class PlaylistRelay {
             if t.hasPrefix("#EXT-X-ENDLIST") { continue }   // 直播流不能带 ENDLIST
             if t.hasPrefix("#EXT-X-TARGETDURATION:") { targetLine = t; continue }
             if t.hasPrefix("#EXT-X-VERSION:") { versionLine = t; continue }
-            if t.hasPrefix("#EXTINF") { pendingDur = t; continue }
+            if t.hasPrefix("#EXTINF") {
+                // 有些源站会吐出 `#EXTINF:0.00` 的零长片（实测三立 61.221.215.25:8800 那条）。
+                // 播放器读到零长片会瞬间跳到下一片、紧接着重读清单，一秒重读十几次 ——
+                // 源站直接被打成限流，整台就卡在第一片上。这种脏片必须在网关这层丢掉。
+                let arg = t.dropFirst("#EXTINF:".count).split(separator: ",").first ?? ""
+                let dur = Double(arg.trimmingCharacters(in: .whitespaces)) ?? 0
+                if dur <= 0 {
+                    skipNext = true
+                    droppedZero += 1
+                    continue
+                }
+                pendingDur = t
+                continue
+            }
 
             if t.hasPrefix("#EXT-X-STREAM-INF") {
                 // 多码率主清单：下一行是子清单地址，子清单本身也可能写相对地址，
@@ -314,6 +329,8 @@ final class PlaylistRelay {
                 continue
             }
 
+            if skipNext { skipNext = false; continue }
+
             let abs = absolute(t, base: base) ?? line
             if expectVariant {
                 expectVariant = false
@@ -326,6 +343,11 @@ final class PlaylistRelay {
         }
 
         // 主清单（多码率）或没有片段：原样拼回，不做滚动
+        if droppedZero > 0 {
+            Diag.shared.addThrottled("丢掉 \(droppedZero) 个零长脏片（否则会疯狂重读清单）",
+                                     key: "zeroseg.\(id)", seconds: 30)
+        }
+
         if isMaster || segs.isEmpty {
             var out = ["#EXTM3U"]
             if let v = versionLine { out.append(v) }
