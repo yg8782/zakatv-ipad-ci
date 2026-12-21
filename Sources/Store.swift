@@ -163,7 +163,9 @@ final class LiveStore: ObservableObject {
                 Diag.shared.add("预热命中 \(ch.name) · \(u)")
                 return true
             case .dead:
-                Fast.shared.markBad(ch.id, u)
+                // 探活这一下说明不了死（源站抖 / 并发被打回 / 302 落到临死地址），
+                // 不写黑名单；起播时交给内核真刀真枪试，真 404 内核会马上报错。
+                break
             case .unknown:
                 // 只是慢：不拉黑、不记死，留给起播时真刀真枪试
                 break
@@ -300,8 +302,10 @@ final class LiveStore: ObservableObject {
                                              quickProbe: urls.count > 1 && !Net.isRaw(url))
                 if gen != playGen { return }
                 if !r.got {
-                    // 只有「明确死」才拉黑；只是慢/没等到就只跳这条，不给台封 25 分钟
-                    if r.dead {
+                    // 只有「内核明确报错」才拉黑；探活判的只跳这一条，不写 25 分钟黑名单 ——
+                    // 探活那一下说明不了源真的死了（成人线 302 / 并发被打回 5xx / 网络抖都算），
+                    // 上一版成人 32 台就是被探活写进黑名单后整区全灭。
+                    if r.dead && !r.byProbe {
                         Fast.shared.markBad(ch.id, url)
                     }
                     if gen != playGen { return }
@@ -374,6 +378,8 @@ final class LiveStore: ObservableObject {
         var got: Bool
         /// 明确判死（源站连不上 / 非 2xx / 回错误页）。超时只是慢，不算死。
         var dead: Bool
+        /// 是「探活判死」，不是内核报错：只跳过这一条，不写 25 分钟黑名单
+        var byProbe: Bool = false
     }
 
     /// 等第一帧。head 探活与起播并行：源站真死了不用等满预算。
@@ -384,8 +390,18 @@ final class LiveStore: ObservableObject {
             probe = Task.detached {
                 // 只有「明确死」才提前跳。以前 1.4 秒没数据就算死，
                 // 成人线首字节 1.6~6.6 秒的台全被误杀（24/32 台其实能播）。
-                let v = await HeadProbe.shared.judge(url, timeout: 4.0)
-                if v == .dead { flag.trip() }
+                //
+                // 现在再加一道：**一次探活回 dead 不算数，间隔 0.5 秒再探一次，两次都 dead 才跳。**
+                // 实测一次探活在 iOS 上会被这些情况打成 dead：源站被并发探活打到回 5xx、
+                // 网关 302 正好落到一个当下 502 的地址、网络抖一下。日志里成人 32 台
+                // 点开就被「探活判定这条明确不通，直接跳」全灭，就是这一刀太快。
+                let v1 = await HeadProbe.shared.judge(url, timeout: 4.0)
+                if v1 == .dead && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    if Task.isCancelled { return }
+                    let v2 = await HeadProbe.shared.judge(url, timeout: 4.0)
+                    if v2 == .dead { flag.trip() }
+                }
             }
         }
         defer { probe?.cancel() }
@@ -398,8 +414,8 @@ final class LiveStore: ObservableObject {
             if engine.videoWidth > 0 { return FrameWait(got: true, dead: false) }
             if !engine.failed.isEmpty { return FrameWait(got: false, dead: true) }
             if flag.tripped {
-                Diag.shared.add("探活判定这条明确不通（连不上 / 非 2xx），直接跳")
-                return FrameWait(got: false, dead: true)
+                Diag.shared.add("探活判定这条明确不通（连续两次），直接跳")
+                return FrameWait(got: false, dead: true, byProbe: true)
             }
         }
         return FrameWait(got: false, dead: false)

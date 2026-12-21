@@ -365,8 +365,11 @@ final class MPVEngine: ObservableObject {
                 // discardcorrupt：坏包直接丢，别喂给解码器 —— 宁可偶尔跳一下，也不要满屏绿块。
                 self.setProp("demuxer-lavf-o", "fflags=+discardcorrupt")
             } else {
-                // 非裸流别硬指定格式：指定错了就是「flv 解 m3u8」那种乱套
-                self.setProp("demuxer-lavf-format", "auto")
+                // 这里**绝对不能**写 "auto"：mpv 只认具体格式名（flv/mpegts/hls…），
+                // "auto" 不是合法格式名，内核会报 `lavf: Unknown lavf format auto`
+                // 紧接着 `Failed to recognize file format` —— 所有台全灭。
+                // 上一台如果是裸流（设了 mpegts），换普通台必须清回空串，否则 mpegts 残留在 flv 上。
+                self.setProp("demuxer-lavf-format", "")
                 self.setProp("demuxer-lavf-o", "")
             }
             // 画面「铺满 / 适应」现在由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做，
