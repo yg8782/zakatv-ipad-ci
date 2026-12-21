@@ -21,6 +21,8 @@ final class Fast {
     private struct Bad: Codable {
         var at: Double
         var ch: String
+        /// dead = 连不上 / 没数据；quality = 能出画面但一直花
+        var kind: String?
     }
 
     private let d = UserDefaults.standard
@@ -29,6 +31,8 @@ final class Fast {
 
     private let okTTL: Double = 20 * 60
     private let badTTL: Double = 25 * 60
+    /// 花屏的源恢复得比死源快（家宽抖动），别让它被封太久
+    private let badQTTL: Double = 8 * 60
 
     private var ok: [String: Ok] = [:]
     private var bad: [String: Bad] = [:]
@@ -61,7 +65,11 @@ final class Fast {
         let now = Date().timeIntervalSince1970
         let before = ok.count + bad.count
         ok = ok.filter { now - $0.value.at < okTTL }
-        bad = bad.filter { now - $0.value.at < badTTL && !Net.isDynamic($0.key) }
+        bad = bad.filter {
+            guard !Net.isDynamic($0.key) else { return false }
+            let ttl = ($0.value.kind == "quality") ? badQTTL : badTTL
+            return now - $0.value.at < ttl
+        }
         if ok.count + bad.count != before { save() }
     }
 
@@ -97,11 +105,18 @@ final class Fast {
         return bad[url] != nil
     }
 
-    func markBad(_ channelId: String, _ url: String) {
+    /// 画质坏（能出画面但花屏）：和「连不上」分开记，TTL 短一半，
+    /// 起播排序时把这类排到同台最后 —— 用户宁可卡一点，也不要满屏绿块。
+    func isBadQuality(_ url: String) -> Bool {
+        prune()
+        return bad[url]?.kind == "quality"
+    }
+
+    func markBad(_ channelId: String, _ url: String, kind: String = "dead") {
         // 同上：动态入口不进黑名单，否则整台被封（成人区每台只有一个入口）
         if Net.isDynamic(url) { return }
         prune()
-        bad[url] = Bad(at: Date().timeIntervalSince1970, ch: channelId)
+        bad[url] = Bad(at: Date().timeIntervalSince1970, ch: channelId, kind: kind)
         if ok[channelId]?.url == url { ok[channelId] = nil }
         save()
     }

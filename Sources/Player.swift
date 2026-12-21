@@ -83,6 +83,8 @@ final class MPVEngine: ObservableObject {
     @Published var videoWidth: Int = 0
     @Published var videoHeight: Int = 0
     @Published var failed: String = ""
+    /// 出画面了但解码一直在报坏帧 —— 用户看到的就是「一片马赛克/绿块」。按这个换源。
+    @Published var badQuality: Bool = false
     @Published var ready: Bool = false
     @Published var paused: Bool = false
 
@@ -98,6 +100,11 @@ final class MPVEngine: ObservableObject {
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
     private var endedSeq = 0
+    /// 解码坏帧计数：libavcodec 遇到 corrupt packet / slice header 错误会走 warn 级日志，
+    /// 一条流 3 秒里报十几条就是花屏，正常流一条都没有。这是「花屏」唯一可靠的量化指标。
+    private var decodeErr = 0
+    private var qualityFrom = Date.distantPast
+    private var qualityJudged = true
     /// 内核「Will reconnect」计数：有的源回 200 但只给几十字节（CCTV-12 那条回 78 字节），
     /// mpv 会一直重连、永远出不了画面，必须靠这个把它认出来
     private var reconnectSeq = 0
@@ -244,6 +251,19 @@ final class MPVEngine: ObservableObject {
         let hh = Int(getInt(h, "height"))
         if w != videoWidth { videoWidth = w }
         if hh != videoHeight { videoHeight = hh }
+
+        // 花屏判定：出画面起算 3.5 秒，坏帧 ≥6 条就是这条源的花屏。
+        // 阈值定在 6：干净源（HLS/flv）实测 0 条，残源实测 3 秒 15~60 条，隔着一条街。
+        if w > 0 {
+            if qualityJudged {
+                qualityJudged = false
+                qualityFrom = Date()
+                decodeErr = 0
+            } else if !badQuality, Date().timeIntervalSince(qualityFrom) > 3.5, decodeErr >= 6 {
+                badQuality = true
+                Diag.shared.add("这条流花屏（3.5 秒 \(decodeErr) 个坏帧），准备换源")
+            }
+        }
     }
 
     // MARK: 控制
@@ -267,6 +287,13 @@ final class MPVEngine: ObservableObject {
         let raw = Net.isRaw(url)
         setProp("hwdec", raw ? "no" : "videotoolbox")
         setProp("demuxer-lavf-format", raw ? "mpegts" : "")
+        // 这批 /rtp/ 源实测 10 秒只解出 78 帧（应 250 帧），TS 包本身是残的。
+        // discardcorrupt：坏包直接丢，别喂给解码器 —— 宁可偶尔跳一下，也不要满屏绿块。
+        setProp("demuxer-lavf-o", raw ? "fflags=+discardcorrupt" : "")
+        decodeErr = 0
+        qualityJudged = true
+        qualityFrom = Date.distantPast
+        badQuality = false
 
         guard let h = mpv else {
             // 内核还在起：以前这里直接 return，loadfile 就丢了，
@@ -345,6 +372,12 @@ final class MPVEngine: ObservableObject {
                         if !s.isEmpty {
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘
+                            // 花屏计数：只算解码层的坏帧，别把网络重连也算进去
+                            if s.contains("corrupt") || s.contains("decode_slice_header")
+                                || s.contains("error while decoding") || s.contains("concealing")
+                                || s.contains("Invalid data found") {
+                                self.decodeErr += 1
+                            }
                             if s.contains("Will reconnect") || s.contains("reconnect") {
                                 // 真流断一下重连是正常的（出过画面就不算死）；
                                 // 一直重连又一直没画面 = 源回的是几十字节的空壳，换下一条。

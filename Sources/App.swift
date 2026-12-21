@@ -292,6 +292,8 @@ struct PlayerPane: View {
     @ObservedObject var store: LiveStore
     @Binding var showLists: Bool
     @ObservedObject private var engine: MPVEngine
+    /// 全屏：把顶栏、底栏全收掉，只留画面（再点一下右下角那颗退出）
+    @State private var fullScreen = false
 
     init(store: LiveStore, showLists: Binding<Bool>) {
         _store = ObservedObject(wrappedValue: store)
@@ -322,6 +324,30 @@ struct PlayerPane: View {
                 }
             }
 
+            // 全屏时只留这一颗，点一下退回来；平时不显示
+            if fullScreen {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) { fullScreen = false }
+                        } label: {
+                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.55))
+                                .frame(width: 44, height: 44)
+                                .background(Color.black.opacity(0.28))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 16)
+                    }
+                }
+                .transition(.opacity)
+            }
+
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text(store.current?.name ?? "未选台")
@@ -348,12 +374,17 @@ struct PlayerPane: View {
                 .padding(.vertical, 8)
                 .background(LinearGradient(colors: [Color.black.opacity(0.7), Color.clear],
                                            startPoint: .top, endPoint: .bottom))
+                .opacity(fullScreen ? 0 : 1)
+                .allowsHitTesting(!fullScreen)
 
                 Spacer()
 
-                HStack(spacing: 16) {
+                HStack(spacing: 18) {
                     Button { store.step(-1) } label: {
-                        Image(systemName: "backward.end.fill").font(.system(size: 15))
+                        HStack(spacing: 4) {
+                            Image(systemName: "backward.end.fill").font(.system(size: 14))
+                            Text("上一台").font(.system(size: 12))
+                        }
                     }
                     .buttonStyle(.plain)
 
@@ -363,7 +394,10 @@ struct PlayerPane: View {
                     .buttonStyle(.plain)
 
                     Button { store.step(1) } label: {
-                        Image(systemName: "forward.end.fill").font(.system(size: 15))
+                        HStack(spacing: 4) {
+                            Text("下一台").font(.system(size: 12))
+                            Image(systemName: "forward.end.fill").font(.system(size: 14))
+                        }
                     }
                     .buttonStyle(.plain)
 
@@ -372,9 +406,26 @@ struct PlayerPane: View {
                         Prefs.volume = v
                         store.engine.setVolume(v)
                     }), in: 0...100)
-                    .frame(width: 130)
+                    .frame(width: 110)
 
                     Spacer()
+
+                    // 换源：同台换下一条线路，不用退出去重进
+                    Button { store.switchSource() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 13))
+                            Text(store.sourceCount > 1
+                                 ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
+                                 : "换源")
+                            .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(store.sourceCount > 1 ? 0.16 : 0.07))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.sourceCount <= 1)
 
                     if let c = store.current {
                         Button { store.toggleFav(c) } label: {
@@ -384,10 +435,23 @@ struct PlayerPane: View {
                         }
                         .buttonStyle(.plain)
                     }
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { fullScreen.toggle() }
+                    } label: {
+                        Image(systemName: fullScreen
+                              ? "arrow.down.right.and.arrow.up.left"
+                              : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 14))
+                        .frame(width: 34, height: 30)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .foregroundColor(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
+                .opacity(fullScreen ? 0 : 1)
+                .allowsHitTesting(!fullScreen)
                 .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.75)],
                                            startPoint: .top, endPoint: .bottom))
             }
@@ -400,6 +464,8 @@ struct PlayerPane: View {
             if store.current != nil, showLists {
                 withAnimation(.easeInOut(duration: 0.18)) { showLists = false }
             }
+            // 切台时退出全屏，不然用户会以为按钮没了
+            if fullScreen { withAnimation(.easeInOut(duration: 0.18)) { fullScreen = false } }
         }
     }
 }

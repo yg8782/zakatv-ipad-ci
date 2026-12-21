@@ -29,6 +29,9 @@ final class LiveStore: ObservableObject {
     @Published var favorites: Set<String>
     @Published var search: String = ""
     @Published var adultUnlocked = false
+    /// 正在播第几条源 / 这台共几条（播放器上「换源」按钮要显示）
+    @Published var sourceIndex = 0
+    @Published var sourceCount = 0
 
     let engine = MPVEngine()
 
@@ -36,6 +39,8 @@ final class LiveStore: ObservableObject {
     private var playTask: Task<Void, Never>?
     private var heatTask: Task<Void, Never>?
     private var retryRound = 0
+    /// 点「换源」时跳过前面几条，直接从下一条开始
+    private var skipSources = 0
     private var refreshing = false
 
     init() {
@@ -179,9 +184,25 @@ final class LiveStore: ObservableObject {
         current = ch
         Prefs.lastChannel = ch.id
         retryRound = 0
+        skipSources = 0
         playGen += 1
         let gen = playGen
         playTask?.cancel()
+        playTask = Task { await run(ch, gen) }
+    }
+
+    /// 换源：不换台，只切到本台的下一路源（用户按了就立刻换，不合口味再按）
+    func switchSource() {
+        guard let ch = current else { return }
+        guard sourceCount > 1 else {
+            status = "这台只有一条线路，换不了"
+            return
+        }
+        skipSources = sourceIndex + 1
+        playGen += 1
+        let gen = playGen
+        playTask?.cancel()
+        status = "换源中…"
         playTask = Task { await run(ch, gen) }
     }
 
@@ -227,6 +248,13 @@ final class LiveStore: ObservableObject {
             await refreshThenReplay(ch, gen)
             return
         }
+        // 「换源」：把列表转一下，从下一条开始试
+        if skipSources > 0 {
+            let k = skipSources % urls.count
+            skipSources = 0
+            if k > 0 { urls = Array(urls[k...]) + Array(urls[..<k]) }
+        }
+        sourceCount = urls.count
         Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
 
         for (i, url) in urls.enumerated() {
@@ -247,6 +275,7 @@ final class LiveStore: ObservableObject {
                     }
                 }
                 if gen != playGen { return }
+                sourceIndex = i
                 status = "第 \(i + 1)/\(urls.count) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
                 // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
@@ -277,9 +306,22 @@ final class LiveStore: ObservableObject {
                 Fast.shared.remember(ch.id, url)
                 status = "播放中 · 第 \(i + 1)/\(urls.count) 条"
                 Diag.shared.add("\(ch.name)：出画面 ✔（第 \(i + 1)/\(urls.count) 条）")
-                let alive = await monitor(gen)
+                let st = await monitor(gen)
                 if gen != playGen { return }
-                if alive { return }
+                if st == .alive { return }
+                if st == .badQuality {
+                    // 花屏：能出画面但画面是烂的。有下一条就换，没有就留着播 ——
+                    // 绝不能把用户按在黑屏上，也不能让他一直盯绿块。
+                    Fast.shared.markBad(ch.id, url, kind: "quality")
+                    if i + 1 < urls.count {
+                        status = "这条画面花 · 自动换下一条"
+                        Diag.shared.add("\(ch.name)：第 \(i + 1)/\(urls.count) 条花屏 → 换下一条")
+                        break
+                    }
+                    status = "播放中 · 这台线路都偏花"
+                    Diag.shared.add("\(ch.name)：全部线路都有花屏，留在最后一条继续播")
+                    return
+                }
                 Fast.shared.markBad(ch.id, url)
                 Diag.shared.add("\(ch.name)：断流")
                 if attempt < 2 {
@@ -333,20 +375,33 @@ final class LiveStore: ObservableObject {
     }
 
     /// 播放中盯流：报错立刻算断；画面没了 8 秒才算断（以前 20 秒，用户看到的是一大片黑）
-    private func monitor(_ gen: Int) async -> Bool {
+    private enum LiveState {
+        case alive
+        /// 断流 / 黑屏
+        case dropped
+        /// 有画面但一直在花（解码层持续报坏帧）
+        case badQuality
+    }
+
+    private func monitor(_ gen: Int) async -> LiveState {
         var blank = 0.0
+        var qualityFlagged = false
         while gen == playGen && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if gen != playGen || Task.isCancelled { return true }
-            if !engine.failed.isEmpty { return false }
+            if gen != playGen || Task.isCancelled { return .alive }
+            if !engine.failed.isEmpty { return .dropped }
             if engine.videoWidth == 0 {
                 blank += 0.5
-                if blank > 8 { return false }
+                if blank > 8 { return .dropped }
             } else {
                 blank = 0
+                if engine.badQuality && !qualityFlagged {
+                    qualityFlagged = true
+                    return .badQuality
+                }
             }
         }
-        return true
+        return .alive
     }
 
     private func scheduleRetry(_ ch: ChannelDTO, _ gen: Int) {
@@ -398,7 +453,7 @@ final class LiveStore: ObservableObject {
     /// · 动态入口不受黑名单约束：成人区 32 台每台只有一个入口，过滤掉就是「没有可用地址」；
     /// · 不为解析把用户挂住：以前最多等 1.2 秒，成人线实测网关 0.9~8.9 秒，等于白等；
     /// · 候选永远不该为空：只要这台有网关号，就一定有一条入口可试。
-    /// 辽宁这批裸流：清单第一条实测是坏的，本机没验证过第一条能播就从第二条起播，第一条留最后。
+    /// 辽宁这批裸流全是坏的（10 秒只解出 78 帧 / 该 250 帧），清单已按实测质量重排；花屏的排最后。
     private func candidates(_ ch: ChannelDTO) async -> [String] {
         var out: [String] = []
         var seen = Set<String>()
@@ -437,24 +492,27 @@ final class LiveStore: ObservableObject {
             } else {
                 rank = 1
             }
-            ranked.append((raw, rank, i))
+            // 花屏的源再往后放一格：用户宁可换一条慢的，也不要满屏绿块
+            let q = Fast.shared.isBadQuality(raw) ? 1 : 0
+            ranked.append((raw, rank + q * 10, i))
         }
         var plain = ranked
             .sorted { a, b in a.rank == b.rank ? a.idx < b.idx : a.rank < b.rank }
             .map { $0.url }
 
-        let liaoning = ch.group == "liaoning" || groupId == "liaoning"
-        if liaoning, plain.count > 1, Fast.shared.verified(ch.id) == nil {
-            let first = plain.removeFirst()
-            for u in plain { push(u) }
-            push(first)
-        } else {
-            for u in plain { push(u) }
-        }
+        for u in plain { push(u) }
 
         // 3 网关动态入口：兜底，不受黑名单约束，保证「有网关号就一定有条路可试」
         if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) {
             push(line, force: true)
+        }
+
+        // 全被黑名单过滤光了（同一台反复失败）→ 忽略黑名单重铺一遍，绝不返回空
+        if out.isEmpty {
+            for src in ch.sources {
+                if let raw = src.url { push(raw, force: true) }
+            }
+            if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) { push(line, force: true) }
         }
 
         // 避免无限长：最多 6 条
