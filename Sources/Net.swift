@@ -53,11 +53,17 @@ enum Net {
     }
 
     /// 一条地址此刻能不能连上：裸流用端口快探，普通流走 HTTP 探活
-    static func reachable(_ url: String, httpTimeout: Double = 1.6) async -> Bool {
+    static func reachable(_ url: String, httpTimeout: Double = 4.0) async -> Bool {
+        await judge(url, httpTimeout: httpTimeout) == .alive
+    }
+
+    /// 三态判定：活 / 明确死 / 不确定（慢）。
+    /// 只有「明确死」才允许拉黑，慢的留着当候选 —— 成人线首字节 1.6~6.6 秒，一刀切会误杀大半。
+    static func judge(_ url: String, httpTimeout: Double = 4.0) async -> Verdict {
         if isRaw(url) {
-            return await portOpen(url, timeout: 0.6)
+            return await portOpen(url, timeout: 0.8) ? .alive : .dead
         }
-        return await HeadProbe.shared.alive(url, timeout: httpTimeout)
+        return await HeadProbe.shared.judge(url, timeout: httpTimeout)
     }
 
     /// 只判生死、最少次，好几次回调只算一次

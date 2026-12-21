@@ -37,18 +37,41 @@ final class MPVHostView: UIView {
     override class var layerClass: AnyClass { ZKMetalLayer.self }
     var metal: ZKMetalLayer { layer as! ZKMetalLayer }
 
+    /// 视图真正拿到尺寸时回调：内核必须等到这一刻再起（见下面 attach 的注释）
+    var onSized: ((CGSize) -> Void)?
+    private var told = false
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
         metal.backgroundColor = UIColor.black.cgColor
+        metal.isOpaque = true
     }
 
     required init?(coder: NSCoder) { fatalError("不支持") }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        metal.frame = bounds
-        metal.contentsScale = UIScreen.main.nativeScale
+        let size = bounds.size
+        guard size.width >= 2, size.height >= 2 else { return }
+
+        // 这一行就是「画面缩在中间一小块、四周全是黑」的病根：
+        // mpv 经 MoltenVK 出画，交换链按 layer 的 drawableSize 建。
+        // 以前从来没人给 drawableSize 赋过值（只设过 frame），
+        // 内核就用它启动那一刻的默认尺寸一直画，画完再由 CoreAnimation 贴到 layer 上 —— 永远是那个小块。
+        // 现在渲染分辨率跟视图尺寸绑死：多大视图就画多大，改尺寸时同步换交换链。
+        let scale = UIScreen.main.nativeScale
+        metal.contentsScale = scale
+        let want = CGSize(width: size.width * scale, height: size.height * scale)
+        let now = metal.drawableSize
+        if abs(now.width - want.width) > 0.5 || abs(now.height - want.height) > 0.5 {
+            metal.drawableSize = want
+        }
+
+        if !told {
+            told = true
+            onSized?(size)
+        }
     }
 }
 
@@ -68,6 +91,7 @@ final class MPVEngine: ObservableObject {
     private var tick: Timer?
     private var layer: CAMetalLayer?
     private var starting = false
+    private var pendingURL: String?
     private var failSeq = 0
     private var uiURL = ""
 
@@ -75,9 +99,29 @@ final class MPVEngine: ObservableObject {
 
     deinit { tick?.invalidate() }
 
+    /// 视图挂上来。**注意：这里尺寸往往是 0**（SwiftUI 刚创建，还没布局）。
+    /// 以前就在这里初始化内核 → mpv 拿 0 尺寸当窗口，画面永远是默认那一小块。
+    /// 现在等视图真拿到尺寸（surfaceSized）再起，另有 1.5 秒兜底，别让用户干等。
     func attach(_ layer: CAMetalLayer) {
         self.layer = layer
-        guard !starting else { return }
+        if layer.bounds.width >= 2, layer.bounds.height >= 2 {
+            beginSetup()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                // 兜底：极少数情况下 layout 回调没来，也别一直不起内核
+                self?.beginSetup()
+            }
+        }
+    }
+
+    /// 视图拿到真实尺寸了：还没起内核就现在起
+    func surfaceSized(_ size: CGSize) {
+        guard size.width >= 2, size.height >= 2 else { return }
+        beginSetup()
+    }
+
+    private func beginSetup() {
+        guard !starting, mpv == nil else { return }
         starting = true
         DispatchQueue.main.async { [weak self] in self?.setup() }
     }
@@ -156,6 +200,10 @@ final class MPVEngine: ObservableObject {
         DispatchQueue.main.async {
             self.ready = true
             self.startTicker()
+            if let p = self.pendingURL {
+                self.pendingURL = nil
+                self.load(url: p)
+            }
         }
     }
 
@@ -177,11 +225,17 @@ final class MPVEngine: ObservableObject {
     // MARK: 控制
 
     func load(url: String) {
-        guard let h = mpv else { return }
         uiURL = url
         failed = ""
         videoWidth = 0
         videoHeight = 0
+        guard let h = mpv else {
+            // 内核还在起：以前这里直接 return，loadfile 就丢了，
+            // 用户看到的是「正在找线路」直到超时换源（第一台几乎必踩）。
+            pendingURL = url
+            Diag.shared.add("内核还没就绪，先记下这台，起来立刻开：\(url)")
+            return
+        }
         Diag.shared.add("起播 \(url)")
         let rc = command(["loadfile", url, "replace"])
         if rc < 0 {
@@ -293,6 +347,7 @@ struct MPVSurface: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MPVHostView {
         let v = MPVHostView(frame: .zero)
+        v.onSized = { [weak engine = self.engine] size in engine?.surfaceSized(size) }
         engine.attach(v.metal)
         return v
     }

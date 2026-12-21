@@ -6,12 +6,22 @@ import UIKit
 struct ZakaTVApp: App {
     init() {
         AppConfig.loadBundled()
+        let s = AVAudioSession.sharedInstance()
+        // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
+        // 拒了以前整段 catch 掉、会话根本没激活 —— 表现就是「有的台没声音」。
         do {
-            let s = AVAudioSession.sharedInstance()
             try s.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+        } catch {
+            do {
+                try s.setCategory(.playback, mode: .default)
+            } catch {
+                Diag.shared.add("音频会话设置失败：\(error.localizedDescription)")
+            }
+        }
+        do {
             try s.setActive(true)
         } catch {
-            Diag.shared.add("音频会话设置失败：\(error.localizedDescription)")
+            Diag.shared.add("音频会话激活失败：\(error.localizedDescription)")
         }
     }
 
@@ -383,6 +393,14 @@ struct PlayerPane: View {
             }
         }
         .clipped()
+        // 画面铺到整屏（含状态栏那一块），别在中间抠个小窗
+        .ignoresSafeArea()
+        // 点了台就自动收起两边列表，进沉浸全屏；右上角那颗按钮随时能切回来
+        .onChange(of: store.current?.id) { _ in
+            if store.current != nil, showLists {
+                withAnimation(.easeInOut(duration: 0.18)) { showLists = false }
+            }
+        }
     }
 }
 

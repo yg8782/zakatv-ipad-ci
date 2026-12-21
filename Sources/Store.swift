@@ -129,21 +129,24 @@ final class LiveStore: ObservableObject {
     private func heatOne(_ ch: ChannelDTO) async -> Bool {
         guard Fast.shared.verified(ch.id) == nil else { return true }
         let list = await candidates(ch)
-        let cap = list.contains { Net.isRaw($0) } ? 4 : 2
+        let cap = list.contains { Net.isRaw($0) } ? 4 : 3
         var n = 0
         for u in list {
             if n >= cap { break }
             n += 1
             if Fast.shared.isBad(u) { continue }
-            let ok = await Net.reachable(u)
-            if Task.isCancelled { return false }
-            if ok {
+            switch await Net.judge(u) {
+            case .alive:
                 Fast.shared.remember(ch.id, u)
                 Diag.shared.add("预热命中 \(ch.name) · \(u)")
                 return true
-            } else {
+            case .dead:
                 Fast.shared.markBad(ch.id, u)
+            case .unknown:
+                // 只是慢：不拉黑、不记死，留给起播时真刀真枪试
+                break
             }
+            if Task.isCancelled { return false }
         }
         return false
     }
@@ -231,26 +234,22 @@ final class LiveStore: ObservableObject {
                 if gen != playGen { return }
                 status = "第 \(i + 1)/\(urls.count) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
-                // 裸流：连上了但不给数据，2.6 秒就判死（家宽的断流一眼就能看出来，
-                // 等满 7 秒用户看到的就是「这个区每台都要等」）
-                let budget: Double = Net.isRaw(url) ? (attempt == 1 ? 3.2 : 2.6)
-                                                   : (attempt == 1 ? 7.0 : 5.0)
-                // 后面还有备胎时才并行探活：源站 5xx / 没数据就 1 秒多换掉，不白等
-                let ok = await waitFirstFrame(gen, url: url,
-                                              timeout: budget,
-                                              quickProbe: urls.count > 1 && !Net.isRaw(url))
+                // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
+                // 大批能播的台就是这么被判死的（快探仍在，明确死源 1 秒内就跳）
+                let budget: Double = Net.isRaw(url) ? (attempt == 1 ? 8.0 : 6.0)
+                                                   : (attempt == 1 ? 15.0 : 12.0)
+                // 后面还有备胎时才并行探活：源站明确死了就跳，别白等
+                let r = await waitFirstFrame(gen, url: url,
+                                             timeout: budget,
+                                             quickProbe: urls.count > 1 && !Net.isRaw(url))
                 if gen != playGen { return }
-                if !ok {
-                    if Net.isRaw(url) {
-                        // 端口还通、只是没按时出画面：别记进死源（可能只是这轮没给关键帧），
-                        // 真死了才记（家宽那批死地址是 TCP 直接连不上）
-                        let stillOpen = await Net.portOpen(url, timeout: 0.5)
-                        if !stillOpen { Fast.shared.markBad(ch.id, url) }
-                    } else {
+                if !r.got {
+                    // 只有「明确死」才拉黑；只是慢/没等到就只跳这条，不给台封 25 分钟
+                    if r.dead {
                         Fast.shared.markBad(ch.id, url)
                     }
                     if gen != playGen { return }
-                    Diag.shared.add("\(ch.name)：第 \(i + 1) 条没出画面，自动跳下一条")
+                    Diag.shared.add("\(ch.name)：第 \(i + 1) 条没出画面（\(r.dead ? "明确不通" : "超时")），自动跳下一条")
                     break
                 }
                 Fast.shared.remember(ch.id, url)
@@ -276,31 +275,39 @@ final class LiveStore: ObservableObject {
         scheduleRetry(ch, gen)
     }
 
-    /// 等第一帧。head 探活与起播并行：source 真死了不用等满 7 秒。
-    private func waitFirstFrame(_ gen: Int, url: String, timeout: Double, quickProbe: Bool) async -> Bool {
+    private struct FrameWait {
+        var got: Bool
+        /// 明确判死（源站连不上 / 非 2xx / 回错误页）。超时只是慢，不算死。
+        var dead: Bool
+    }
+
+    /// 等第一帧。head 探活与起播并行：源站真死了不用等满预算。
+    private func waitFirstFrame(_ gen: Int, url: String, timeout: Double, quickProbe: Bool) async -> FrameWait {
         let flag = ProbeFlag()
         var probe: Task<Void, Never>?
         if quickProbe {
             probe = Task.detached {
-                let alive = await HeadProbe.shared.alive(url, timeout: 1.4)
-                if !alive { flag.trip() }
+                // 只有「明确死」才提前跳。以前 1.4 秒没数据就算死，
+                // 成人线首字节 1.6~6.6 秒的台全被误杀（24/32 台其实能播）。
+                let v = await HeadProbe.shared.judge(url, timeout: 4.0)
+                if v == .dead { flag.trip() }
             }
         }
         defer { probe?.cancel() }
 
         var waited = 0.0
         while waited < timeout {
-            if gen != playGen || Task.isCancelled { return false }
+            if gen != playGen || Task.isCancelled { return FrameWait(got: false, dead: false) }
             try? await Task.sleep(nanoseconds: 200_000_000)
             waited += 0.2
-            if engine.videoWidth > 0 { return true }
-            if !engine.failed.isEmpty { return false }
+            if engine.videoWidth > 0 { return FrameWait(got: true, dead: false) }
+            if !engine.failed.isEmpty { return FrameWait(got: false, dead: true) }
             if flag.tripped {
-                Diag.shared.add("探活判定这条不通（源站没数据），直接跳")
-                return false
+                Diag.shared.add("探活判定这条明确不通（连不上 / 非 2xx），直接跳")
+                return FrameWait(got: false, dead: true)
             }
         }
-        return false
+        return FrameWait(got: false, dead: false)
     }
 
     /// 播放中盯流：报错立刻算断；画面没了 8 秒才算断（以前 20 秒，用户看到的是一大片黑）
