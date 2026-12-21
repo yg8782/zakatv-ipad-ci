@@ -16,7 +16,7 @@ REFERER = os.environ.get("PROBE_REFERER", "")
 
 def _base(url):
     c = ["ffmpeg", "-hide_banner", "-nostdin", "-user_agent", UA, "-rw_timeout", "10000000",
-         "-probesize", "8000000", "-analyzeduration", "8000000"]
+         "-probesize", "20000000", "-analyzeduration", "20000000"]
     if REFERER:
         c += ["-headers", "Referer: %s\r\n" % REFERER]
     return c
@@ -56,16 +56,16 @@ def probe_one(url):
                  total=round(time.time() - t0, 2))
         return r
     # L2 先落盘再解
-    tmp = tempfile.mktemp(suffix=".ts")
+    tmp = tempfile.mktemp(suffix=".mkv")
     try:
-        b = _base(url) + ["-v", "error", "-i", url, "-t", "8", "-an", "-c", "copy", "-y", tmp]
+        b = _base(url) + ["-v", "error", "-i", url, "-t", "10", "-an", "-c", "copy", "-f", "matroska", "-y", tmp]
         try:
             subprocess.run(b, capture_output=True, timeout=50)
         except subprocess.TimeoutExpired:
             pass
         kb = os.path.getsize(tmp) // 1024 if os.path.exists(tmp) else 0
         r["copy_kb"] = kb
-        if kb > 200:
+        if kb > 150:
             c = ["ffmpeg", "-hide_banner", "-nostdin", "-progress", "pipe:1", "-v", "error",
                  "-i", tmp, "-t", "5", "-an", "-vf", "scale=64:36",
                  "-f", "rawvideo", "-pix_fmt", "gray", "-"]

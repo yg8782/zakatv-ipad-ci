@@ -1,0 +1,29 @@
+name: Probe TW2
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'probe/urls_tw2.txt'
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
+      - name: probe
+        run: |
+          python3 probe/probe3.py probe/urls_tw2.txt 4 2>&1 | tail -30
+          echo "=== 诊断：逐个看 ffmpeg 报错 ==="
+          while read u; do [ -z "$u" ] && continue; echo "## $u"; timeout 40 ffmpeg -hide_banner -nostdin -v warning -user_agent "Mozilla/5.0" -rw_timeout 8000000 -i "$u" -t 4 -an -f null - 2>&1 | tail -3; done < probe/urls_tw2.txt
+      - name: save
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@local
+          cp probe/urls_tw2.txt.result.json probe/result_tw2.json 2>/dev/null || true
+          git add -f probe/result_tw2.json 2>/dev/null || true
+          git commit -q -m "tw2 result $(date -u +%H%M)" 2>/dev/null || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main 2>/dev/null; git push -q 2>/dev/null && break; sleep 5; done
