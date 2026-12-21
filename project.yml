@@ -26,7 +26,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
         PRODUCT_NAME: ZakaTV
         MARKETING_VERSION: "1.6.7"
-        CURRENT_PROJECT_VERSION: "17"
+        CURRENT_PROJECT_VERSION: "18"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"

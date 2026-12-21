@@ -27,12 +27,19 @@ final class HeadProbe {
     /// 数片数不额外发请求 —— 清单本身只有几百字节，探活这一下顺手就数了。
     struct Scan {
         var verdict: Verdict
-        /// nil = 不是 HLS 清单（裸流 / flv / ts / 直链），谈不上片数
+        /// nil = 不是 HLS 媒体清单（裸流 / flv / ts / 直链 / 多码率主清单）
         var segments: Int?
+        /// 这份媒体清单覆盖的总时长（秒）。片数×段长才是播放器真正能用的窗口。
+        var window: Double?
+        /// 多码率主清单：里面只有分支，没有片，谈不上薄厚
+        var isMaster: Bool = false
 
+        /// 薄 = 窗口撑不到 6 秒（播放器刷一次列表就整段过期），或只有 1 片。
+        /// 主清单永远不算薄 —— 上一版把 master.m3u8 数成 0 片就会把它误排到最后。
         var isThin: Bool {
-            if let n = segments { return n < 4 }
-            return false
+            if isMaster { return false }
+            guard let w = window else { return false }
+            return w < 6 || (segments ?? 0) < 2
         }
     }
 
@@ -70,6 +77,8 @@ final class HeadProbe {
         private var text = ""
         private var isPlaylist: Bool?
         private var seg = 0
+        private var winAcc = 0.0
+        private var sawMaster = false
 
         init(url: URLRequest, timeout: Double, countSegments: Bool = false) {
             self.req = url
@@ -103,11 +112,15 @@ final class HeadProbe {
             done = true
             let c = cont
             cont = nil
-            let segs = segments ?? (isPlaylist == true ? seg : nil)
+            // 主清单（只有 #EXT-X-STREAM-INF）不带片也不带窗口，别拿 0 片去判薄
+            let usable = isPlaylist == true && !sawMaster
+            let segs = segments ?? (usable ? seg : nil)
+            let win = usable ? winAcc : nil
+            let master = sawMaster
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
-            c?.resume(returning: Scan(verdict: v, segments: segs))
+            c?.resume(returning: Scan(verdict: v, segments: segs, window: win, isMaster: master))
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
@@ -162,10 +175,18 @@ final class HeadProbe {
                 }
             } else if isPlaylist == true {
                 text += String(decoding: data, as: UTF8.self)
-                seg = Self.countSegments(in: text)
-                // 够厚了就不必再读：已经能确定它不是薄清单
-                if seg >= 4 { decided = (.alive, seg) }
-                else if text.utf8.count > 256 * 1024 { decided = (.alive, seg) }
+                // 多码率主清单里只有 #EXT-X-STREAM-INF 分支，本来就没有片。
+                // 以前会把这种清单数成「0 片」→ 当薄清单排到最后，等于把好源自己埋了。
+                if text.contains("#EXT-X-STREAM-INF") {
+                    sawMaster = true
+                    decided = (.alive, nil)
+                } else {
+                    seg = Self.countSegments(in: text)
+                    winAcc = Self.windowSeconds(in: text)
+                    // 已经能确定它不薄（片够多或窗口够长），就不必再读完整份
+                    if seg >= 6 || winAcc >= 12 { decided = (.alive, seg) }
+                    else if text.utf8.count > 256 * 1024 { decided = (.alive, seg) }
+                }
             } else {
                 decided = (.alive, nil)
             }
@@ -213,6 +234,21 @@ final class HeadProbe {
                 if n >= 200 { break }
             }
             return n
+        }
+
+        /// 清单覆盖的总时长 = 所有 `#EXTINF:<秒>,` 之和。
+        /// 这才是播放器真正能用的窗口：3 片 × 1 秒只有 3 秒，刷一次列表就全过期；
+        /// 3 片 × 4 秒有 12 秒，稳得很。只看片数会把这两种当成一回事。
+        private static func windowSeconds(in s: String) -> Double {
+            var total = 0.0
+            for part in s.components(separatedBy: "#EXTINF:").dropFirst() {
+                let head = part.prefix { $0 != "," && $0 != "\n" && $0 != "\r" }
+                if let v = Double(head.trimmingCharacters(in: .whitespaces)) {
+                    total += v
+                }
+                if total > 600 { break }
+            }
+            return total
         }
     }
 }

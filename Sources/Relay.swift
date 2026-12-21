@@ -223,17 +223,55 @@ final class PlaylistRelay {
 
     private func rewrite(_ text: String, base: URL) -> String {
         var out: [String] = []
+        var targetFixed = 0
+        var origTarget = 0
+        // 多码率主清单里，`#EXT-X-STREAM-INF` 下一行是**子清单**地址。
+        // 子清单本身也可能写相对地址（`chunklist0.m3u8`、`index_1.m3u8`），
+        // 如果这一行只补成绝对地址、不套中继，内核直接去拉子清单，
+        // 子清单里的相对段地址又解不出来 —— 整台黑屏。所以子清单也要过中继。
+        var expectVariant = false
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = String(raw)
             if line.hasSuffix("\r") { line.removeLast() }
             let t = line.trimmingCharacters(in: .whitespaces)
             if t.isEmpty {
                 out.append(line)
+            } else if t.hasPrefix("#EXT-X-TARGETDURATION:") {
+                // 把清单的 TARGETDURATION 压到 2~4 秒。为什么必须在网关这层动它：
+                //
+                // 实测日志（CCTV-1，清单 301 字节 / 3 片 / 每片约 10 秒），中继每 16 / 15 / 10 / 12 秒
+                // 才被内核要一次清单，而一片只有 10 秒 —— 等于每次刷新时前端已经播完 1~2 片，
+                // 内核只能 `hls: skipping N segments ahead, expired from playlists`。
+                // 被跳过的那段让 PTS 从 9.98 直接跳到 19.99，紧接着
+                // `Reset playback due to audio timestamp reset` + 音画不同步，
+                // 用户看到的就是「播一会儿一顿、声音跟画面对不上」。
+                //
+                // 内核是按 TARGETDURATION 决定多久重读一次列表的：原值 10 → 十几秒一次。
+                // 压到 2~4 秒后每次只前进很少，不再整段过期。清单本身只有几百字节，
+                // 多读几次的流量可以忽略（对比一次切片动辄几百 KB~几 MB）。
+                let arg = t.dropFirst("#EXT-X-TARGETDURATION:".count)
+                    .trimmingCharacters(in: .whitespaces)
+                let n = Int(arg) ?? 10
+                origTarget = n
+                let fast = max(2, min(n, 4))
+                if fast != n { targetFixed += 1 }
+                out.append("#EXT-X-TARGETDURATION:\(fast)")
             } else if t.hasPrefix("#") {
+                if t.hasPrefix("#EXT-X-STREAM-INF") { expectVariant = true }
                 out.append(rewriteAttributes(line, base: base))
             } else {
-                out.append(absolute(t, base: base) ?? line)
+                let abs = absolute(t, base: base) ?? line
+                if expectVariant {
+                    expectVariant = false
+                    out.append(wrap(abs))
+                } else {
+                    out.append(abs)
+                }
             }
+        }
+        if targetFixed > 0 {
+            Diag.shared.addThrottled("清单刷新间隔 \(origTarget)s → \(max(2, min(origTarget, 4)))s（防跳片）",
+                                     key: "target", seconds: 30)
         }
         return out.joined(separator: "\n")
     }

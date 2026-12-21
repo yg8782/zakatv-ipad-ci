@@ -275,8 +275,8 @@ final class LiveStore: ObservableObject {
             var thick: [Int] = []
             var thinIdx: [Int] = []
             for (i, r) in scans where r.verdict == .alive {
-                if let n = r.segments, n < 4 {
-                    Fast.shared.markThin(head[i], segments: n)
+                if r.isThin {
+                    Fast.shared.markThin(head[i], segments: r.segments ?? 0)
                     thinIdx.append(i)
                 } else {
                     thick.append(i)
