@@ -1,0 +1,38 @@
+name: D
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
+      - name: diag
+        run: |
+          U="http://38.64.72.148/hls/modn/list/4012/playlist.m3u8"
+          echo "===== m3u8 ====="
+          curl -s -m 15 "$U" | head -40
+          echo "===== ffprobe ====="
+          ffprobe -v error -show_streams -show_format -rw_timeout 10000000 "$U" 2>&1 | head -60
+          echo "===== record 6s ====="
+          ffmpeg -hide_banner -v warning -rw_timeout 10000000 -i "$U" -t 6 -c copy -y /tmp/x.ts 2>&1 | tail -20
+          ls -la /tmp/x.ts
+          file /tmp/x.ts
+          echo "===== probe recorded ====="
+          ffprobe -v error -show_streams /tmp/x.ts 2>&1 | head -40
+          echo "===== decode ====="
+          ffmpeg -hide_banner -v error -i /tmp/x.ts -frames:v 3 -f null - 2>&1 | head -20
+          echo "DEC_RC=$?"
+          echo "===== ffmpeg decoders ====="
+          ffmpeg -hide_banner -decoders 2>/dev/null | grep -iE "hevc|h264" | head
+      - name: save
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@local
+          git pull -q --rebase origin main 2>/dev/null || true
+          echo done > probe/diag.txt
+          git add -f probe/diag.txt && git commit -q -m "diag" 2>/dev/null || true
+          git push -q 2>/dev/null || true
