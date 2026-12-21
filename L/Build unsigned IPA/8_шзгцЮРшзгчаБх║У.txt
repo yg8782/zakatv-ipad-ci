@@ -1,0 +1,19 @@
+﻿2026-12-21T03:02:27.5939500Z ##[group]Run set -e
+2026-12-21T03:02:27.5939830Z [36;1mset -e[0m
+2026-12-21T03:02:27.5940110Z [36;1mxcodebuild -resolvePackageDependencies \[0m
+2026-12-21T03:02:27.5940410Z [36;1m  -project ZakaTVIPad.xcodeproj \[0m
+2026-12-21T03:02:27.5940640Z [36;1m  -scheme ZakaTVIPad \[0m
+2026-12-21T03:02:27.5940960Z [36;1m  -derivedDataPath "$PWD/build" || true[0m
+2026-12-21T03:02:27.5941440Z [36;1mfind build/SourcePackages/artifacts -maxdepth 3 -name "*.framework" -type d 2>/dev/null | sed 's#.*/##' | sort -u || true[0m
+2026-12-21T03:02:27.5968520Z shell: /bin/bash -e {0}
+2026-12-21T03:02:27.5968720Z ##[endgroup]
+2026-12-21T03:02:29.0805480Z Command line invocation:
+2026-12-21T03:02:29.0807030Z     /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild -resolvePackageDependencies -project ZakaTVIPad.xcodeproj -scheme ZakaTVIPad -derivedDataPath /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build
+2026-12-21T03:02:29.0807850Z 
+2026-12-21T03:02:31.0401170Z Resolve Package Graph
+2026-12-21T03:02:39.2777030Z 
+2026-12-21T03:02:39.2877870Z 
+2026-12-21T03:02:39.2978790Z Resolved source packages:
+2026-12-21T03:02:39.3100480Z   MPVKit: https://github.com/mpvkit/MPVKit.git @ main (bd682fe)
+2026-12-21T03:02:39.3101190Z 
+2026-12-21T03:02:39.3212120Z resolved source packages: MPVKit

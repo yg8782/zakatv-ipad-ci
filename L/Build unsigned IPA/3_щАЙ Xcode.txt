@@ -1,0 +1,14 @@
+﻿2026-12-21T03:02:10.9342600Z ##[group]Run set -e
+2026-12-21T03:02:10.9343390Z [36;1mset -e[0m
+2026-12-21T03:02:10.9344160Z [36;1mif [ -d /Applications/Xcode_16.4.app ]; then[0m
+2026-12-21T03:02:10.9345270Z [36;1m  sudo xcode-select -s /Applications/Xcode_16.4.app[0m
+2026-12-21T03:02:10.9346420Z [36;1melif [ -d /Applications/Xcode_16.3.app ]; then[0m
+2026-12-21T03:02:10.9347530Z [36;1m  sudo xcode-select -s /Applications/Xcode_16.3.app[0m
+2026-12-21T03:02:10.9348520Z [36;1mfi[0m
+2026-12-21T03:02:10.9349140Z [36;1mxcodebuild -version[0m
+2026-12-21T03:02:10.9349990Z [36;1mxcrun --sdk iphoneos --show-sdk-version[0m
+2026-12-21T03:02:10.9382560Z shell: /bin/bash -e {0}
+2026-12-21T03:02:10.9383310Z ##[endgroup]
+2026-12-21T03:02:11.0351280Z Xcode 16.4
+2026-12-21T03:02:11.0352530Z Build version 16F6
+2026-12-21T03:02:12.2348690Z 18.5

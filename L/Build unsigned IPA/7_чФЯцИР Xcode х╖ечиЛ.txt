@@ -1,0 +1,15 @@
+﻿2026-12-21T03:02:27.4970320Z ##[group]Run set -e
+2026-12-21T03:02:27.4970600Z [36;1mset -e[0m
+2026-12-21T03:02:27.4970910Z [36;1mgrep -m1 'MARKETING_VERSION' project.yml || true[0m
+2026-12-21T03:02:27.4971270Z [36;1mecho "Swift 文件: $(find Sources -name '*.swift' | wc -l | tr -d ' ')"[0m
+2026-12-21T03:02:27.4971650Z [36;1mxcodegen generate --spec project.yml[0m
+2026-12-21T03:02:27.4971990Z [36;1mls -d ZakaTVIPad.xcodeproj[0m
+2026-12-21T03:02:27.4999210Z shell: /bin/bash -e {0}
+2026-12-21T03:02:27.4999570Z ##[endgroup]
+2026-12-21T03:02:27.5254800Z         MARKETING_VERSION: "1.4.0"
+2026-12-21T03:02:27.5307400Z Swift 文件: 11
+2026-12-21T03:02:27.5640550Z ⚙️  Generating plists...
+2026-12-21T03:02:27.5641210Z ⚙️  Generating project...
+2026-12-21T03:02:27.5791800Z ⚙️  Writing project...
+2026-12-21T03:02:27.5858590Z Created project at /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/ZakaTVIPad.xcodeproj
+2026-12-21T03:02:27.5907210Z ZakaTVIPad.xcodeproj

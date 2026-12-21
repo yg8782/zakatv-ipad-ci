@@ -1,0 +1,10 @@
+﻿2026-12-21T03:02:26.6335210Z ##[group]Run set -e
+2026-12-21T03:02:26.6335700Z [36;1mset -e[0m
+2026-12-21T03:02:26.6336180Z [36;1mcurl -fsSL -o Resources/sources.json https://zakatv-src.web.zaka.live/sources.json[0m
+2026-12-21T03:02:26.6336930Z [36;1mcurl -fsSL -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json[0m
+2026-12-21T03:02:26.6337440Z [36;1mecho "清单: $(wc -c < Resources/sources.json) 字节"[0m
+2026-12-21T03:02:26.6338090Z [36;1mpython3 -c "import json;d=json.load(open('Resources/sources.json'));print('清单 v',d['version'],'台数',sum(len(g['channels']) for g in d['groups']))"[0m
+2026-12-21T03:02:26.6370470Z shell: /bin/bash -e {0}
+2026-12-21T03:02:26.6370720Z ##[endgroup]
+2026-12-21T03:02:27.3612450Z 清单:   110493 字节
+2026-12-21T03:02:27.4893990Z 清单 v 34 台数 189

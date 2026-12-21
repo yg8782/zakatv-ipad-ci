@@ -354,7 +354,9 @@ final class LiveStore: ObservableObject {
                     Fast.shared.remember(ch.id, fresh)
                     status = "播放中 · 网关当前地址"
                     Diag.shared.add("\(ch.name)：出画面 ✔（网关新地址）")
-                    if await monitor(gen) { return }
+                    let st = await monitor(gen)
+                    if gen != playGen { return }
+                    if st == .alive { return }
                 }
             }
         }

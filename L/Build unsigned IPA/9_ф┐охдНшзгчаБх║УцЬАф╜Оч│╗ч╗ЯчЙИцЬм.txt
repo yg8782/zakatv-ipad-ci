@@ -1,0 +1,6 @@
+﻿2026-12-21T03:02:39.3395360Z ##[group]Run set -e
+2026-12-21T03:02:39.3395780Z [36;1mset -e[0m
+2026-12-21T03:02:39.3396190Z [36;1mpython3 scripts/fix_minos.py "$PWD/build/SourcePackages/artifacts"[0m
+2026-12-21T03:02:39.4437570Z shell: /bin/bash -e {0}
+2026-12-21T03:02:39.4437890Z ##[endgroup]
+2026-12-21T03:02:39.8171460Z /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/SourcePackages/artifacts -> 检查 332 个, 修正 0 个

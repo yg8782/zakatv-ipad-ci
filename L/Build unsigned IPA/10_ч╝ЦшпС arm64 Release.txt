@@ -1,0 +1,36 @@
+﻿2026-12-21T03:02:39.8284210Z ##[group]Run set +e
+2026-12-21T03:02:39.8284500Z [36;1mset +e[0m
+2026-12-21T03:02:39.8285180Z [36;1mxcodebuild \[0m
+2026-12-21T03:02:39.8285520Z [36;1m  -project ZakaTVIPad.xcodeproj \[0m
+2026-12-21T03:02:39.8285790Z [36;1m  -scheme ZakaTVIPad \[0m
+2026-12-21T03:02:39.8286000Z [36;1m  -configuration Release \[0m
+2026-12-21T03:02:39.8286310Z [36;1m  -destination "generic/platform=iOS" \[0m
+2026-12-21T03:02:39.8286640Z [36;1m  -derivedDataPath "$PWD/build" \[0m
+2026-12-21T03:02:39.8287030Z [36;1m  CODE_SIGNING_ALLOWED=NO \[0m
+2026-12-21T03:02:39.8290750Z [36;1m  CODE_SIGNING_REQUIRED=NO \[0m
+2026-12-21T03:02:39.8291030Z [36;1m  CODE_SIGN_IDENTITY="" \[0m
+2026-12-21T03:02:39.8291400Z [36;1m  -quiet build > /tmp/build.log 2>&1[0m
+2026-12-21T03:02:39.8291660Z [36;1mRC=$?[0m
+2026-12-21T03:02:39.8291880Z [36;1mcp /tmp/build.log build.log[0m
+2026-12-21T03:02:39.8292160Z [36;1mecho "编译退出码: $RC"[0m
+2026-12-21T03:02:39.8292660Z [36;1mAPP_BIN=$(find build/Build/Products/Release-iphoneos -maxdepth 2 -name "ZakaTV" -type f 2>/dev/null | head -1)[0m
+2026-12-21T03:02:39.8293270Z [36;1mif [ -n "$APP_BIN" ]; then[0m
+2026-12-21T03:02:39.8293610Z [36;1m  echo "产物架构: $(lipo -archs "$APP_BIN" 2>/dev/null)"[0m
+2026-12-21T03:02:39.8293980Z [36;1mfi[0m
+2026-12-21T03:02:39.8294370Z [36;1mif [ "$RC" -ne 0 ]; then[0m
+2026-12-21T03:02:39.8294640Z [36;1m  echo "==== 错误行 ===="[0m
+2026-12-21T03:02:39.8294990Z [36;1m  ERR=$(grep -E "error:" /tmp/build.log | sort -u | head -60)[0m
+2026-12-21T03:02:39.8295310Z [36;1m  if [ -n "$ERR" ]; then[0m
+2026-12-21T03:02:39.8295720Z [36;1m    echo "$ERR"[0m
+2026-12-21T03:02:39.8296030Z [36;1m  else[0m
+2026-12-21T03:02:39.8296270Z [36;1m    tail -60 /tmp/build.log[0m
+2026-12-21T03:02:39.8296550Z [36;1m  fi[0m
+2026-12-21T03:02:39.8296810Z [36;1m  exit 1[0m
+2026-12-21T03:02:39.8297020Z [36;1mfi[0m
+2026-12-21T03:02:39.8297260Z [36;1mecho "编译通过"[0m
+2026-12-21T03:02:39.8328540Z shell: /bin/bash -e {0}
+2026-12-21T03:02:39.8328850Z ##[endgroup]
+2026-12-21T03:02:58.9656100Z 编译退出码: 65
+2026-12-21T03:02:58.9808920Z ==== 错误行 ====
+2026-12-21T03:02:58.9952220Z /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift:357:24: error: cannot convert value of type 'LiveStore.LiveState' to expected condition type 'Bool'
+2026-12-21T03:02:59.0080320Z ##[error]Process completed with exit code 1.
