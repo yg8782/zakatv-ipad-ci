@@ -298,6 +298,10 @@ final class PlaylistRelay {
             if t.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") { continue }
             if t.hasPrefix("#EXT-X-DISCONTINUITY-SEQUENCE:") { continue }
             if t.hasPrefix("#EXT-X-ENDLIST") { continue }   // 直播流不能带 ENDLIST
+            // 源站标成 VOD 时，播放器读完窗口就认定「播完了」，不会再回来刷新 ——
+            // 表现是播一段（十几秒到一分钟）就黑、然后被外层换源。直播源头一律按滑动窗口处理。
+            if t.hasPrefix("#EXT-X-PLAYLIST-TYPE") { continue }
+            if t.hasPrefix("#EXT-X-ALLOW-CACHE") { continue }
             if t.hasPrefix("#EXT-X-TARGETDURATION:") { targetLine = t; continue }
             if t.hasPrefix("#EXT-X-VERSION:") { versionLine = t; continue }
             if t.hasPrefix("#EXTINF") {

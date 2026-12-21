@@ -331,6 +331,8 @@ struct PlayerPane: View {
     @State private var fillTip: String? = nil
     @State private var fillTipToken = 0
     @State private var hideToken = 0
+    /// 单击延迟执行用的句柄（双击来了就取消掉，避免两下都生效）
+    @State private var pendingTap: DispatchWorkItem? = nil
 
     init(store: LiveStore, showLists: Binding<Bool>) {
         _store = ObservedObject(wrappedValue: store)
@@ -360,11 +362,15 @@ struct PlayerPane: View {
                     .onAppear { logGeom(box: geo.size, disp: disp) }
                     .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
 
-                // 点画面：显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
+                // 点画面：单击显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
+                //
+                // 这两个手势必须自己做防抖：SwiftUI 把单击和双击叠在同一个视图上时，
+                // 双击那一下会先把单击也触发一次 —— 表现就是「想切铺满，结果控制条先弹出来」，
+                // 或者控制条刚收起来又被双击带出来，看着像闪。单击延迟 0.26 秒确认没有第二下再执行。
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { toggleFill() }
-                    .onTapGesture { toggleChrome() }
+                    .onTapGesture(count: 2) { onDoubleTap() }
+                    .onTapGesture { onSingleTap() }
 
                 // 双击切换时中间闪一下，免得不知道有没有生效
                 if let tip = fillTip {
@@ -581,6 +587,20 @@ struct PlayerPane: View {
     }
 
     /// 双击画面：铺满 ↔ 完整画面（不留按钮，画面上一个控件都不压）
+    private func onDoubleTap() {
+        pendingTap?.cancel()
+        pendingTap = nil
+        toggleFill()
+    }
+
+    /// 单击：0.26 秒内没有第二下才切控制条
+    private func onSingleTap() {
+        pendingTap?.cancel()
+        let w = DispatchWorkItem { toggleChrome() }
+        pendingTap = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: w)
+    }
+
     private func toggleFill() {
         fill.toggle()
         engine.setFill(fill)

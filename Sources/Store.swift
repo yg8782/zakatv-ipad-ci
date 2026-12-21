@@ -300,11 +300,16 @@ final class LiveStore: ObservableObject {
         //  · 这一刻有数据的排最前（厚清单优先，薄清单排后）
         //  · 「慢/不确定」的排中间，照旧交给内核真刀真枪试 —— 探活从不下生死结论
         var deadNow = Set<String>()
-        if urls.count > 1, !Net.isRaw(urls[0]) {
-            let head = Array(urls.prefix(9))
+        // 本机验证过能播的台：不再预探。
+        // 以前这里不管三七二十一先并发探 9 条、最多等 2 秒 —— 用户最常点的几个台
+        // 每次都要白等这两秒才起播。已验证的台直接开，省掉整轮。
+        // 其余台也只探前 6 条、1.2 秒封顶（探活只用来提前排除明确不通的，不下生死结论）。
+        let hasVerified = Fast.shared.verified(ch.id) != nil
+        if urls.count > 1, !Net.isRaw(urls[0]), !hasVerified {
+            let head = Array(urls.prefix(6))
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
-                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 2.0)) }
+                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.2)) }
                 }
                 var out: [(Int, HeadProbe.Scan)] = []
                 for await v in grp { out.append(v) }
@@ -400,10 +405,10 @@ final class LiveStore: ObservableObject {
                     // 用户看到的就是「明明有流，一进去就黑、接着换台」。给 12 秒留出余量。
                     budget = attempt == 1 ? 12.0 : 9.0
                 } else {
-                    // 给 4 秒：HLS 首帧实测 2.2~3.4 秒（切片没下完就没有画面，这是物理下限），
-                    // 给 8 秒只是让「这条其实死了」的时候用户多盯 5 秒黑屏。
-                    // 4 秒足够覆盖 95% 能播的 HLS，死源 4 秒就换下一条。
-                    budget = attempt == 1 ? 4.0 : 3.0
+                    // 4.5 秒：HLS 首帧实测 2.2~3.4 秒（切片没下完就没有画面，这是物理下限）。
+                    // 出画判定现在改成「本代 VIDEO_RECONFIG 之后才算」，比过去严谨，
+                    // 边界上那些 3.4~4.0 秒的台不能再卡在 4.0 秒被误杀；死源仍 4.5 秒就跳。
+                    budget = attempt == 1 ? 4.5 : 3.5
                 }
                 // 后面还有备胎时才并行探活：源站明确死了就跳，别白等
                 let r = await waitFirstFrame(gen, url: url,
@@ -477,10 +482,16 @@ final class LiveStore: ObservableObject {
         }
 
         if gen != playGen { return }
-        status = "这台这会儿源站没给数据，过一会儿再点一次"
+        // 线上清单要是真换了地址，就跟一次（有明确状态提示，不是莫名重开）
         if await refreshThenReplay(ch, gen) { return }
         if gen != playGen { return }
-        scheduleRetry(ch, gen)
+        // 但不再按 12/24 秒自己定时重跑。
+        //
+        // 以前这里排两轮自动重试：用户停在黑屏上，几十秒后画面突然自己重连一次又失败 ——
+        // 看到的就是「没人动它，画面自己在闪」。源站这会儿没给数据，隔几秒再试还是同一条死链。
+        // 现在把话说清楚，让用户按「换源」或点别的台，由他决定什么时候再试。
+        status = "这台这会儿源站没给数据 · 点「换源」或换台再试"
+        Diag.shared.add("\(ch.name)：所有候选都不通，停在这里等用户操作")
     }
 
     private struct FrameWait {
@@ -550,12 +561,14 @@ final class LiveStore: ObservableObject {
             if !engine.failed.isEmpty { return .dropped }
             if engine.videoWidth == 0 {
                 blank += 0.5
-                if blank > 8 { return .dropped }
+                // 出过画面之后黑屏 5 秒就换源。以前给 8 秒，加上后面还要重试一轮，
+                // 用户看到的是「黑了半天才动」。内核自己会先原地重连，这里是最后兜底。
+                if blank > 5 { return .dropped }
             } else {
                 blank = 0
                 // 有画面之后判「卡死」看播放位置有没有往前走，不再看尺寸清零。
-                // 源断一下内核自己会重连，这里给 12 秒，免得一断就整台重开（画面三秒一闪）。
-                if Date().timeIntervalSince(engine.lastProgress) > 12 { return .dropped }
+                // 源断一下内核自己会重连，这里给 10 秒，免得一断就整台重开（画面三秒一闪）。
+                if Date().timeIntervalSince(engine.lastProgress) > 10 { return .dropped }
                 if engine.badQuality && !qualityFlagged {
                     qualityFlagged = true
                     return .badQuality

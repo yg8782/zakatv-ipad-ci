@@ -125,6 +125,16 @@ final class MPVEngine: ObservableObject {
     /// 上一次画面真的在推进的时刻（monitor 靠它判「卡死」，不靠尺寸清零）
     var lastProgress = Date()
     private var lastPos: Double = -1
+    /// **本代 loadfile 之后内核是否真的重建过视频输出。**
+    ///
+    /// 这是「点开显示已出画面、其实黑屏几秒后才换台」的根：
+    /// `loadfile` 是异步命令，返回时内核还没处理；而轮询那 250ms 一拍读到的
+    /// `dwidth/dheight` 仍是**上一条流**的尺寸 —— 于是 videoWidth 立刻 > 0，
+    /// 外层把这一条记成「出画面 ✔」，实际上画面是黑的。等上一条流的资源真被释放，
+    /// 尺寸清零 → 外层判断流 → 换源。用户看到的就是「点台黑一下、过几秒又自己换台」。
+    ///
+    /// mpv 打开新视频轨一定会发 VIDEO_RECONFIG；只认这个事件之后的尺寸。
+    private var frameReady = false
     /// 出过画面之后静默重连了几次
     private var softReconnects = 0
     private var lastSoftAt = Date.distantPast
@@ -314,9 +324,22 @@ final class MPVEngine: ObservableObject {
             // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
             let pos = self.getDouble(h, "time-pos")
             DispatchQueue.main.async {
-                if pos > self.lastPos + 0.04 {
+                // 卡死判定只认「播放位置真的变了」。以前这里只要有尺寸就顺手把
+                // lastProgress 刷成现在（见 applyResolution），于是画面冻住时
+                // 计时器永远被重置 —— monitor 里那条「12 秒没进展就换源」等于永不触发，
+                // 用户看到的是画面定格、程序却以为在播。
+                if pos > 0,
+                   self.lastPos < 0
+                    || pos > self.lastPos + 0.04
+                    || pos < self.lastPos - 1.0 {
                     self.lastPos = pos
                     self.lastProgress = Date()
+                }
+                // 兜底：极少数情况下 VIDEO_RECONFIG 没投递到（内核刚起、事件被合并），
+                // load 过去 2.5 秒且位置在走，就认这一代已经出画，别让用户一直等。
+                if !self.frameReady, pos > 0,
+                   Date().timeIntervalSince(self.loadAt) > 1.5 {
+                    self.frameReady = true
                 }
                 self.applyResolution(w, hh)
                 self.pollLock.lock()
@@ -330,7 +353,10 @@ final class MPVEngine: ObservableObject {
     private func applyResolution(_ w: Int, _ hh: Int) {
         // 自动裁边已经彻底摘掉（见 autoCropOnce 的说明）：它对直播流根本判不准，
         // 会把画面顶部整段当黑边裁掉，用户看到的就是「只剩腿和脚、上半身没了」。
-        if w > 0 { hadPicture = true; lastProgress = Date() }
+        //
+        // 本代还没重建视频输出时，读到的尺寸属于上一条流 —— 必须当作「还没出画」。
+        guard frameReady else { return }
+        if w > 0 { hadPicture = true }
         // 比例抖动会让 SwiftUI 的 aspectRatio 反复重排 —— 看上去就是画面一直在闪。
         // 只有比例真的变了（>1.5%）才更新，出画那一下就按真实比例定住。
         if w > 0, hh > 0 {
@@ -367,6 +393,7 @@ final class MPVEngine: ObservableObject {
         endedSeq = 0
         reconnectSeq = 0
         hadPicture = false
+        frameReady = false
         edgeChecked = false
         lastProgress = Date()
         lastPos = -1
@@ -491,6 +518,9 @@ final class MPVEngine: ObservableObject {
             while let ev = mpv_wait_event(h, 0) {
                 if ev.pointee.event_id == MPV_EVENT_NONE { break }
                 switch ev.pointee.event_id {
+                case MPV_EVENT_VIDEO_RECONFIG:
+                    // 内核真的为这一代 loadfile 重建了视频输出：此刻读到的尺寸才属于新流。
+                    DispatchQueue.main.async { self.frameReady = true }
                 case MPV_EVENT_END_FILE:
                     if let raw = ev.pointee.data {
                         // 刚 loadfile 就到的结束事件必然是上一条流的收尾（异步投递，比 load 还晚）。

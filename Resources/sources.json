@@ -1,8 +1,8 @@
 {
- "version": 48,
- "v": 48,
- "updated": "2026-12-22",
- "note": "v47 台湾按实测首帧重排线路(快的在前)；v46 台湾抽帧修正3处串台、央视补16条国内CDN实测线路",
+ "version": 49,
+ "v": 49,
+ "updated": "2026-12-21",
+ "note": "v49 央视1-17/付费台补联通单播实测源(台标逐台核对)；风云音乐补 2 条实测源；v48 台湾补28台",
  "groups": [
   {
    "id": "taiwan",
@@ -88,6 +88,12 @@
        "verified": true,
        "unicom": false,
        "label": "寰宇新闻·SMT直连"
+      },
+      {
+       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8?tid=mc2ccf10825296&ct=11722670369&tsum=ba479c99434d98d",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·真解码"
       }
      ]
     },
@@ -101,25 +107,6 @@
        "verified": true,
        "unicom": false,
        "label": "实测可播"
-      }
-     ]
-    },
-    {
-     "id": "tw_hynews",
-     "name": "寰宇新闻",
-     "gw": null,
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "备用·50.7"
-      },
-      {
-       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8?tid=mc2ccf10825296&ct=11722670369&tsum=ba479c99434d98d",
-       "verified": true,
-       "unicom": false,
-       "label": "实测·真解码"
       }
      ]
     },
@@ -869,12 +856,6 @@
      "group": "taiwan",
      "sources": [
       {
-       "url": "http://61.221.215.25:8800/hls/48/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测·台湾镜像"
-      },
-      {
        "url": "http://50.7.38.210:8072/ettvzhonghe/playlist.m3u8",
        "verified": true,
        "unicom": false,
@@ -1357,6 +1338,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://cdn5.163189.xyz/163189/cctv1",
        "verified": true,
        "unicom": false,
@@ -1419,6 +1406,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://173.208.212.130:8181/720p/cctv10.m3u8",
        "verified": true,
        "unicom": false,
@@ -1460,6 +1453,12 @@
      "name": "CCTV-11 戏曲",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1029_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://173.208.212.130:8181/720p/cctv11.m3u8",
        "verified": true,
@@ -1505,6 +1504,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://cdn5.163189.xyz/163189/cctv12",
        "verified": true,
        "unicom": false,
@@ -1541,6 +1546,12 @@
      "name": "CCTV-13 新闻",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
        "verified": true,
@@ -1584,6 +1595,12 @@
      "name": "CCTV-14 少儿",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://cdn5.163189.xyz/163189/cctv14",
        "verified": true,
@@ -1636,6 +1653,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
        "verified": true,
        "unicom": false,
@@ -1672,6 +1695,12 @@
      "name": "CCTV-16 奥林匹克",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://173.208.212.130:8181/1080p/cctv16.m3u8",
        "verified": true,
@@ -1716,6 +1745,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
        "verified": true,
        "unicom": false,
@@ -1751,6 +1786,12 @@
      "name": "CCTV-2 财经",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://cdn5.163189.xyz/163189/cctv2",
        "verified": true,
@@ -1810,6 +1851,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
        "verified": true,
        "unicom": false,
@@ -1867,6 +1914,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
        "verified": true,
        "unicom": false,
@@ -1913,6 +1966,12 @@
      "name": "CCTV-5 体育",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv5",
        "verified": true,
@@ -2001,6 +2060,12 @@
      "name": "CCTV-6 电影",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv6",
        "verified": true,
@@ -2112,6 +2177,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://107.150.60.122/live/cctv8hd.m3u8",
        "verified": true,
        "unicom": false,
@@ -2160,6 +2231,12 @@
      "name": "CCTV-9 纪录",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
        "verified": true,
@@ -2332,6 +2409,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1091_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "https://mursor.ottiptv.cc/mcp/hjjc.m3u8?userid=625559087&sign=6761fadc478aaad97adebcc9bc57c85358c8c7f74ac3719a1ee493c7d9cbafe7f8cbe5988e7ec26598f880754c32d3e37a37fb52d15c8b7c32f18873e763c14bbc8fe448840560fe1ce062&auth_token=b53cabde7cf057c80eee65d5c77f0978",
        "verified": true,
        "unicom": false,
@@ -2390,6 +2473,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1086_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "https://mursor.ottiptv.cc/mcp/dyjc.m3u8?userid=625559087&sign=b907aef75d37a3980a357a521c002ef38367d743788c3764872b57640249dc4c3ffabba9ff4a428b664bcaf7899d82e742aad9a906cbc630b8892505c49e8001ef905beac76b85cb0869c9&auth_token=b53cabde7cf057c80eee65d5c77f0978",
        "verified": true,
        "unicom": false,
@@ -2420,6 +2509,12 @@
      "name": "CCTV-风云剧场",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1090_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.45:1234",
        "verified": true,
@@ -2475,6 +2570,18 @@
      "name": "CCTV-风云音乐",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1089_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.47:1234",
        "verified": true,
@@ -2720,6 +2827,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://140.207.241.2:8080/live/program/live/cctv1hd/4000000/mnf.m3u8",
        "verified": true,
        "unicom": true,
@@ -2781,6 +2894,12 @@
      "name": "CCTV-2 财经",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctv2/1300000/mnf.m3u8",
        "verified": true,
@@ -2844,6 +2963,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://140.207.241.2:8080/live/program/live/cctv3hd/4000000/mnf.m3u8",
        "verified": true,
        "unicom": true,
@@ -2899,6 +3024,12 @@
      "name": "CCTV-4 中文国际",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctv4/1300000/mnf.m3u8",
        "verified": true,
@@ -2956,6 +3087,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://140.207.241.2:8080/live/program/live/cctv5hd/4000000/mnf.m3u8",
        "verified": true,
        "unicom": true,
@@ -3011,6 +3148,12 @@
      "name": "CCTV-6 电影",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctv6hd/4000000/mnf.m3u8",
        "verified": true,
@@ -3130,6 +3273,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://140.207.241.2:8080/live/program/live/cctv8hd/4000000/mnf.m3u8",
        "verified": true,
        "unicom": true,
@@ -3180,6 +3329,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://tlivectfree-cdn.ysp.cctv.cn/ysp/2000499403.m3u8",
        "verified": true,
        "unicom": true,
@@ -3229,6 +3384,12 @@
      "name": "CCTV-10 科教",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctv10hd/4000000/mnf.m3u8",
        "verified": true,
@@ -3291,6 +3452,12 @@
      "name": "CCTV-11 戏曲",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1029_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctv11/1300000/mnf.m3u8",
        "verified": true,
@@ -3360,6 +3527,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://140.207.241.2:8080/live/program/live/cctv12/1300000/mnf.m3u8",
        "verified": true,
        "unicom": true,
@@ -3415,6 +3588,12 @@
      "name": "CCTV-13 新闻",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctvxw/1300000/mnf.m3u8",
        "verified": true,
@@ -3478,6 +3657,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://140.207.241.2:8080/live/program/live/cctvsehd/4000000/mnf.m3u8",
        "verified": true,
        "unicom": true,
@@ -3539,6 +3724,12 @@
      "name": "CCTV-15 音乐",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctvyy/1300000/mnf.m3u8",
        "verified": true,
@@ -3602,6 +3793,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://221.7.49.226:50085/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://liveop.cctv.cn/hls/CCTV16HD/playlist.m3u8",
        "verified": true,
        "unicom": true,
@@ -3633,6 +3830,12 @@
      "name": "CCTV-17 农业农村",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://tlivectfree-cdn.ysp.cctv.cn/ysp/2000204203.m3u8",
        "verified": true,
@@ -3689,6 +3892,12 @@
      "name": "CCTV-5+ 体育赛事",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1023_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "http://140.207.241.2:8080/live/program/live/cctv5phd/4000000/mnf.m3u8",
        "verified": true,
@@ -3893,6 +4102,12 @@
      "name": "CCTV-第一剧场",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1086_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "https://mursor.ottiptv.cc/mcp/dyjc.m3u8?userid=625559087&sign=b907aef75d37a3980a357a521c002ef38367d743788c3764872b57640249dc4c3ffabba9ff4a428b664bcaf7899d82e742aad9a906cbc630b8892505c49e8001ef905beac76b85cb0869c9&auth_token=b53cabde7cf057c80eee65d5c77f0978",
        "verified": true,
        "unicom": false,
@@ -3905,6 +4120,12 @@
      "name": "CCTV-风云剧场",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1090_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
        "url": "http://173.208.212.130:8181/720p/fyjc.m3u8",
        "verified": true,
        "unicom": false,
@@ -3915,7 +4136,20 @@
     {
      "id": "cctv-fyyy",
      "name": "CCTV-风云音乐",
-     "sources": []
+     "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1089_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      }
+     ]
     },
     {
      "id": "cctv-fyzq",
@@ -3939,6 +4173,12 @@
      "id": "cctv-hjjc",
      "name": "CCTV-怀旧剧场",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1091_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通单播（台标已核）"
+      },
       {
        "url": "https://mursor.ottiptv.cc/mcp/hjjc.m3u8?userid=625559087&sign=6761fadc478aaad97adebcc9bc57c85358c8c7f74ac3719a1ee493c7d9cbafe7f8cbe5988e7ec26598f880754c32d3e37a37fb52d15c8b7c32f18873e763c14bbc8fe448840560fe1ce062&auth_token=b53cabde7cf057c80eee65d5c77f0978",
        "verified": true,
