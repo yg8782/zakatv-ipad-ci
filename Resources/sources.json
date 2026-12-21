@@ -1,7 +1,7 @@
 {
- "version": 37,
- "updated": "2026-12-21 14:40",
- "note": "v37：辽宁/央视全台补联通优选源（联通官方 womlive → 联通IPTV → 百视通全国CDN → 本地移动CDN 排序），客户端并发抢跑、谁先出画面用谁；台湾/成人区同步补源",
+ "version": 40,
+ "updated": "2026-12-21T12:00:14+08:00",
+ "note": "v40：台湾区 12 个原本无源的台补上实测可播网关源（靖天卡通/综合/资讯/戏剧/育樂/日本、龙华卡通/洋片/偶像/戏剧/电影、TVBS歡樂台），另给 12 个已有台换更稳的实测线路排最前；源站经 ffmpeg 真拉解帧确认",
  "groups": [
   {
    "id": "taiwan",
@@ -12,6 +12,12 @@
      "name": "中天新闻",
      "gw": "3|1",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=1&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
+      },
       {
        "url": "http://220.135.64.124:5050/of-4gtv-4gtv009/index.m3u8",
        "verified": true,
@@ -30,11 +36,6 @@
        "verified": false,
        "unicom": false,
        "ipv6": false
-      },
-      {
-       "url": "https://23.251.117.111/pull-f5-spe.ixigua.com/live/fDCruyY7M88omKjIOZ78KeVt1dSraK.flv",
-       "label": "待测",
-       "verified": false
       }
      ]
     },
@@ -43,6 +44,18 @@
      "name": "中视新闻",
      "gw": "3|2",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=3&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=16&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
+      },
       {
        "url": "http://220.135.64.124:5050/of-4gtv-4gtv074/index.m3u8",
        "verified": true,
@@ -68,6 +81,12 @@
      "name": "华视新闻",
      "gw": "3|3",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=5&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://220.135.64.124:5050/of-4gtv-4gtv052/index.m3u8",
        "verified": true,
@@ -99,6 +118,12 @@
      "name": "镜电视新闻",
      "gw": "3|4",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=4&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://zzb1.ezzgz.cn/live/QAkCBF8MjxQD2yNZiPDMVfGOx3r2qg.flv",
        "label": "待测",
@@ -150,6 +175,12 @@
      "gw": "3|6",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=8&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "https://ktpremium.world/live/80996723/20332/857803.ts",
        "verified": true,
        "unicom": false,
@@ -174,6 +205,12 @@
      "name": "民视新闻",
      "gw": "3|7",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=7&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://38.64.72.148/hls/modn/list/4012/chunklist0.m3u8",
        "verified": true,
@@ -249,6 +286,17 @@
      "gw": "3|10",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=10&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
+      },
+      {
+       "url": "http://61.221.215.25:8800/hls/41/index.m3u8",
+       "label": "实测可播",
+       "verified": true
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/kvbJfeNiuOyu1j4Yu5oouGIATw1uh2.flv",
        "label": "待测",
        "verified": false,
@@ -305,6 +353,17 @@
      "gw": "3|13",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=13&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4012/chunklist0.m3u8",
+       "label": "实测可播",
+       "verified": true
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/SQrBNcvEhIHYw5CIPXMty7bNBhfgMu.flv",
        "label": "待测",
        "verified": false,
@@ -337,6 +396,12 @@
      "name": "中视",
      "gw": "3|16",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=16&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://220.135.64.124:5050/of-4gtv-4gtv040/index.m3u8",
        "verified": true,
@@ -411,6 +476,18 @@
      "gw": "3|19",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=18&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=19&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/R6m6PZZep8PXX3B5D4rs3432SEfPMr.flv",
        "label": "待测",
        "verified": false,
@@ -468,6 +545,12 @@
      "gw": "3|22",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=22&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/rzmE97xjZNf4VOVABX5A5j2dcqiWey.flv",
        "label": "待测",
        "verified": false,
@@ -486,6 +569,12 @@
      "name": "靖洋卡通",
      "gw": "3|23",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=23&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
+      },
       {
        "url": "http://zzb1.ezzgz.cn/live/kTQKApSr8g4HsqjmRyJG6w6l6VEJog.flv",
        "label": "待测",
@@ -525,6 +614,18 @@
      "gw": "3|25",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=25&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=27&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/w87kqcfnPSUjTG403RscqTKU0xDFfj.flv",
        "label": "待测",
        "verified": false,
@@ -543,6 +644,12 @@
      "name": "靖天资讯",
      "gw": "3|26",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=26&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://zzb1.ezzgz.cn/live/4kIjWB32k9aL6LHXd6pyKazOcpoc7g.flv",
        "label": "待测",
@@ -601,6 +708,18 @@
      "gw": "3|29",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=20&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=29&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/rcfiwi0eGIvmu68dGXBrqWvqJCVVWe.flv",
        "label": "待测",
        "verified": false,
@@ -639,6 +758,18 @@
      "gw": "3|31",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=21&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=31&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/E03EUSEdrdJFfdoW1kb1SZh3Pdftyx.flv",
        "label": "待测",
        "verified": false,
@@ -657,6 +788,12 @@
      "name": "靖天日本",
      "gw": "3|32",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=32&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://zzb1.ezzgz.cn/live/i5mrwtsZqWErEuVC9No45y0PvjjY15.flv",
        "label": "待测",
@@ -696,6 +833,12 @@
      "gw": "3|34",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=34&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/A1nEmzCqmsvqGPnN2BSD725Ofw2eLI.flv",
        "label": "待测",
        "verified": false,
@@ -714,6 +857,12 @@
      "name": "龙华洋片",
      "gw": "3|35",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=35&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "http://zzb1.ezzgz.cn/live/s3L0jCzYZa63uaiXQFXevtLCZ918cF.flv",
        "label": "待测",
@@ -753,6 +902,12 @@
      "gw": "3|37",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=37&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/q8M8qfT7qZtykV61C1EV4mHc3aNQm5.flv",
        "label": "待测",
        "verified": false,
@@ -791,6 +946,12 @@
      "gw": "3|39",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=38&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/wLLMb7U8eN7U4GlIqfVrl9hNBe90HE.flv",
        "label": "待测",
        "verified": false,
@@ -810,6 +971,18 @@
      "gw": "3|40",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=39&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=40&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://zzb1.ezzgz.cn/live/P8WWHklskG4AJOB1V9GGYLx4OkjJOw.flv",
        "label": "待测",
        "verified": false,
@@ -828,6 +1001,12 @@
      "name": "民视台湾",
      "gw": "3|41",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=41&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
+      },
       {
        "url": "https://ktpremium.world/live/80996723/20332/918589.ts",
        "verified": true,
@@ -1029,6 +1208,12 @@
      "gw": "3|53",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=53&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "https://ktpremium.world/live/80996723/20332/1003300.ts",
        "verified": true,
        "unicom": false,
@@ -1067,6 +1252,12 @@
      "name": "爱尔达影剧",
      "gw": "3|55",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=55&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "https://23.251.117.111/pull-f5-spe.ixigua.com/live/loildzHETWQUT3RfafAbvbFkV9g4fY.flv",
        "label": "待测",
@@ -1207,6 +1398,12 @@
      "group": "taiwan",
      "sources": [
       {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=9&s=3",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
+      {
        "url": "http://38.64.72.148/hls/modn/list/4013/chunklist0.m3u8",
        "verified": true,
        "unicom": false,
@@ -1284,6 +1481,12 @@
      "name": "东森综合",
      "group": "taiwan",
      "sources": [
+      {
+       "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=115&s=11",
+       "verified": true,
+       "unicom": false,
+       "label": "网关实测"
+      },
       {
        "url": "https://ktpremium.world/live/80996723/20332/1003297.ts",
        "verified": true,
@@ -5216,8 +5419,9 @@
      "sources": [
       {
        "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=3&s=11",
-       "label": "实测",
-       "verified": true
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
       },
       {
        "url": "http://v-obs.namitiyu.com/live/2Ukcyi0kpdAPfXt1dVnYe9rTKoC1fX.flv",
@@ -5420,8 +5624,9 @@
      "sources": [
       {
        "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=26&s=11",
-       "label": "实测",
-       "verified": true
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
       },
       {
        "url": "http://v-obs.namitiyu.com/live/XTV9Abri0mR0ZdJdXOXMUXF46arRAg.flv",
@@ -5488,8 +5693,9 @@
      "sources": [
       {
        "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=14&s=11",
-       "label": "实测",
-       "verified": true
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
       },
       {
        "url": "http://v-obs.namitiyu.com/live/Wte5QsDPguGhJxJanjaPyRF5AmGmra.flv",
@@ -5590,8 +5796,9 @@
      "sources": [
       {
        "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=38&s=11",
-       "label": "实测",
-       "verified": true
+       "verified": true,
+       "unicom": false,
+       "label": "实测·网关"
       },
       {
        "url": "http://v-obs.namitiyu.com/live/xGitGLT2JWwx3CxApK74YVom1ketw4.flv",
@@ -5739,5 +5946,5 @@
    ]
   }
  ],
- "v": 25
+ "v": 40
 }

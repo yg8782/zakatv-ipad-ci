@@ -219,6 +219,9 @@ final class MPVEngine: ObservableObject {
         mpv_set_option_string(h, "stream-lavf-o",
                               "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
 
+        // 台湾/成人区那批网关源是 302 跳到 https，但证书名跟域名对不上（CDN 前置），
+        // mpv 默认 tls-verify=yes 会直接拒绝 → 台全黑。这类转发站证书普遍不规范，关掉校验才能解。
+        mpv_set_option_string(h, "tls-verify", "no")
         mpv_set_option_string(h, "http-header-fields", "User-Agent: ZakaTV-iPad/1.0")
 
         // 这些源是 http 明文 + 裸流，别让字幕/音轨自动挑走
