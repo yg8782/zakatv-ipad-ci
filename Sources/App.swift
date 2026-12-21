@@ -42,30 +42,41 @@ struct RootView: View {
     @State private var passWrong = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Sidebar(store: store, showSettings: $showSettings, onGroup: openGroup)
-                .frame(width: showLists ? 172 : 0)
-                .opacity(showLists ? 1 : 0)
-                .clipped()
-
-            if showLists {
-                Divider().background(Color(white: 0.18))
-            }
-
-            ChannelList(store: store)
-                .frame(width: showLists ? 288 : 0)
-                .opacity(showLists ? 1 : 0)
-                .clipped()
-
-            if showLists {
-                Divider().background(Color(white: 0.18))
-            }
-
+        // 画面拿满整块屏幕，列表改成浮在上面的抽屉。
+        //
+        // 这是「下面一大片黑」的真病根：以前左右两栏是写在 HStack 里的兄弟视图，
+        // 侧栏 172 + 频道列 288 + 两条分割线，一共吃掉 462pt 宽度。
+        // iPad 横屏是 1024×768（4:3），播放区就剩 562×768 的竖条；
+        // 16:9 的直播流按等比塞进这个竖条 → 562×316，上下各空 226pt，
+        // **整个播放区 59% 是黑的**，画面还被顶在上半截（下半截全黑）。
+        // 现在列表浮层不占宽度，播放区就是整屏 1024×768，16:9 只留 96pt 的上下边。
+        ZStack(alignment: .topLeading) {
             PlayerPane(store: store, showLists: $showLists)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showLists {
+                HStack(spacing: 0) {
+                    Sidebar(store: store, showSettings: $showSettings, onGroup: openGroup)
+                        .frame(width: 172)
+                    Divider().background(Color(white: 0.18))
+                    ChannelList(store: store)
+                        .frame(width: 288)
+                }
+                .frame(maxHeight: .infinity)
+                .background(Color.black.opacity(0.97))
+                .overlay(alignment: .trailing) {
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1)
+                }
+                .transition(.move(edge: .leading))
+                .zIndex(3)
+            }
         }
         .background(Color.black)
         .ignoresSafeArea(.keyboard)
+        .onChange(of: store.current?.id) { _ in
+            // 选中一台就收起抽屉，画面立刻占满整屏；要看列表点右上角那颗按钮
+            if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+        }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(store: store)
         }
@@ -317,18 +328,20 @@ struct PlayerPane: View {
             ZStack {
                 Color.black
 
-                // 画面：交给 SwiftUI 的 aspectRatio 排版，系统自己居中 ——
-                // 以前是手算 width/height 再 position，容器尺寸在切换列表/全屏的那一刻
-                // 会有一帧对不上，画面就贴在左边不动（用户截图里那种「偏左、旁边一大块黑」）。
-                //
                 // 默认「完整」：整幅画面全放进来，台标字幕一个都不切，多出来的地方留黑边；
                 // 双击画面可切「铺满」（等比放大到溢出、裁掉边缘，不拉伸）。
                 // 内核固定 keepaspect=yes / panscan=0，等比出画，不会被拉扁。
+                // 画面矩形自己算、自己摆到正中：
+                // 以前是 aspectRatio + frame 让系统去推，容器尺寸一变（收放列表、转屏、控制条出现）
+                // 就会错位，用户看到的就是「画面贴在上边/左边、另一边一大片黑」。
+                // 现在宽高按视频真实比例算死，再用 position 摆到容器正中心 —— 永远居中、永远不变形。
+                let disp = displaySize(in: geo.size)
                 MPVSurface(engine: engine)
-                    .aspectRatio(videoAspect, contentMode: fill ? .fill : .fit)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
+                    .frame(width: disp.width, height: disp.height)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     .allowsHitTesting(false)
+                    .onAppear { logGeom(box: geo.size, disp: disp) }
+                    .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
 
                 // 点画面：显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
                 Color.clear
@@ -502,6 +515,40 @@ struct PlayerPane: View {
             engine.setFill(fill)
             chromeHidden = true
         }
+    }
+
+    /// 播区内画面该占多大：按视频真实比例、按「完整 / 铺满」算死，
+    /// 再由 position 摆到正中。不交给 SwiftUI 的 aspectRatio 推，避免容器一变就错位。
+    private func displaySize(in box: CGSize) -> CGSize {
+        let a = max(videoAspect, 0.2)
+        guard box.width > 2, box.height > 2 else { return box }
+        let boxA = box.width / box.height
+        if fill {
+            // 铺满：等比放大到盖住整个播放区，多出来的边裁掉（绝不拉伸）
+            return boxA > a
+                ? CGSize(width: box.width, height: box.width / a)
+                : CGSize(width: box.height * a, height: box.height)
+        } else {
+            // 完整：整幅画面全放进来，多出来的地方留黑边（上下 / 左右对称）
+            return boxA > a
+                ? CGSize(width: box.height * a, height: box.height)
+                : CGSize(width: box.width, height: box.width / a)
+        }
+    }
+
+    /// 真·画面自检：把播放区、视频、实际显示矩形、四条黑边的像素数全记进自检页。
+    /// 以前的「自检」只记能不能出画，压根没量过画面摆在哪儿 —— 所以屏幕上一大片黑它照样显示正常。
+    private func logGeom(box: CGSize, disp: CGSize) {
+        guard box.width > 2, box.height > 2, engine.videoWidth > 2, engine.videoHeight > 2 else { return }
+        let vBar = max(0, (box.height - disp.height) / 2)
+        let hBar = max(0, (box.width - disp.width) / 2)
+        let cover = disp.width > box.width + 1 || disp.height > box.height + 1
+        Diag.shared.addThrottled(
+            String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld 显示 %.0f×%.0f 黑边 上下%.0f 左右%.0f %@%@",
+                   box.width, box.height, engine.videoWidth, engine.videoHeight,
+                   disp.width, disp.height, vBar, hBar,
+                   fill ? "铺满" : "完整", cover ? "（裁切溢出）" : ""),
+            key: "geom", seconds: 2)
     }
 
     /// 视频真实比例（内核上报的显示宽高，已经把像素比和旋转算进去）。
