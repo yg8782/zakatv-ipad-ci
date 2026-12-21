@@ -1,7 +1,24 @@
 import SwiftUI
 import Foundation
 
-/// 播放逻辑：预热探活 → 点开即用已确认能播的那条 → 不行自动跳下一条。
+/// 探活结果标记（给首帧等待用：探到死就立刻换，不必等满超时）
+final class ProbeFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var dead = false
+    func trip() {
+        lock.lock()
+        dead = true
+        lock.unlock()
+    }
+    var tripped: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return dead
+    }
+}
+
+/// 播放逻辑：
+/// 进区预热探活 → 点开直接用本机验证过能播的那条 → 不行自动跳下一条（不让你盯黑屏等）。
 @MainActor
 final class LiveStore: ObservableObject {
 
@@ -12,8 +29,6 @@ final class LiveStore: ObservableObject {
     @Published var favorites: Set<String>
     @Published var search: String = ""
     @Published var adultUnlocked = false
-    /// 已预热好、此刻确认能出数据的地址（台 id → 地址）
-    @Published var preferred: [String: String] = [:]
 
     let engine = MPVEngine()
 
@@ -21,9 +36,7 @@ final class LiveStore: ObservableObject {
     private var playTask: Task<Void, Never>?
     private var heatTask: Task<Void, Never>?
     private var retryRound = 0
-    private var dead: [String: Set<String>] = [:]
-    private var preferredAt: [String: Date] = [:]
-    private let preferredTTL: TimeInterval = 6 * 60
+    private var refreshing = false
 
     init() {
         let builtin = SourceRepo.builtin()
@@ -31,10 +44,13 @@ final class LiveStore: ObservableObject {
         playlist = cached ?? builtin
         groupId = Prefs.lastGroup
         favorites = Prefs.favorites
+        let f = Fast.shared.counts
         Diag.shared.add("清单 v\(playlist.version) · \(playlist.groups.count) 个分组 · \(channels.count) 个台")
+        Diag.shared.add("源记忆：能播 \(f.ok) 台 / 不通 \(f.bad) 条")
 
         Task { @MainActor in
             AppConfig.refresh()
+            Prefs.remoteChecked = Date()
             if let remote = await SourceRepo.fetchRemote(), remote.version > self.playlist.version {
                 self.playlist = remote
                 Diag.shared.add("线上清单已切到 v\(remote.version) · \(remote.groups.count) 组 / \(remote.groups.reduce(0) { $0 + $1.channels.count }) 台")
@@ -87,6 +103,10 @@ final class LiveStore: ObservableObject {
                         while i < chans.count {
                             if Task.isCancelled { return }
                             await self.heatOne(chans[i])
+                            // 正在播的时候让出带宽：探活放慢，别跟播放抢
+                            if self.current != nil {
+                                try? await Task.sleep(nanoseconds: 800_000_000)
+                            }
                             i += 2
                         }
                     }
@@ -96,24 +116,21 @@ final class LiveStore: ObservableObject {
     }
 
     private func heatOne(_ ch: ChannelDTO) async {
-        if let at = preferredAt[ch.id], Date().timeIntervalSince(at) < preferredTTL, preferred[ch.id] != nil {
-            return
-        }
-        let list = await candidates(ch, includePreferred: false)
+        guard Fast.shared.verified(ch.id) == nil else { return }
+        let list = await candidates(ch)
         var n = 0
         for u in list {
             if n >= 2 { break }
             n += 1
-            if dead[ch.id]?.contains(u) == true { continue }
-            let ok = await HeadProbe.shared.alive(u)
+            if Fast.shared.isBad(u) { continue }
+            let ok = await HeadProbe.shared.alive(u, timeout: 1.6)
             if Task.isCancelled { return }
             if ok {
-                preferred[ch.id] = u
-                preferredAt[ch.id] = Date()
+                Fast.shared.remember(ch.id, u)
                 Diag.shared.add("预热命中 \(ch.name) · \(u)")
                 return
             } else {
-                markDead(ch.id, u)
+                Fast.shared.markBad(ch.id, u)
             }
         }
     }
@@ -158,24 +175,25 @@ final class LiveStore: ObservableObject {
         var urls: [String] = []
         var seen = Set<String>()
 
-        // 预热已经确认能播的那条先上：点开立刻就有画面，不再挨个试
-        if let p = preferred[ch.id], !(dead[ch.id]?.contains(p) ?? false) {
-            urls.append(p)
-            seen.insert(p)
-            status = "已命中预热线路 · 连接中"
+        // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
+        if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
+            urls.append(v)
+            seen.insert(v)
+            status = "已命中验证过的线路 · 连接中"
         } else {
             status = "正在找线路…"
         }
 
-        let rest = await candidates(ch, includePreferred: true)
+        let rest = await candidates(ch)
         for u in rest where !seen.contains(u) {
             seen.insert(u)
             urls.append(u)
         }
 
         guard !urls.isEmpty else {
-            status = "这台没有可用地址"
+            status = "这台这会儿没有可用地址"
             Diag.shared.add("\(ch.name)：没有可用地址")
+            await refreshThenReplay(ch, gen)
             return
         }
         Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
@@ -187,29 +205,23 @@ final class LiveStore: ObservableObject {
                 attempt += 1
                 status = "第 \(i + 1)/\(urls.count) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
-                let ok = await waitFirstFrame(gen, timeout: attempt == 1 ? 7.0 : 5.0)
+                // 后面还有备胎时才并行探活：源站 5xx / 没数据就 1 秒多换掉，不白等 7 秒
+                let ok = await waitFirstFrame(gen, url: url,
+                                              timeout: attempt == 1 ? 7.0 : 5.0,
+                                              quickProbe: urls.count > 1)
                 if gen != playGen { return }
                 if !ok {
-                    markDead(ch.id, url)
-                    if preferred[ch.id] == url {
-                        preferred[ch.id] = nil
-                        preferredAt[ch.id] = nil
-                    }
+                    Fast.shared.markBad(ch.id, url)
                     Diag.shared.add("\(ch.name)：第 \(i + 1) 条没出画面，自动跳下一条")
                     break
                 }
-                preferred[ch.id] = url
-                preferredAt[ch.id] = Date()
+                Fast.shared.remember(ch.id, url)
                 status = "播放中 · 第 \(i + 1)/\(urls.count) 条"
                 Diag.shared.add("\(ch.name)：出画面 ✔（第 \(i + 1)/\(urls.count) 条）")
                 let alive = await monitor(gen)
                 if gen != playGen { return }
                 if alive { return }
-                markDead(ch.id, url)
-                if preferred[ch.id] == url {
-                    preferred[ch.id] = nil
-                    preferredAt[ch.id] = nil
-                }
+                Fast.shared.markBad(ch.id, url)
                 Diag.shared.add("\(ch.name)：断流")
                 if attempt < 2 {
                     status = "断流，原地重连同一条"
@@ -221,10 +233,23 @@ final class LiveStore: ObservableObject {
 
         if gen != playGen { return }
         status = "这台这会儿源站没给数据，过一会儿再点一次"
+        if await refreshThenReplay(ch, gen) { return }
+        if gen != playGen { return }
         scheduleRetry(ch, gen)
     }
 
-    private func waitFirstFrame(_ gen: Int, timeout: Double) async -> Bool {
+    /// 等第一帧。head 探活与起播并行：source 真死了不用等满 7 秒。
+    private func waitFirstFrame(_ gen: Int, url: String, timeout: Double, quickProbe: Bool) async -> Bool {
+        let flag = ProbeFlag()
+        var probe: Task<Void, Never>?
+        if quickProbe {
+            probe = Task.detached {
+                let alive = await HeadProbe.shared.alive(url, timeout: 1.4)
+                if !alive { flag.trip() }
+            }
+        }
+        defer { probe?.cancel() }
+
         var waited = 0.0
         while waited < timeout {
             if gen != playGen || Task.isCancelled { return false }
@@ -232,10 +257,15 @@ final class LiveStore: ObservableObject {
             waited += 0.2
             if engine.videoWidth > 0 { return true }
             if !engine.failed.isEmpty { return false }
+            if flag.tripped {
+                Diag.shared.add("探活判定这条不通（源站没数据），直接跳")
+                return false
+            }
         }
         return false
     }
 
+    /// 播放中盯流：报错立刻算断；画面没了 8 秒才算断（以前 20 秒，用户看到的是一大片黑）
     private func monitor(_ gen: Int) async -> Bool {
         var blank = 0.0
         while gen == playGen && !Task.isCancelled {
@@ -244,7 +274,7 @@ final class LiveStore: ObservableObject {
             if !engine.failed.isEmpty { return false }
             if engine.videoWidth == 0 {
                 blank += 0.5
-                if blank > 20 { return false }
+                if blank > 8 { return false }
             } else {
                 blank = 0
             }
@@ -260,22 +290,44 @@ final class LiveStore: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
             guard let self, gen == self.playGen else { return }
-            self.dead[ch.id] = nil
+            // 重试前把这台的判死全清掉，否则还是撞黑名单
+            Fast.shared.clearBads(for: ch.id)
             await self.run(ch, gen)
         }
     }
 
-    private func markDead(_ channelId: String, _ url: String) {
-        var s = dead[channelId] ?? []
-        s.insert(url)
-        dead[channelId] = s
+    /// 全源都不通时自己去看线上有没有换地址（6 小时最多一次），不用用户手动点「检查更新」
+    @discardableResult
+    private func maybeRefreshRemote(_ ch: ChannelDTO) async -> Bool {
+        guard !refreshing else { return false }
+        let since = Date().timeIntervalSince(Prefs.remoteChecked)
+        guard since > 6 * 3600 else { return false }
+        refreshing = true
+        Prefs.remoteChecked = Date()
+        defer { refreshing = false }
+        guard let remote = await SourceRepo.fetchRemote(), remote.version > playlist.version else { return false }
+        playlist = remote
+        Diag.shared.add("线上清单已自动更新 v\(remote.version) · \(channels.count) 台")
+        return true
     }
 
-    /// 候选线路：
-    /// · 网关此刻解析的地址排第一（它才是当前 key 有效的那条）
-    /// · 辽宁这批裸流清单第一条实测是坏的，从第二条开始播，第一条留到最后兜底
-    /// · 探死过的地址不再浪费时间去连
-    private func candidates(_ ch: ChannelDTO, includePreferred: Bool) async -> [String] {
+    /// 清单换新了就用新清单里同一个台按新地址重开（旧对象带着旧地址，不换等于没用上新清单）
+    @discardableResult
+    private func refreshThenReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
+        guard await maybeRefreshRemote(ch) else { return false }
+        guard gen == playGen else { return true }
+        guard let fresh = channels.first(where: { $0.id == ch.id }) else { return true }
+        status = "源清单已更新到 v\(playlist.version)，按新地址重开"
+        play(fresh)
+        return true
+    }
+
+    /// 候选线路（顺序就是优先级）：
+    /// 1. 网关此刻解析的地址（它才是当前 key 有效的那条）
+    /// 2. 清单里当天实测过的直链；标了「待测」的垫到最后
+    /// 3. 网关长线（302 到当前有效地址）：key 轮换也能跟上的最后兜底
+    /// 辽宁这批裸流：清单第一条实测是坏的，本机没验证过第一条能播就从第二条起播，第一条留最后。
+    private func candidates(_ ch: ChannelDTO) async -> [String] {
         var out: [String] = []
         var seen = Set<String>()
 
@@ -286,7 +338,7 @@ final class LiveStore: ObservableObject {
             }
             guard u.hasPrefix("http://") || u.hasPrefix("https://") else { return }
             if seen.contains(u) { return }
-            if dead[ch.id]?.contains(u) == true { return }
+            if Fast.shared.isBad(u) { return }
             seen.insert(u)
             out.append(u)
         }
@@ -301,21 +353,37 @@ final class LiveStore: ObservableObject {
             }
         }
 
-        var plain: [String] = []
-        for s in ch.sources {
+        // 清单直链：已验/实测优先，标「待测」的垫后（那是没验证过的，先别拿它当第一条）
+        var ranked: [(url: String, rank: Int, idx: Int)] = []
+        for (i, s) in ch.sources.enumerated() {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
-            plain.append(raw)
-        }
-        if ch.group == "liaoning" || groupId == "liaoning" {
-            if plain.count > 1 {
-                let first = plain.removeFirst()
-                for u in plain { push(u) }
-                push(first)
+            let label = s.label ?? ""
+            let rank: Int
+            if label.contains("待测") {
+                rank = 2
+            } else if label.contains("已验") || label.contains("实测") || label.contains("网关直链") {
+                rank = 0
             } else {
-                for u in plain { push(u) }
+                rank = 1
             }
+            ranked.append((raw, rank, i))
+        }
+        var plain = ranked
+            .sorted { a, b in a.rank == b.rank ? a.idx < b.idx : a.rank < b.rank }
+            .map { $0.url }
+
+        let liaoning = ch.group == "liaoning" || groupId == "liaoning"
+        if liaoning, plain.count > 1, Fast.shared.verified(ch.id) == nil {
+            let first = plain.removeFirst()
+            for u in plain { push(u) }
+            push(first)
         } else {
             for u in plain { push(u) }
+        }
+
+        // 网关长线：永远有效的入口，播放时网关自己 302 到当前 key
+        if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) {
+            push(line)
         }
 
         // 避免无限长：最多 6 条

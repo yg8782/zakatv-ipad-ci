@@ -113,6 +113,12 @@ enum Prefs {
         set { d.set(newValue, forKey: "last.channel") }
     }
 
+    /// 上次自动/手动对齐线上清单的时间（源全不通时自己再拉，6 小时最多一次）
+    static var remoteChecked: Date {
+        get { d.object(forKey: "remote.checked") as? Date ?? .distantPast }
+        set { d.set(newValue, forKey: "remote.checked") }
+    }
+
     static var volume: Double {
         get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
         set { d.set(newValue, forKey: "volume") }

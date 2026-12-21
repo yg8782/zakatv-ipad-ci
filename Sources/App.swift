@@ -395,6 +395,8 @@ struct SettingsSheet: View {
     @State private var pass = Prefs.adultPass
     @State private var remoteMsg = ""
     @State private var copied = false
+    @State private var fastOK = 0
+    @State private var fastBad = 0
 
     var body: some View {
         NavigationView {
@@ -439,6 +441,26 @@ struct SettingsSheet: View {
                     }
                 }
 
+                Section("源记忆（点开即用）") {
+                    HStack {
+                        Text("本机验证能播")
+                        Spacer()
+                        Text("\(fastOK) 台").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("标记不通")
+                        Spacer()
+                        Text("\(fastBad) 条").foregroundColor(.secondary)
+                    }
+                    Text("真出过画面的台会记 20 分钟，重开 App、从收藏进、左右换台都直接用这条；不通的 25 分钟自动过期，源恢复就能再看。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button("清空源记忆") {
+                        Fast.shared.wipe()
+                        refreshFast()
+                    }
+                }
+
                 Section("播放自检") {
                     Text(diag)
                         .font(.system(size: 10, design: .monospaced))
@@ -471,8 +493,17 @@ struct SettingsSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .onAppear { diag = Diag.shared.dump() }
+            .onAppear {
+                diag = Diag.shared.dump()
+                refreshFast()
+            }
         }
+    }
+    @MainActor
+    private func refreshFast() {
+        let f = Fast.shared.counts
+        fastOK = f.ok
+        fastBad = f.bad
     }
 }
 

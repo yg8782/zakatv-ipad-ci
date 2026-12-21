@@ -55,6 +55,14 @@ final class GwResolver {
         return r
     }
 
+    /// 网关长线：不带具体 key 的入口，播放时由网关自己 302 到此刻有效的那条。
+    /// 清单里那条直链的 key 轮换掉以后，这条还能把台救回来（最后兜底）。
+    func longLine(_ gw: String) -> String? {
+        guard !base.isEmpty else { return nil }
+        let (s, id) = Self.split(gw)
+        return base + id + "&s=" + String(s)
+    }
+
     /// 最多等 seconds 秒的解析：切换台时不为了网关把用户挂在「正在找线路」上。
     func resolveWithin(_ gw: String, seconds: Double) async -> String? {
         if let c = cached(gw) { return c }
