@@ -1,0 +1,189 @@
+[
+ {
+  "url": "http://43.152.224.209/qctv.fengshows.cn/live/0701pin72.flv",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 13.38,
+  "wh": "",
+  "err": "ts 1239KB 解不出帧",
+  "level": 0,
+  "copy_kb": 1239
+ },
+ {
+  "url": "https://epg.pw/stream/5f16dc7fc8aaaed3205516c63e4a8c24bca9dbba1181684244729cf574505b0e.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.57,
+  "wh": "",
+  "err": "ts 849KB 解不出帧",
+  "level": 0,
+  "copy_kb": 849
+ },
+ {
+  "url": "http://38.64.72.148:80/hls/modn/list/4005/playlist.m3u8",
+  "ok": true,
+  "frames": 57,
+  "first_frame": 4.66,
+  "total": 4.66,
+  "wh": "",
+  "err": "",
+  "level": 1,
+  "copy_kb": 0
+ },
+ {
+  "url": "http://38.64.72.148/hls/modn/list/4005/chunklist0.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 6.71,
+  "wh": "",
+  "err": "ts 2963KB 解不出帧",
+  "level": 0,
+  "copy_kb": 2963
+ },
+ {
+  "url": "https://epg.pw/stream/8855a9936e37e608a0ec8a014cce1673dee9c5d68d560da376cc92e5edef2b25.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.86,
+  "wh": "",
+  "err": "ts 849KB 解不出帧",
+  "level": 0,
+  "copy_kb": 849
+ },
+ {
+  "url": "https://epg.pw/stream/ab6df63b64d0cc44a1f4f029ed847a26fa54a7aebd455578fb05a63f02c22f4b.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.36,
+  "wh": "",
+  "err": "ts 849KB 解不出帧",
+  "level": 0,
+  "copy_kb": 849
+ },
+ {
+  "url": "https://epg.pw/stream/4f18dfe0593db5c686eb64ae8edaf2a9202d4d46bdc9bbde2cee27708e12ea01.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.19,
+  "wh": "",
+  "err": "ts 849KB 解不出帧",
+  "level": 0,
+  "copy_kb": 849
+ },
+ {
+  "url": "https://h5cdn3.kylintv.tv/live/tvbnews_iphone.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.86,
+  "wh": "",
+  "err": "ts 2407KB 解不出帧",
+  "level": 0,
+  "copy_kb": 2407
+ },
+ {
+  "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist1.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 2.21,
+  "wh": "",
+  "err": "ts 1121KB 解不出帧",
+  "level": 0,
+  "copy_kb": 1121
+ },
+ {
+  "url": "https://5ddce30eb4b55.streamlock.net/bltvhd/bltv1/playlist.m3u8",
+  "ok": true,
+  "frames": 35,
+  "first_frame": 8.15,
+  "total": 8.16,
+  "wh": "",
+  "err": "",
+  "level": 1,
+  "copy_kb": 0
+ },
+ {
+  "url": "https://d3e05csss9c272.cloudfront.net/out/v1/f0bf71c57581470fb9379f603e8f5d83/CGNWebLiveCN.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 13.63,
+  "wh": "",
+  "err": "ts 5643KB 解不出帧",
+  "level": 0,
+  "copy_kb": 5643
+ },
+ {
+  "url": "http://www.dalitv.com.tw:4568/live/dali/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.23,
+  "wh": "",
+  "err": "ts 5440KB 解不出帧",
+  "level": 0,
+  "copy_kb": 5440
+ },
+ {
+  "url": "https://live.streamingfast.net/osmflivech1.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 19.98,
+  "wh": "",
+  "err": "ts 3343KB 解不出帧",
+  "level": 0,
+  "copy_kb": 3343
+ },
+ {
+  "url": "https://live.streamingfast.net/osmflivech2.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 20.34,
+  "wh": "",
+  "err": "ts 3805KB 解不出帧",
+  "level": 0,
+  "copy_kb": 3805
+ },
+ {
+  "url": "https://streamipcfapp.akamaized.net/live/_definst_/live_720/key_b1500.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 16.52,
+  "wh": "",
+  "err": "ts 1835KB 解不出帧",
+  "level": 0,
+  "copy_kb": 1835
+ },
+ {
+  "url": "http://38.64.72.148/hls/modn/list/4005/playlist.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 9.29,
+  "wh": "",
+  "err": "ts 3013KB 解不出帧",
+  "level": 0,
+  "copy_kb": 3013
+ },
+ {
+  "url": "https://mobile.ccdntech.com/transcoder/_definst_/vod164_Live/live/chunklist_w1177047531.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 10.57,
+  "wh": "",
+  "err": "ts 634KB 解不出帧",
+  "level": 0,
+  "copy_kb": 634
+ }
+]
