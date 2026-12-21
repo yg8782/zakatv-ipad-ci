@@ -20,10 +20,11 @@ jobs:
           python3 probe/probe_url.py probe/urls.txt 8 2>&1 | tee probe/result.log
           echo "=== 结果已存 ==="
           tail -3 probe/result.log
-      - name: 上传结果
+      - name: 回写结果
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: probe-result
-          path: probe/urls.txt.result.json
-          if-no-files-found: warn
+        run: |
+          git config user.name ci && git config user.email ci@local
+          mv probe/urls.txt.result.json probe/last_result.json 2>/dev/null || true
+          git add -f probe/last_result.json 2>/dev/null || true
+          git commit -q -m "probe result $(date -u +%H%M)" 2>/dev/null || true
+          git push -q 2>/dev/null || true
