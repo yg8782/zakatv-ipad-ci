@@ -276,6 +276,17 @@ struct ChannelRow: View {
                             .background(Color(white: 0.25))
                             .cornerRadius(3)
                     }
+                    if channel.sources.isEmpty && (channel.gw ?? "").isEmpty {
+                        // 这台在清单里就是空的（台湾那批付费 OTT 台，公开转发全停推了）。
+                        // 先在列表上标出来，别让人点进去盯黑屏等到超时才明白。
+                        Text("暂无源")
+                            .font(.system(size: 8.5))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color(white: 0.20))
+                            .foregroundColor(Color(white: 0.50))
+                            .cornerRadius(3)
+                    }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())

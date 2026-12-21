@@ -104,7 +104,10 @@ final class LiveStore: ObservableObject {
         // 网关台只是问一次网关（不打流），开 3 路；普通流还是 2 路（并发再高会把源站 CDN 打挂）
         let allRaw = chans.allSatisfy { ch in ch.sources.contains { Net.isRaw($0.url ?? "") } }
         let allGw = chans.allSatisfy { !($0.gw ?? "").isEmpty }
-        let workers = allRaw ? 4 : (allGw ? 3 : 2)
+        // 并发：冷启动一个区要先把整区探一遍，2 路在 190 台的分区要几十秒，
+        // 这段时间点台就命中不了记忆、只能全量真拉 —— 用户体感就是「刚进来特别慢」。
+        // 裸流是端口快探（不打源站）开 5 路；网关只是问网关（不打流）开 4 路；普通流 3 路。
+        let workers = allRaw ? 5 : (allGw ? 4 : 3)
         heatTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var hits = 0
@@ -250,19 +253,25 @@ final class LiveStore: ObservableObject {
         }
 
         guard !urls.isEmpty else {
-            status = "这台这会儿没有可用地址"
-            Diag.shared.add("\(ch.name)：没有可用地址")
-            await refreshThenReplay(ch, gen)
+            // 清单里本来就没源（台湾那批付费台、央视几个付费频道）：
+            // 以前这里会「刷新一次 → 再排 12 秒/24 秒两轮重试」，用户盯黑屏等半分钟还是黑的。
+            // 现在立刻说清楚，让他去点别的台，不空转。
+            status = "这台暂无可用源 · 换一个台"
+            Diag.shared.add("\(ch.name)：清单里没有源，直接提示（不空转、不重试）")
+            _ = await refreshThenReplay(ch, gen)
             return
         }
-        // 起播前并行问一遍前几条：谁这一刻真有数据就先开谁。
-        // 以前是一条条串行试 —— 第一条是「历史已验、今天已死」的地址时，用户要盯黑屏等满预算
-        // 才看到下一条，这就是「每次打开都要等几秒」。探活只用来挑先后，不判生死。
+        // 起播前把候选**整批并发**探一遍（最多 9 条一起，不串行等）：
+        //  · 探活明确不通的，本轮直接不进起播队列 —— 以前每条要白等满一整个首帧预算
+        //    （HLS 4 秒），台湾/成人那批死源 5 条候选就是 20 秒黑屏，这就是「点开等特别长」的全部来源
+        //  · 这一刻有数据的排最前（厚清单优先，薄清单排后）
+        //  · 「慢/不确定」的排中间，照旧交给内核真刀真枪试 —— 探活从不下生死结论
+        var deadNow = Set<String>()
         if urls.count > 1, !Net.isRaw(urls[0]) {
-            let head = Array(urls.prefix(5))
+            let head = Array(urls.prefix(9))
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
-                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.5)) }
+                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 2.0)) }
                 }
                 var out: [(Int, HeadProbe.Scan)] = []
                 for await v in grp { out.append(v) }
@@ -274,23 +283,39 @@ final class LiveStore: ObservableObject {
             // 内核跳片后时间戳从 9.98 跳到 19.99 → 画面一顿、声音对不上。
             var thick: [Int] = []
             var thinIdx: [Int] = []
-            for (i, r) in scans where r.verdict == .alive {
-                if r.isThin {
-                    Fast.shared.markThin(head[i], segments: r.segments ?? 0)
-                    thinIdx.append(i)
-                } else {
-                    thick.append(i)
+            var slow: [Int] = []
+            for (i, r) in scans {
+                switch r.verdict {
+                case .alive:
+                    if r.isThin {
+                        Fast.shared.markThin(head[i], segments: r.segments ?? 0)
+                        thinIdx.append(i)
+                    } else {
+                        thick.append(i)
+                    }
+                case .unknown:
+                    // 只是慢（源站首字节几秒那种），留给内核真拉，不拉黑也不跳过
+                    slow.append(i)
+                case .dead:
+                    // 明确不通：连不上 / 非 2xx / 回 HTML。本轮不 load，省掉一整个首帧预算
+                    deadNow.insert(head[i])
                 }
             }
             thick.sort()
             thinIdx.sort()
-            if !thick.isEmpty || !thinIdx.isEmpty {
-                let pick = (thick + thinIdx).map { head[$0] }
-                let rest = urls.filter { !pick.contains($0) }
+            slow.sort()
+            let pick = (thick + thinIdx + slow).map { head[$0] }
+            if !pick.isEmpty {
+                let rest = urls.filter { !pick.contains($0) && !deadNow.contains($0) }
                 urls = pick + rest
-                var msg = "\(ch.name)：\(thick.count + thinIdx.count) 条此刻有数据"
-                if !thinIdx.isEmpty { msg += "，其中 \(thinIdx.count) 条清单太薄排后" }
-                Diag.shared.add(msg + " · 先开第 1 条")
+                var msg = "\(ch.name)：探 \(head.count) 条 → \(thick.count + thinIdx.count) 条有数据"
+                if !slow.isEmpty { msg += " / \(slow.count) 条慢待试" }
+                if !deadNow.isEmpty { msg += " / \(deadNow.count) 条不通直接跳" }
+                if !thinIdx.isEmpty { msg += "（\(thinIdx.count) 条清单太薄排后）" }
+                Diag.shared.add(msg)
+            } else if !deadNow.isEmpty {
+                // 整批都判不通：这是探活这一刻网络/并发抖了，不能把整台判死，按原序真拉
+                Diag.shared.add("\(ch.name)：探活全部无结论，按原序真拉")
             }
         }
 
