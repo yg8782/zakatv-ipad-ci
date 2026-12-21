@@ -216,6 +216,19 @@ final class MPVEngine: ObservableObject {
 
     private func poll() {
         guard let h = mpv else { return }
+
+        // 兜底：layoutSubviews 在少数情况下不会再触发（SwiftUI 复用视图、切后台回来重建 surface），
+        // 每 250ms 顺手把渲染分辨率和视图尺寸对一次 —— 只要对不上就重设，
+        // 免得又回到「画面缩在中间一小块」那个老毛病上。
+        if let l = layer, l.bounds.width >= 2, l.bounds.height >= 2 {
+            let s = l.contentsScale > 0 ? l.contentsScale : UIScreen.main.nativeScale
+            let want = CGSize(width: l.bounds.width * s, height: l.bounds.height * s)
+            if abs(l.drawableSize.width - want.width) > 0.5
+                || abs(l.drawableSize.height - want.height) > 0.5 {
+                l.drawableSize = want
+            }
+        }
+
         let w = Int(getInt(h, "width"))
         let hh = Int(getInt(h, "height"))
         if w != videoWidth { videoWidth = w }
