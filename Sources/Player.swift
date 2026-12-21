@@ -609,12 +609,16 @@ final class MPVEngine: ObservableObject {
     private func autoCropOnce() {
         guard !edgeChecked else { return }
         edgeChecked = true
-        core.async { [weak self] in
-            guard let self, let h = self.mpv else { return }
-            _ = self.commandAsync(["vf", "add", "@cd:lavfi=[cropdetect=limit=24:round=2:reset=0]"])
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) {
-                self.core.async {
-                    guard let self.mpv != nil else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self else { return }
+            self.core.async { [weak self] in
+                guard let self, self.mpv != nil else { return }
+                _ = self.commandAsync(["vf", "add", "@cd:lavfi=[cropdetect=limit=24:round=2:reset=0]"])
+            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                guard let self else { return }
+                self.core.async { [weak self] in
+                    guard let self, let h = self.mpv else { return }
                     let sw = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.w")
                     let sh = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.h")
                     let sx = self.getString(h, "vf-metadata/cd/lavfi.cropdetect.x")
@@ -625,7 +629,6 @@ final class MPVEngine: ObservableObject {
                     let y = Int(sy ?? "0") ?? 0
                     let ow = Int(self.getInt(h, "video-params/w"))
                     let oh = Int(self.getInt(h, "video-params/h"))
-                    // 只有真的裁掉一圈（<97% 面积）才动它，别给满画面瞎裁
                     if ow > 0, oh > 0, w * hh < Int(Double(ow * oh) * 0.97) {
                         self.setProp("video-crop", "\(w):\(hh):\(x):\(y)")
                         Diag.shared.add("画面自带黑边已裁掉：\(w)×\(hh) 起点 \(x),\(y)（原始 \(ow)×\(oh)）")
@@ -637,11 +640,10 @@ final class MPVEngine: ObservableObject {
 
     private func getString(_ h: OpaquePointer, _ name: String) -> String? {
         var p: UnsafeMutablePointer<CChar>? = nil
-        let rc = mpv_get_property_string(h, name, &p)
+        let rc = mpv_get_property(h, name, MPV_FORMAT_STRING, &p)
         guard rc >= 0, let c = p else { return nil }
-        let str = String(cString: c)
-        mpv_free(c)
-        return str
+        defer { mpv_free(UnsafeMutableRawPointer(c)) }
+        return String(cString: c)
     }
 
     private func getDouble(_ h: OpaquePointer, _ name: String) -> Double {
