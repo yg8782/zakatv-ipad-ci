@@ -104,7 +104,8 @@ final class LiveStore: ObservableObject {
                             if Task.isCancelled { return }
                             await self.heatOne(chans[i])
                             // 正在播的时候让出带宽：探活放慢，别跟播放抢
-                            if self.current != nil {
+                            let busy = await self.current
+                            if busy != nil {
                                 try? await Task.sleep(nanoseconds: 800_000_000)
                             }
                             i += 2
