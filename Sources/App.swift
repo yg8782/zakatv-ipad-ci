@@ -6,6 +6,7 @@ import UIKit
 struct ZakaTVApp: App {
     init() {
         AppConfig.loadBundled()
+        MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
         // 拒了以前整段 catch 掉、会话根本没激活 —— 表现就是「有的台没声音」。
@@ -294,6 +295,8 @@ struct PlayerPane: View {
     @ObservedObject private var engine: MPVEngine
     /// 全屏：把顶栏、底栏全收掉，只留画面（再点一下右下角那颗退出）
     @State private var fullScreen = false
+    /// 画面铺满（true）/ 适应（false）。默认铺满 —— 这批源 16:9，iPad 屏比例不一样，适应模式四周全是黑边
+    @State private var fill = Prefs.fillScreen
 
     init(store: LiveStore, showLists: Binding<Bool>) {
         _store = ObservedObject(wrappedValue: store)
@@ -427,6 +430,27 @@ struct PlayerPane: View {
                     .buttonStyle(.plain)
                     .disabled(store.sourceCount <= 1)
 
+                    // 画面：铺满（等比放大裁掉边缘，不留黑边）/ 适应（完整显示，留黑边）
+                    Button {
+                        fill.toggle()
+                        Prefs.fillScreen = fill
+                        engine.setFill(fill)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: fill
+                                  ? "rectangle.inset.filled"
+                                  : "rectangle.expand.vertical")
+                                .font(.system(size: 12))
+                            Text(fill ? "铺满" : "适应")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.16))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
                     if let c = store.current {
                         Button { store.toggleFav(c) } label: {
                             Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
@@ -437,7 +461,15 @@ struct PlayerPane: View {
                     }
 
                     Button {
-                        withAnimation(.easeInOut(duration: 0.18)) { fullScreen.toggle() }
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            fullScreen.toggle()
+                            // 进全屏就是「把画面铺满」——只收掉按钮条、画面还是小小一块，那按钮等于没用
+                            if fullScreen, !fill {
+                                fill = true
+                                Prefs.fillScreen = true
+                                engine.setFill(true)
+                            }
+                        }
                     } label: {
                         Image(systemName: fullScreen
                               ? "arrow.down.right.and.arrow.up.left"
@@ -459,6 +491,7 @@ struct PlayerPane: View {
         .clipped()
         // 画面铺到整屏（含状态栏那一块），别在中间抠个小窗
         .ignoresSafeArea()
+        .onAppear { engine.setFill(fill) }
         // 点了台就自动收起两边列表，进沉浸全屏；右上角那颗按钮随时能切回来
         .onChange(of: store.current?.id) { _ in
             if store.current != nil, showLists {

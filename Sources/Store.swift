@@ -183,6 +183,8 @@ final class LiveStore: ObservableObject {
     // MARK: 播放
 
     func play(_ ch: ChannelDTO) {
+        // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
+        Diag.shared.add("点开 \(ch.name)")
         current = ch
         Prefs.lastChannel = ch.id
         retryRound = 0

@@ -129,4 +129,11 @@ enum Prefs {
         get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
         set { d.set(newValue, forKey: "volume") }
     }
+
+    /// 画面模式：true = 铺满（等比放大到铺满屏幕，切掉多余边缘，不留黑边）；false = 适应（完整显示，留黑边）
+    /// 默认铺满 —— 这批源 16:9，iPad 是 4:3/更宽，适应模式四周一大圈黑边，用户第一眼就是「怎么不是全屏」
+    static var fillScreen: Bool {
+        get { d.object(forKey: "video.fill") == nil ? true : d.bool(forKey: "video.fill") }
+        set { d.set(newValue, forKey: "video.fill") }
+    }
 }

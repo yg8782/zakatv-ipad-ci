@@ -90,6 +90,11 @@ final class MPVEngine: ObservableObject {
 
     private var mpv: OpaquePointer?
     private let events = DispatchQueue(label: "zakatv.mpv.events", qos: .userInitiated)
+    /// 所有 mpv 调用都排到这条串行队列上。
+    /// **绝不可以在主线程同步调 mpv**：mpv_get_property / mpv_command 都要抢内核的 core lock，
+    /// 而开流、换源、死源超时的时候内核正抱着这把锁做网络 IO（network-timeout 10 秒）。
+    /// 主线程一等，整个 App 就冻住 —— 用户看到的就是「点了台没反应，自检日志也不往下走」。
+    private let core = DispatchQueue(label: "zakatv.mpv.core", qos: .userInitiated)
     private var tick: Timer?
     private var layer: CAMetalLayer?
     private var starting = false
@@ -233,12 +238,13 @@ final class MPVEngine: ObservableObject {
     }
 
     private func poll() {
-        guard let h = mpv else { return }
+        guard let h = mpv, let l = layer else { return }
 
         // 兜底：layoutSubviews 在少数情况下不会再触发（SwiftUI 复用视图、切后台回来重建 surface），
         // 每 250ms 顺手把渲染分辨率和视图尺寸对一次 —— 只要对不上就重设，
         // 免得又回到「画面缩在中间一小块」那个老毛病上。
-        if let l = layer, l.bounds.width >= 2, l.bounds.height >= 2 {
+        // （这一段是纯 UIKit 属性，留在主线程没问题）
+        if l.bounds.width >= 2, l.bounds.height >= 2 {
             let s = l.contentsScale > 0 ? l.contentsScale : UIScreen.main.nativeScale
             let want = CGSize(width: l.bounds.width * s, height: l.bounds.height * s)
             if abs(l.drawableSize.width - want.width) > 0.5
@@ -247,8 +253,17 @@ final class MPVEngine: ObservableObject {
             }
         }
 
-        let w = Int(getInt(h, "width"))
-        let hh = Int(getInt(h, "height"))
+        // 读内核状态放到 core 队列，别在主线程同步读（见 core 的注释）
+        core.async { [weak self] in
+            guard let self else { return }
+            let w = Int(self.getInt(h, "width"))
+            let hh = Int(self.getInt(h, "height"))
+            DispatchQueue.main.async { self.applyResolution(w, hh) }
+        }
+    }
+
+    /// 把内核报的分辨率贴到 UI 上，顺便判花屏
+    private func applyResolution(_ w: Int, _ hh: Int) {
         if w != videoWidth { videoWidth = w }
         if hh != videoHeight { videoHeight = hh }
 
@@ -285,17 +300,12 @@ final class MPVEngine: ObservableObject {
         // ② 明确按 mpegts 解。`/rtp/232.0.0.154:1234` 没有扩展名，以前全靠 lavf 自己 probe，
         //    猜偏了就是花屏或时长错乱。
         let raw = Net.isRaw(url)
-        setProp("hwdec", raw ? "no" : "videotoolbox")
-        setProp("demuxer-lavf-format", raw ? "mpegts" : "")
-        // 这批 /rtp/ 源实测 10 秒只解出 78 帧（应 250 帧），TS 包本身是残的。
-        // discardcorrupt：坏包直接丢，别喂给解码器 —— 宁可偶尔跳一下，也不要满屏绿块。
-        setProp("demuxer-lavf-o", raw ? "fflags=+discardcorrupt" : "")
         decodeErr = 0
         qualityJudged = true
         qualityFrom = Date.distantPast
         badQuality = false
 
-        guard let h = mpv else {
+        guard mpv != nil else {
             // 内核还在起：以前这里直接 return，loadfile 就丢了，
             // 用户看到的是「正在找线路」直到超时换源（第一台几乎必踩）。
             pendingURL = url
@@ -303,35 +313,73 @@ final class MPVEngine: ObservableObject {
             return
         }
         Diag.shared.add("起播 \(url)")
-        let rc = command(["loadfile", url, "replace"])
-        if rc < 0 {
-            Diag.shared.add("载入被拒 rc=\(rc)，去参数重试")
-            _ = command(["loadfile", url])
+
+        // 全部 mpv 调用排到 core 队列：主线程只负责改 UI 状态
+        core.async { [weak self] in
+            guard let self else { return }
+            // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数
+            self.setProp("hwdec", raw ? "no" : "videotoolbox")
+            if raw {
+                self.setProp("demuxer-lavf-format", "mpegts")
+                // 这批 /rtp/ 源实测 10 秒只解出 78 帧（应 250 帧），TS 包本身是残的。
+                // discardcorrupt：坏包直接丢，别喂给解码器 —— 宁可偶尔跳一下，也不要满屏绿块。
+                self.setProp("demuxer-lavf-o", "fflags=+discardcorrupt")
+            } else {
+                // 非裸流别硬指定格式：指定错了就是「flv 解 m3u8」那种乱套
+                self.setProp("demuxer-lavf-format", "auto")
+                self.setProp("demuxer-lavf-o", "")
+            }
+            // 画面铺满 / 适应：panscan=1 是裁切铺满（不变形，切边），0 是留黑边
+            self.setProp("panscan", Prefs.fillScreen ? "1.0" : "0")
+
+            let rc = self.command(["loadfile", url, "replace"])
+            if rc < 0 {
+                Diag.shared.add("载入被拒 rc=\(rc)，去参数重试")
+                _ = self.command(["loadfile", url])
+            }
+            _ = self.command(["set", "pause", "no"])
         }
-        _ = command(["set", "pause", "no"])
+    }
+
+    /// 画面「铺满 / 适应」：panscan 1.0 = 等比放大到铺满（切掉多余边缘），0 = 完整显示留黑边
+    func setFill(_ on: Bool) {
+        guard mpv != nil else { return }
+        core.async { [weak self] in
+            self?.setProp("panscan", on ? "1.0" : "0")
+        }
     }
 
     func stop() {
         guard mpv != nil else { return }
-        _ = command(["stop"])
+        core.async { [weak self] in
+            guard let self else { return }
+            _ = self.command(["stop"])
+        }
         videoWidth = 0
         videoHeight = 0
     }
 
     @discardableResult
     func togglePause() -> Bool {
-        guard let h = mpv else { return paused }
-        var flag: Int32 = paused ? 1 : 0
-        mpv_get_property(h, "pause", MPV_FORMAT_FLAG, &flag)
-        var next: Int32 = flag == 0 ? 1 : 0
-        mpv_set_property(h, "pause", MPV_FORMAT_FLAG, &next)
-        paused = next != 0
-        return paused
+        guard mpv != nil else { return paused }
+        let next = !paused
+        paused = next
+        core.async { [weak self] in
+            guard let self, let h = self.mpv else { return }
+            var v: Int32 = next ? 1 : 0
+            mpv_set_property(h, "pause", MPV_FORMAT_FLAG, &v)
+        }
+        return next
     }
 
-    func setVolume(_ v: Double) {        guard let h = mpv else { return }
-        var d = max(0, min(100, v))
-        mpv_set_property(h, "volume", MPV_FORMAT_DOUBLE, &d)
+    func setVolume(_ v: Double) {
+        guard mpv != nil else { return }
+        let d = max(0, min(100, v))
+        core.async { [weak self] in
+            guard let self, let h = self.mpv else { return }
+            var val = d
+            mpv_set_property(h, "volume", MPV_FORMAT_DOUBLE, &val)
+        }
     }
 
     // MARK: 事件
