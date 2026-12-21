@@ -26,7 +26,9 @@ final class HeadProbe {
         guard let url = URL(string: urlString) else { return .dead }
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
-        req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        // 以前带 Range: bytes=0-1 去探。实测有一批源站对 Range 请求直接回 416 / 空 body，
+        // 被判成「明确不通」——日志里成片「探活判定这条明确不通」，底下那条源其实拉得动。
+        // 现在按普通 GET 要第一包，拿到数据就断，代价只有几十 KB。
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         let probe = One(url: req, timeout: timeout)
         return await probe.start()
@@ -87,6 +89,10 @@ final class HeadProbe {
             }
             if (200...299).contains(http.statusCode) {
                 completionHandler(.allow)
+            } else if http.statusCode == 416 {
+                // Range 相关的状态码，说明不了这条流死没死
+                completionHandler(.cancel)
+                finish(.unknown)
             } else if (300...399).contains(http.statusCode) {
                 // 网关入口就是 302。以前这里一刀判死 —— 成人区每台只有这一个入口，
                 // 预热一判死，起播时候选列表直接是空的（日志里「没有可用地址」就是这么来的）。

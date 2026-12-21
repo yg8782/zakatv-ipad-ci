@@ -297,8 +297,9 @@ struct PlayerPane: View {
     /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
     @State private var chromeHidden = false
     /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
-    /// 默认铺满；按钮已删除，双击画面切换，切的时候中间闪一下提示。
-    @State private var fill = true
+    /// **默认完整显示**：整幅画面全在，台标、字幕、边角一个都不切。
+    /// 双击画面切换铺满，切的时候中间闪一下提示。
+    @State private var fill = false
     @State private var fillTip: String? = nil
     @State private var fillTipToken = 0
     @State private var hideToken = 0
@@ -316,13 +317,17 @@ struct PlayerPane: View {
             ZStack {
                 Color.black
 
-                // 画面：**永远按视频宽高比等比放大到溢出容器**（多出来的边由 .clipped 裁掉）。
-                // 默认就是铺满（不留黑边）；想看完整画面双击画面切「完整」，再双击切回。
-                // 内核那边固定等比出画（panscan=0），所以不管屏幕是 4:3 还是 16:10，都不可能被拉扁。
+                // 画面：交给 SwiftUI 的 aspectRatio 排版，系统自己居中 ——
+                // 以前是手算 width/height 再 position，容器尺寸在切换列表/全屏的那一刻
+                // 会有一帧对不上，画面就贴在左边不动（用户截图里那种「偏左、旁边一大块黑」）。
+                //
+                // 默认「完整」：整幅画面全放进来，台标字幕一个都不切，多出来的地方留黑边；
+                // 双击画面可切「铺满」（等比放大到溢出、裁掉边缘，不拉伸）。
+                // 内核固定 keepaspect=yes / panscan=0，等比出画，不会被拉扁。
                 MPVSurface(engine: engine)
-                    .frame(width: surfaceSize(in: geo.size).width,
-                           height: surfaceSize(in: geo.size).height)
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    .aspectRatio(videoAspect, contentMode: fill ? .fill : .fit)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
                     .allowsHitTesting(false)
 
                 // 点画面：显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
@@ -484,7 +489,7 @@ struct PlayerPane: View {
         // 画面铺到整屏（含状态栏那一块）
         .ignoresSafeArea()
         .onAppear {
-            engine.setFill(true)
+            engine.setFill(fill)
             // 起台就是全屏：只留画面，点一下才出控制条
             if store.current != nil { chromeHidden = true }
         }
@@ -492,28 +497,29 @@ struct PlayerPane: View {
             guard store.current != nil else { return }
             // 点开台 → 收列表、进全屏、回到铺满（每个台打开都是铺满整屏）
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
-            fill = true
+            fill = false
             fillTip = nil
-            engine.setFill(true)
+            engine.setFill(fill)
             chromeHidden = true
         }
     }
 
-    /// 画面尺寸：按视频宽高比等比放大到溢出容器，多出来的边由外层 .clipped 裁掉。
-    /// 比例算死，永远不拉伸；也不会出现「画面缩在中间、四周黑边」。
-    private func surfaceSize(in container: CGSize) -> CGSize {
+    /// 视频真实比例（内核上报的显示宽高，已经把像素比和旋转算进去）。
+    /// 拿不到时按 16:9 占位，出画那一刻立刻换成真实值。
+    private var videoAspect: CGFloat {
         let vw = CGFloat(max(engine.videoWidth, 0))
         let vh = CGFloat(max(engine.videoHeight, 0))
-        guard vw > 0, vh > 0, container.width > 1, container.height > 1 else { return container }
-        let sc = fill ? max(container.width / vw, container.height / vh)
-                      : min(container.width / vw, container.height / vh)
-        return CGSize(width: vw * sc, height: vh * sc)
+        if vw > 2, vh > 2 {
+            let r = vw / vh
+            if r > 0.2, r < 6 { return r }
+        }
+        return 16.0 / 9.0
     }
 
     /// 双击画面：铺满 ↔ 完整画面（不留按钮，画面上一个控件都不压）
     private func toggleFill() {
         fill.toggle()
-        engine.setFill(true)
+        engine.setFill(fill)
         fillTipToken += 1
         let token = fillTipToken
         fillTip = fill ? "铺满" : "完整画面"

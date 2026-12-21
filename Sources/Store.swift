@@ -255,6 +255,29 @@ final class LiveStore: ObservableObject {
             await refreshThenReplay(ch, gen)
             return
         }
+        // 起播前并行问一遍前几条：谁这一刻真有数据就先开谁。
+        // 以前是一条条串行试 —— 第一条是「历史已验、今天已死」的地址时，用户要盯黑屏等满预算
+        // 才看到下一条，这就是「每次打开都要等几秒」。探活只用来挑先后，不判生死。
+        if urls.count > 1, !Net.isRaw(urls[0]) {
+            let head = Array(urls.prefix(5))
+            let verdicts = await withTaskGroup(of: (Int, Verdict).self) { grp -> [(Int, Verdict)] in
+                for (i, u) in head.enumerated() {
+                    grp.addTask { (i, await HeadProbe.shared.judge(u, timeout: 2.5)) }
+                }
+                var out: [(Int, Verdict)] = []
+                for await v in grp { out.append(v) }
+                return out
+            }
+            if gen != playGen { return }
+            let aliveSet = Set(verdicts.filter { $0.1 == .alive }.map { $0.0 })
+            if !aliveSet.isEmpty {
+                let pick = head.enumerated().filter { aliveSet.contains($0.offset) }.map { $0.element }
+                let rest = urls.filter { !pick.contains($0) }
+                urls = pick + rest
+                Diag.shared.add("\(ch.name)：\(aliveSet.count) 条此刻有数据 · 先开第 1 条")
+            }
+        }
+
         // 「换源」：把列表转一下，从下一条开始试
         if skipSources > 0 {
             let k = skipSources % urls.count
@@ -294,7 +317,9 @@ final class LiveStore: ObservableObject {
                 } else if Net.isDynamic(url) {
                     budget = attempt == 1 ? 10.0 : 7.0
                 } else {
-                    budget = attempt == 1 ? 15.0 : 12.0
+                    // 以前给 15 秒。实测绝大多数能播的台 1~3 秒就出画，
+                    // 给到 15 秒只是让「这条其实死了」的时候用户多盯 15 秒黑屏。
+                    budget = attempt == 1 ? 8.0 : 6.0
                 }
                 // 后面还有备胎时才并行探活：源站明确死了就跳，别白等
                 let r = await waitFirstFrame(gen, url: url,
@@ -442,6 +467,9 @@ final class LiveStore: ObservableObject {
                 if blank > 8 { return .dropped }
             } else {
                 blank = 0
+                // 有画面之后判「卡死」看播放位置有没有往前走，不再看尺寸清零。
+                // 源断一下内核自己会重连，这里给 12 秒，免得一断就整台重开（画面三秒一闪）。
+                if Date().timeIntervalSince(engine.lastProgress) > 12 { return .dropped }
                 if engine.badQuality && !qualityFlagged {
                     qualityFlagged = true
                     return .badQuality

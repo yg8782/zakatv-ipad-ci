@@ -118,6 +118,14 @@ final class MPVEngine: ObservableObject {
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
     private var endedSeq = 0
+    /// 这台已经出过画面（True 之后断流按「原地重连」处理，不再整台重开）
+    private var hadPicture = false
+    /// 上一次画面真的在推进的时刻（monitor 靠它判「卡死」，不靠尺寸清零）
+    var lastProgress = Date()
+    private var lastPos: Double = -1
+    /// 出过画面之后静默重连了几次
+    private var softReconnects = 0
+    private var lastSoftAt = Date.distantPast
     /// 解码坏帧计数：libavcodec 遇到 corrupt packet / slice header 错误会走 warn 级日志，
     /// 一条流 3 秒里报十几条就是花屏，正常流一条都没有。这是「花屏」唯一可靠的量化指标。
     private var decodeErr = 0
@@ -293,7 +301,14 @@ final class MPVEngine: ObservableObject {
             var hh = Int(self.getInt(h, "dheight"))
             if w <= 0 { w = Int(self.getInt(h, "width")) }
             if hh <= 0 { hh = Int(self.getInt(h, "height")) }
+            // 直播流的播放位置一直在往前走；它停住 = 真卡死。
+            // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
+            let pos = self.getDouble(h, "time-pos")
             DispatchQueue.main.async {
+                if pos > self.lastPos + 0.04 {
+                    self.lastPos = pos
+                    self.lastProgress = Date()
+                }
                 self.applyResolution(w, hh)
                 self.pollLock.lock()
                 self.pollInFlight = false
@@ -304,8 +319,17 @@ final class MPVEngine: ObservableObject {
 
     /// 把内核报的分辨率贴到 UI 上，顺便判花屏
     private func applyResolution(_ w: Int, _ hh: Int) {
-        if w != videoWidth { videoWidth = w }
-        if hh != videoHeight { videoHeight = hh }
+        if w > 0 { hadPicture = true; lastProgress = Date() }
+        // 比例抖动会让 SwiftUI 的 aspectRatio 反复重排 —— 看上去就是画面一直在闪。
+        // 只有比例真的变了（>1.5%）才更新，出画那一下就按真实比例定住。
+        if w > 0, hh > 0 {
+            let oldR = videoHeight > 0 ? Double(videoWidth) / Double(videoHeight) : 0
+            let newR = Double(w) / Double(hh)
+            if oldR == 0 || abs(newR - oldR) / newR > 0.015 {
+                videoWidth = w
+                videoHeight = hh
+            }
+        }
 
         // 花屏判定：出画面起算 3.5 秒，坏帧 ≥6 条就是这条源的花屏。
         // 阈值定在 6：干净源（HLS/flv）实测 0 条，残源实测 3 秒 15~60 条，隔着一条街。
@@ -331,6 +355,10 @@ final class MPVEngine: ObservableObject {
         loadAt = Date()
         endedSeq = 0
         reconnectSeq = 0
+        hadPicture = false
+        lastProgress = Date()
+        lastPos = -1
+        softReconnects = 0
 
         // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
         //
@@ -529,12 +557,46 @@ final class MPVEngine: ObservableObject {
     private func raise(_ why: String) {
         failSeq += 1
         let u = uiURL
-        Diag.shared.add("报错 \(why) · \(u)")
+
+        // 已经出过画面 = 这台是能播的，这一下只是源断了一口气。
+        //
+        // 以前不管出没出过画，一有错就 failed 置上、尺寸清零 → 界面回到黑屏加载态 →
+        // 外层判「断流、这条不通」→ 整台重新起播（日志里每隔三秒一条「N 条候选线路」）——
+        // 用户看到的就是画面一直在闪。现在改成：不清状态、不换台，原地把同一条流重新接上。
+        if hadPicture {
+            let now = Date()
+            if now.timeIntervalSince(lastSoftAt) > 2.0, softReconnects < 6 {
+                lastSoftAt = now
+                softReconnects += 1
+                Diag.shared.addThrottled("断了一下，原地重连（第 \(softReconnects) 次）· \(u)",
+                                         key: "softdrop", seconds: 3)
+                core.async { [weak self] in
+                    guard let self, self.mpv != nil else { return }
+                    _ = self.commandAsync(["loadfile", self.uiURL, "replace"])
+                }
+                return
+            }
+            if softReconnects < 6 {
+                Diag.shared.addThrottled("断了一下，内核重连中 · \(u)", key: "softdrop2", seconds: 3)
+                return
+            }
+            // 连着断六次，确实是这条源不行了，交给外层换源
+            Diag.shared.add("这条源反复断流（6 次），换下一条 · \(u)")
+        } else {
+            Diag.shared.add("报错 \(why) · \(u)")
+        }
+
         DispatchQueue.main.async {
             if self.failed.isEmpty { self.failed = why }
             self.videoWidth = 0
             self.videoHeight = 0
         }
+    }
+
+    private func getDouble(_ h: OpaquePointer, _ name: String) -> Double {
+        var d: Double = 0
+        mpv_get_property(h, name, MPV_FORMAT_DOUBLE, &d)
+        return d
     }
 
     // MARK: mpv 底层
