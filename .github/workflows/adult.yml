@@ -1,0 +1,25 @@
+name: A
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
+      - name: run
+        run: |
+          base64 -d probe/urls_adult.b64 > /tmp/u.txt
+          python3 probe/probe2.py /tmp/u.txt 6 || true
+      - name: save
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@local
+          git pull -q --rebase origin main 2>/dev/null || true
+          cp /tmp/u.txt.result.json probe/adult_result.json 2>/dev/null || true
+          git add -f probe/adult_result.json 2>/dev/null || true
+          git commit -q -m "adult result" 2>/dev/null || true
+          git push -q 2>/dev/null || true
