@@ -65,7 +65,14 @@ final class MPVHostView: UIView {
         // 现在渲染分辨率跟视图尺寸绑死：多大视图就画多大，改尺寸时同步换交换链。
         let scale = UIScreen.main.nativeScale
         metal.contentsScale = scale
-        let want = CGSize(width: size.width * scale, height: size.height * scale)
+        // 「铺满」时这一层等比放大到比屏幕还大（多出来的边靠裁切），
+        // 渲染分辨率不能跟着涨到上亿像素，按屏幕像素封顶、长宽同比例缩，画面比例不变。
+        let screen = UIScreen.main.bounds.size
+        var k = scale
+        if screen.width > 1, screen.height > 1 {
+            k = min(k, screen.width * scale / size.width, screen.height * scale / size.height)
+        }
+        let want = CGSize(width: max(2, size.width * k), height: max(2, size.height * k))
         let now = metal.drawableSize
         if abs(now.width - want.width) > 0.5 || abs(now.height - want.height) > 0.5 {
             metal.drawableSize = want
@@ -252,7 +259,15 @@ final class MPVEngine: ObservableObject {
         // （这一段是纯 UIKit 属性，留在主线程没问题）
         if l.bounds.width >= 2, l.bounds.height >= 2 {
             let s = l.contentsScale > 0 ? l.contentsScale : UIScreen.main.nativeScale
-            let want = CGSize(width: l.bounds.width * s, height: l.bounds.height * s)
+            // 「铺满」时这一层会比屏幕大（等比放大、四周溢出被裁掉），
+            // 渲染分辨率不能跟着一起涨到几千万像素（Metal 交换链受不了），
+            // 这里按屏幕像素数封顶：长宽同比例缩，画面比例不变，只是后端渲染得小一点。
+            let screen = UIScreen.main.bounds.size
+            var k = s
+            if screen.width > 0, screen.height > 0 {
+                k = min(k, screen.width * s / l.bounds.width, screen.height * s / l.bounds.height)
+            }
+            let want = CGSize(width: max(2, l.bounds.width * k), height: max(2, l.bounds.height * k))
             if abs(l.drawableSize.width - want.width) > 0.5
                 || abs(l.drawableSize.height - want.height) > 0.5 {
                 l.drawableSize = want
@@ -272,8 +287,12 @@ final class MPVEngine: ObservableObject {
 
         core.async { [weak self] in
             guard let self else { return }
-            let w = Int(self.getInt(h, "width"))
-            let hh = Int(self.getInt(h, "height"))
+            // 优先取「显示尺寸」：dwidth/dheight 已经把 anamorphic 像素比和旋转算进去了，
+            // 拿它算比例才不会把 4:3 的裸流铺成一条。老内核没有这两个属性时退回 width/height。
+            var w = Int(self.getInt(h, "dwidth"))
+            var hh = Int(self.getInt(h, "dheight"))
+            if w <= 0 { w = Int(self.getInt(h, "width")) }
+            if hh <= 0 { hh = Int(self.getInt(h, "height")) }
             DispatchQueue.main.async {
                 self.applyResolution(w, hh)
                 self.pollLock.lock()
@@ -350,23 +369,35 @@ final class MPVEngine: ObservableObject {
                 self.setProp("demuxer-lavf-format", "auto")
                 self.setProp("demuxer-lavf-o", "")
             }
-            // 画面铺满 / 适应：panscan=1 是裁切铺满（不变形，切边），0 是留黑边
-            self.setProp("panscan", Prefs.fillScreen ? "1.0" : "0")
+            // 画面「铺满 / 适应」现在由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做，
+            // 内核必须 1:1 等比出画（不留黑边也不拉伸）—— 见 PlayerPane 的 displaySize。
+            // 以前靠 panscan=1 让内核自己裁，在 MoltenVK 这条渲染路径上直接把画面横向拉宽，
+            // 用户看到的就是「铺满之后脸是扁的」。panscan 一律关掉，缩放交给我们。
+            self.setProp("keepaspect", "yes")
+            self.setProp("panscan", "0")
+            self.setProp("video-unscaled", "no")
 
-            let rc = self.command(["loadfile", url, "replace"])
+            // 播放列表里写的是相对地址（台湾 4gtv 那批全是 `/proxy/ts?url=...`）时先过本地改写：
+            // mpv 给 ffmpeg 的是自定义 AVIO，base URL 是空的，相对地址解出来还是相对地址，
+            // 内核直接报 `No protocol handler found to open URL /proxy/ts?url=...`，整区全黑。
+            let real = PlaylistRelay.shared.wrap(url)
+
+            let rc = self.commandAsync(["loadfile", real, "replace"])
             if rc < 0 {
                 Diag.shared.add("载入被拒 rc=\(rc)，去参数重试")
-                _ = self.command(["loadfile", url])
+                _ = self.commandAsync(["loadfile", real])
             }
-            _ = self.command(["set", "pause", "no"])
+            _ = self.commandAsync(["set", "pause", "no"])
         }
     }
 
-    /// 画面「铺满 / 适应」：panscan 1.0 = 等比放大到铺满（切掉多余边缘），0 = 完整显示留黑边
+    /// 画面「铺满 / 适应」：缩放和裁切由 PlayerPane 按视频宽高比做（等比放大、裁掉多余边缘），
+    /// 内核这边永远 1:1 等比出画 —— 这样不管屏幕什么比例都不可能变形。
     func setFill(_ on: Bool) {
         guard mpv != nil else { return }
         core.async { [weak self] in
-            self?.setProp("panscan", on ? "1.0" : "0")
+            self?.setProp("keepaspect", "yes")
+            self?.setProp("panscan", "0")
         }
     }
 
@@ -374,7 +405,8 @@ final class MPVEngine: ObservableObject {
         guard mpv != nil else { return }
         core.async { [weak self] in
             guard let self else { return }
-            _ = self.command(["stop"])
+            // 异步：停也得立刻回，不能排在某条死源后面
+            _ = self.commandAsync(["stop"])
         }
         videoWidth = 0
         videoHeight = 0
@@ -527,6 +559,31 @@ final class MPVEngine: ObservableObject {
         }
         var ptr = cArgs
         return mpv_command(h, &ptr)
+    }
+
+    /// 不阻塞的 mpv_command：**这条是「开了一个死台，后面整片全黑」的根**。
+    ///
+    /// 同步 `mpv_command("loadfile")` 要等这条流真的打开（网络不通就干等 network-timeout，
+    /// 实测 10 秒以上）才返回；命令全排在一条串行队列上，于是一条死源把后面所有
+    /// loadfile / stop 都堵死在队列里。用户换台、换源、点下一台，全都排在那条死源后面，
+    /// 表现就是「点哪台都没反应、整片全黑」，只能杀掉 App 重开。
+    /// 异步版只把命令塞进内核队列立刻返回，队列永远不会被某条流拖住。
+    @discardableResult
+    private func commandAsync(_ args: [String]) -> Int32 {
+        guard let h = mpv else { return -1 }
+        var list: [String?] = args
+        list.append(nil)
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+            guard let s = item, let dup = strdup(s) else { return nil }
+            return UnsafePointer(dup)
+        }
+        defer {
+            for p in cArgs {
+                if let p { free(UnsafeMutablePointer(mutating: p)) }
+            }
+        }
+        var ptr = cArgs
+        return mpv_command_async(h, 0, &ptr)
     }
 
     private func getInt(_ h: OpaquePointer, _ name: String) -> Int64 {

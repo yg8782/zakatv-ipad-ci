@@ -294,10 +294,11 @@ struct PlayerPane: View {
     @ObservedObject var store: LiveStore
     @Binding var showLists: Bool
     @ObservedObject private var engine: MPVEngine
-    /// 全屏：把顶栏、底栏全收掉，只留画面（再点一下右下角那颗退出）
-    @State private var fullScreen = false
-    /// 画面铺满（true）/ 适应（false）。默认铺满 —— 这批源 16:9，iPad 屏比例不一样，适应模式四周全是黑边
+    /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
+    @State private var chromeHidden = false
+    /// 画面铺满（等比放大、裁掉多余边缘）/ 适应（完整显示、留黑边）
     @State private var fill = Prefs.fillScreen
+    @State private var hideToken = 0
 
     init(store: LiveStore, showLists: Binding<Bool>) {
         _store = ObservedObject(wrappedValue: store)
@@ -308,213 +309,262 @@ struct PlayerPane: View {
     private var showLoading: Bool { engine.videoWidth == 0 }
 
     var body: some View {
-        ZStack {
-            Color.black
+        GeometryReader { geo in
+            ZStack {
+                Color.black
 
-            MPVSurface(engine: engine)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 画面：**永远按视频宽高比等比缩放**。
+                // 铺满 = 放大到溢出容器（多出来的边由 .clipped 裁掉），适应 = 缩到装得下。
+                // 内核那边固定等比出画（panscan=0），所以不管屏幕是 4:3 还是 16:10，都不可能被拉扁。
+                MPVSurface(engine: engine)
+                    .frame(width: surfaceSize(in: geo.size).width,
+                           height: surfaceSize(in: geo.size).height)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    .allowsHitTesting(false)
 
-            if showLoading {
-                VStack(spacing: 10) {
-                    ProgressView().progressViewStyle(.circular).tint(.white)
-                    Text(store.current?.name ?? "ZakaTV")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                    Text(store.status)
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.65))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
-            }
+                // 点画面：显示 / 收起控制条；双击：铺满 / 适应
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { toggleFill() }
+                    .onTapGesture { toggleChrome() }
 
-            // 全屏时只留这一颗，点一下退回来；平时不显示
-            if fullScreen {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.18)) { fullScreen = false }
-                        } label: {
-                            Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                .font(.system(size: 17))
-                                .foregroundColor(.white.opacity(0.7))
-                                .frame(width: 56, height: 56)
-                                .background(Color.black.opacity(0.28))
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.trailing, 18)
-                        .padding(.bottom, 16)
-                    }
-                }
-                .transition(.opacity)
-            }
-
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Text(store.current?.name ?? "未选台")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white)
-                    Text(store.status)
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(0.6))
-                        .lineLimit(1)
-                    Spacer()
-                    Button {
-                        showLists.toggle()
-                    } label: {
-                        Image(systemName: showLists
-                              ? "arrow.up.left.and.arrow.down.right"
-                              : "arrow.down.right.and.arrow.up.left")
-                            .font(.system(size: 18))
+                if showLoading {
+                    VStack(spacing: 10) {
+                        ProgressView().progressViewStyle(.circular).tint(.white)
+                        Text(store.current?.name ?? "ZakaTV")
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(.white)
-                            .frame(width: 52, height: 44)
-                            .contentShape(Rectangle())
+                        Text(store.status)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.65))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
                     }
-                    .buttonStyle(.plain)
+                    .allowsHitTesting(false)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(LinearGradient(colors: [Color.black.opacity(0.7), Color.clear],
-                                           startPoint: .top, endPoint: .bottom))
-                .opacity(fullScreen ? 0 : 1)
-                .allowsHitTesting(!fullScreen)
 
-                Spacer()
-
-                HStack(spacing: 14) {
-                    Button { store.step(-1) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "backward.end.fill").font(.system(size: 17))
-                            Text("上一台").font(.system(size: 15, weight: .medium))
+                // 全屏时右下角这颗：放在最上层（最后一个），点它一定先吃到
+                if chromeHidden {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            Spacer()
+                            Button { showChrome() } label: {
+                                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 60, height: 60)
+                                    .background(Color.black.opacity(0.45))
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.trailing, 22)
+                            .padding(.bottom, 22)
                         }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 46)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .transition(.opacity)
+                }
 
-                    Button { engine.togglePause() } label: {
-                        Image(systemName: engine.paused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 22))
-                            .frame(width: 52, height: 46)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button { store.step(1) } label: {
-                        HStack(spacing: 6) {
-                            Text("下一台").font(.system(size: 15, weight: .medium))
-                            Image(systemName: "forward.end.fill").font(.system(size: 17))
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 46)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Image(systemName: "speaker.wave.2.fill").font(.system(size: 15)).foregroundColor(.white.opacity(0.7))
-                    Slider(value: Binding(get: { Prefs.volume }, set: { v in
-                        Prefs.volume = v
-                        store.engine.setVolume(v)
-                    }), in: 0...100)
-                    .frame(width: 130)
-
-                    Spacer()
-
-                    // 换源：同台换下一条线路，不用退出去重进
-                    Button { store.switchSource() } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 16))
-                            Text(store.sourceCount > 1
-                                 ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
-                                 : "换源")
-                            .font(.system(size: 14, weight: .medium))
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 46)
-                        .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(store.sourceCount <= 1)
-
-                    // 画面：铺满（等比放大裁掉边缘，不留黑边）/ 适应（完整显示，留黑边）
-                    Button {
-                        fill.toggle()
-                        Prefs.fillScreen = fill
-                        engine.setFill(fill)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: fill
-                                  ? "rectangle.inset.filled"
-                                  : "rectangle.expand.vertical")
-                                .font(.system(size: 15))
-                            Text(fill ? "铺满" : "适应")
-                                .font(.system(size: 14, weight: .medium))
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 46)
-                        .background(Color.white.opacity(0.18))
-                        .clipShape(Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    if let c = store.current {
-                        Button { store.toggleFav(c) } label: {
-                            Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
-                                .font(.system(size: 19))
-                                .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
-                                .frame(width: 46, height: 46)
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Text(store.current?.name ?? "未选台")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(store.status)
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.6))
+                            .lineLimit(1)
+                        Spacer()
+                        Button { withAnimation(.easeInOut(duration: 0.18)) { showLists.toggle() } } label: {
+                            Image(systemName: showLists
+                                  ? "sidebar.left"
+                                  : "list.bullet")
+                                .font(.system(size: 18))
+                                .foregroundColor(.white)
+                                .frame(width: 52, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(LinearGradient(colors: [Color.black.opacity(0.72), Color.clear],
+                                               startPoint: .top, endPoint: .bottom))
 
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            fullScreen.toggle()
-                            // 进全屏就是「把画面铺满」——只收掉按钮条、画面还是小小一块，那按钮等于没用
-                            if fullScreen, !fill {
-                                fill = true
-                                Prefs.fillScreen = true
-                                engine.setFill(true)
+                    Spacer()
+
+                    HStack(spacing: 12) {
+                        Button { store.step(-1) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "backward.end.fill").font(.system(size: 16))
+                                Text("上一台").font(.system(size: 15, weight: .medium))
                             }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
                         }
-                    } label: {
-                        Image(systemName: fullScreen
-                              ? "arrow.down.right.and.arrow.up.left"
-                              : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 18))
-                        .frame(width: 52, height: 46)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+
+                        Button { engine.togglePause() } label: {
+                            Image(systemName: engine.paused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 22))
+                                .frame(width: 52, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { store.step(1) } label: {
+                            HStack(spacing: 6) {
+                                Text("下一台").font(.system(size: 15, weight: .medium))
+                                Image(systemName: "forward.end.fill").font(.system(size: 16))
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(.white.opacity(0.7))
+                        Slider(value: Binding(get: { Prefs.volume }, set: { v in
+                            Prefs.volume = v
+                            store.engine.setVolume(v)
+                        }), in: 0...100)
+                        .frame(width: 120)
+
+                        Spacer()
+
+                        Button { store.switchSource() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
+                                Text(store.sourceCount > 1
+                                     ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
+                                     : "换源")
+                                .font(.system(size: 14, weight: .medium))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46)
+                            .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.sourceCount <= 1)
+
+                        Button { toggleFill() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: fill
+                                      ? "rectangle.inset.filled"
+                                      : "rectangle.expand.vertical")
+                                    .font(.system(size: 15))
+                                Text(fill ? "铺满" : "适应")
+                                    .font(.system(size: 14, weight: .medium))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46)
+                            .background(Color.white.opacity(0.18))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        if let c = store.current {
+                            Button { store.toggleFav(c) } label: {
+                                Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
+                                    .font(.system(size: 19))
+                                    .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
+                                    .frame(width: 46, height: 46)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // 全屏：收起控制条，画面铺满整屏
+                        Button { hideChrome() } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 18))
+                                .frame(width: 52, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.78)],
+                                               startPoint: .top, endPoint: .bottom))
                 }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .opacity(fullScreen ? 0 : 1)
-                .allowsHitTesting(!fullScreen)
-                .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.75)],
-                                           startPoint: .top, endPoint: .bottom))
+                .opacity(chromeHidden ? 0 : 1)
+                .allowsHitTesting(!chromeHidden)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .animation(.easeInOut(duration: 0.18), value: chromeHidden)
         }
-        .clipped()
-        // 画面铺到整屏（含状态栏那一块），别在中间抠个小窗
+        .background(Color.black)
+        // 画面铺到整屏（含状态栏那一块）
         .ignoresSafeArea()
-        .onAppear { engine.setFill(fill) }
-        // 点了台就自动收起两边列表，进沉浸全屏；右上角那颗按钮随时能切回来
+        .onAppear {
+            engine.setFill(fill)
+            // 起台就是全屏：只留画面，点一下才出控制条
+            if store.current != nil { chromeHidden = true }
+        }
         .onChange(of: store.current?.id) { _ in
-            if store.current != nil, showLists {
-                withAnimation(.easeInOut(duration: 0.18)) { showLists = false }
+            guard store.current != nil else { return }
+            // 点开台 → 收列表、进全屏、铺满（用户要的就是「一打开就占满整屏」）
+            if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+            if !fill {
+                fill = true
+                Prefs.fillScreen = true
+                engine.setFill(true)
             }
-            // 切台时退出全屏，不然用户会以为按钮没了
-            if fullScreen { withAnimation(.easeInOut(duration: 0.18)) { fullScreen = false } }
+            chromeHidden = true
+        }
+    }
+
+    /// 画面尺寸：按视频宽高比等比缩放。铺满就放大到溢出（多出的边被裁掉），适应就缩到装得下。
+    /// 这是「铺满之后脸是扁的」的根治办法 —— 比例算死，永远不拉伸。
+    private func surfaceSize(in container: CGSize) -> CGSize {
+        let vw = CGFloat(max(engine.videoWidth, 0))
+        let vh = CGFloat(max(engine.videoHeight, 0))
+        guard vw > 0, vh > 0, container.width > 1, container.height > 1 else { return container }
+        let sc = fill ? max(container.width / vw, container.height / vh)
+                      : min(container.width / vw, container.height / vh)
+        return CGSize(width: vw * sc, height: vh * sc)
+    }
+
+    private func toggleFill() {
+        fill.toggle()
+        Prefs.fillScreen = fill
+        engine.setFill(fill)
+        if chromeHidden == false { scheduleHide() }
+    }
+
+    private func toggleChrome() {
+        if chromeHidden { showChrome() } else { hideChrome() }
+    }
+
+    private func showChrome() {
+        chromeHidden = false
+        scheduleHide()
+    }
+
+    private func hideChrome() {
+        hideToken += 1
+        chromeHidden = true
+    }
+
+    /// 控制条不再动它 6 秒后自动收起（全屏看台时不该一直挂着按钮）
+    private func scheduleHide() {
+        hideToken += 1
+        let token = hideToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            guard token == hideToken, !chromeHidden else { return }
+            chromeHidden = true
         }
     }
 }
