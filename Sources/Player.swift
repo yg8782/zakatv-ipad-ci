@@ -135,6 +135,10 @@ final class MPVEngine: ObservableObject {
     ///
     /// mpv 打开新视频轨一定会发 VIDEO_RECONFIG；只认这个事件之后的尺寸。
     private var frameReady = false
+    /// 内核发过 VIDEO_RECONFIG 但还没核对过「是哪一代的」。
+    /// `loadfile` 是异步的，切换途中旧流也可能重建视频输出 —— 那种 reconfig 不能算新台出画。
+    /// 先记下来，等 poll 拿 mpv 自己报的 path 核对过再认。
+    private var reconfigPending = false
     /// 出过画面之后静默重连了几次
     private var softReconnects = 0
     private var lastSoftAt = Date.distantPast
@@ -323,24 +327,46 @@ final class MPVEngine: ObservableObject {
             // 直播流的播放位置一直在往前走；它停住 = 真卡死。
             // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
             let pos = self.getDouble(h, "time-pos")
+            // 内核自己报的「当前装载的文件」。`loadfile` 是异步的：下发之后到真正切流之间，
+            // time-pos / dwidth 读到的**全是上一条流的**。不核对这一点，
+            // 换台瞬间就会拿上一台的分辨率和进度当这一台用 ——
+            // 表现就是「刚点开就显示已出画」其实黑屏、以及「上一台还在跑，
+            // 这一台永远等不到断流」。这一代起播一律以 path 对上为准。
+            let cur = self.getString(h, "path") ?? ""
             DispatchQueue.main.async {
-                // 卡死判定只认「播放位置真的变了」。以前这里只要有尺寸就顺手把
-                // lastProgress 刷成现在（见 applyResolution），于是画面冻住时
-                // 计时器永远被重置 —— monitor 里那条「12 秒没进展就换源」等于永不触发，
-                // 用户看到的是画面定格、程序却以为在播。
-                if pos > 0,
-                   self.lastPos < 0
-                    || pos > self.lastPos + 0.04
-                    || pos < self.lastPos - 1.0 {
-                    self.lastPos = pos
-                    self.lastProgress = Date()
-                }
-                // 兜底：极少数情况下 VIDEO_RECONFIG 没投递到（内核刚起、事件被合并），
-                // load 过去 2.5 秒且位置在走，就认这一代已经出画，别让用户一直等。
-                if !self.frameReady, pos > 0,
-                   Date().timeIntervalSince(self.loadAt) > 1.5 {
+                // path 对不上 = 内核还没切到这一代（或者根本没有 path 属性，老内核按可用处理）
+                // 注意：内核报的 path 是我们真正下发的地址 —— 需要中继改写的源
+                // （台湾那批相对地址）下发的是 `http://127.0.0.1:port/pl/<id>`，不是原始地址。
+                // 所以拿 wrap(uiURL) 再算一次（同源同 id，幂等）来比。
+                let expect = PlaylistRelay.shared.wrap(self.uiURL)
+                let sameFile = cur.isEmpty || cur == self.uiURL || cur == expect
+                if sameFile {
+                    if self.reconfigPending { self.frameReady = true; self.reconfigPending = false }
+                    // 卡死判定只认「播放位置真的变了」。以前这里只要有尺寸就顺手把
+                    // lastProgress 刷成现在（见 applyResolution），于是画面冻住时
+                    // 计时器永远被重置 —— monitor 里那条「12 秒没进展就换源」等于永不触发，
+                    // 用户看到的是画面定格、程序却以为在播。
+                    if pos > 0,
+                       self.lastPos < 0
+                        || pos > self.lastPos + 0.04
+                        || pos < self.lastPos - 1.0 {
+                        self.lastPos = pos
+                        self.lastProgress = Date()
+                    }
+                    // 兜底：极少数情况下 VIDEO_RECONFIG 没投递到（内核刚起、事件被合并），
+                    // load 过去 1.5 秒且位置在走、且内核报的确实已经是这一代，就认它出画。
+                    if !self.frameReady, pos > 0,
+                       Date().timeIntervalSince(self.loadAt) > 1.5 {
+                        self.frameReady = true
+                    }
+                } else if !self.frameReady, pos > 0,
+                          Date().timeIntervalSince(self.loadAt) > 2.5 {
+                    // 兜底：path 一直对不上（个别内核对地址做了归一化）但位置确实在走。
+                    // 宁可放行也不能让画面永远黑着 —— 这一条只在上面那条走不通时才生效。
                     self.frameReady = true
                 }
+                // 尺寸照旧交给 applyResolution —— 它自己被 frameReady 挡着，
+                // 上一条流的尺寸进不来（frameReady 在这一代出画前一直是 false）。
                 self.applyResolution(w, hh)
                 self.pollLock.lock()
                 self.pollInFlight = false
@@ -394,6 +420,7 @@ final class MPVEngine: ObservableObject {
         reconnectSeq = 0
         hadPicture = false
         frameReady = false
+        reconfigPending = false
         edgeChecked = false
         lastProgress = Date()
         lastPos = -1
@@ -519,8 +546,10 @@ final class MPVEngine: ObservableObject {
                 if ev.pointee.event_id == MPV_EVENT_NONE { break }
                 switch ev.pointee.event_id {
                 case MPV_EVENT_VIDEO_RECONFIG:
-                    // 内核真的为这一代 loadfile 重建了视频输出：此刻读到的尺寸才属于新流。
-                    DispatchQueue.main.async { self.frameReady = true }
+                    // 内核重建了视频输出。但这不是「这就是新台」的证据 ——
+                    // 换台的异步窗口里，正在收尾的旧流也会发这个事件。
+                    // 先挂起，交给 poll 用 mpv 报的 path 核对过再认（见 reconfigPending）。
+                    DispatchQueue.main.async { self.reconfigPending = true }
                 case MPV_EVENT_END_FILE:
                     if let raw = ev.pointee.data {
                         // 刚 loadfile 就到的结束事件必然是上一条流的收尾（异步投递，比 load 还晚）。

@@ -1,8 +1,8 @@
 {
- "version": 49,
- "v": 49,
- "updated": "2026-12-21",
- "note": "v49 央视1-17/付费台补联通单播实测源(台标逐台核对)；风云音乐补 2 条实测源；v48 台湾补28台",
+ "version": 50,
+ "v": 50,
+ "updated": "2026-12-22",
+ "note": "v50 台湾补 4 台实测源(靖天综合/靖天育乐/民视综艺/民视影剧, ktpremium 台标逐个核对)",
  "groups": [
   {
    "id": "taiwan",
@@ -313,7 +313,14 @@
      "id": "tw_jtzh",
      "name": "靖天综合",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "http://ktpremium.world:2095/live/80996723/20332/918598.ts"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/918598.ts"
+      }
+     ]
     },
     {
      "id": "tw_jtzx",
@@ -349,7 +356,14 @@
      "id": "tw_jtyl",
      "name": "靖天育樂",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "http://ktpremium.world:2095/live/80996723/20332/918595.ts"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/918595.ts"
+      }
+     ]
     },
     {
      "id": "tw_jtrb",
@@ -521,13 +535,27 @@
      "id": "tw_ftvju",
      "name": "民视影剧",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "http://ktpremium.world:2095/live/80996723/20332/918591.ts"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/918591.ts"
+      }
+     ]
     },
     {
      "id": "tw_ftvzy",
      "name": "民视综艺",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "http://ktpremium.world:2095/live/80996723/20332/918590.ts"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/918590.ts"
+      }
+     ]
     },
     {
      "id": "tw_8dc",
