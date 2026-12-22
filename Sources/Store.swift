@@ -432,7 +432,11 @@ final class LiveStore: ObservableObject {
                     // 只有「内核明确报错」才拉黑；探活判的只跳这一条，不写 25 分钟黑名单 ——
                     // 探活那一下说明不了源真的死了（成人线 302 / 并发被打回 5xx / 网络抖都算），
                     // 上一版成人 32 台就是被探活写进黑名单后整区全灭。
-                    if r.dead && !r.byProbe {
+                    // 403/429/5xx 是「这会儿不给」不是「这条源死了」：
+                    // 新补的三立综合/东森电影/三立都會台挂的是同一台面板账号，实测只给 1 路连接，
+                    // 快速换台时新连接会先吃一个 403。以前这里一律拉黑 25 分钟 →
+                    // 用户切回来看到的是「这个台没有可用源」，就因为刚才那一下挤到了。
+                    if r.dead && !r.byProbe && !Self.transientFailure(engine.failed) {
                         Fast.shared.markBad(ch.id, url)
                     }
                     if gen != playGen { return }
@@ -516,6 +520,17 @@ final class LiveStore: ObservableObject {
     }
 
     /// 等第一帧。head 探活与起播并行：源站真死了不用等满预算。
+    /// 临时性失败（源站这会儿不给）：这类不写进 25 分钟黑名单，只跳下一条。
+    private static func transientFailure(_ text: String) -> Bool {
+        let t = text.lowercased()
+        if t.isEmpty { return false }
+        for k in ["403", "429", "forbidden", "too many", "500", "502", "503", "504",
+                  "timeout", "timed out", "temporarily", "busy"] where t.contains(k) {
+            return true
+        }
+        return false
+    }
+
     private func waitFirstFrame(_ gen: Int, url: String, timeout: Double, quickProbe: Bool) async -> FrameWait {
         let flag = ProbeFlag()
         var probe: Task<Void, Never>?
