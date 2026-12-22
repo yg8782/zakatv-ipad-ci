@@ -1,0 +1,728 @@
+import SwiftUI
+import Foundation
+
+/// 探活结果标记（给首帧等待用：探到死就立刻换，不必等满超时）
+final class ProbeFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var dead = false
+    func trip() {
+        lock.lock()
+        dead = true
+        lock.unlock()
+    }
+    var tripped: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return dead
+    }
+}
+
+/// 播放逻辑：
+/// 进区预热探活 → 点开直接用本机验证过能播的那条 → 不行自动跳下一条（不让你盯黑屏等）。
+@MainActor
+final class LiveStore: ObservableObject {
+
+    @Published var playlist: PlaylistDTO
+    @Published var groupId: String
+    @Published var current: ChannelDTO?
+    @Published var status: String = "选一个台开始"
+    @Published var favorites: Set<String>
+    @Published var search: String = ""
+    /// 只用来在「显示暂无源的台」开关切换时让列表立刻刷新，不参与业务
+    @Published var listRev = 0
+    @Published var adultUnlocked = false
+    /// 正在播第几条源 / 这台共几条（播放器上「换源」按钮要显示）
+    @Published var sourceIndex = 0
+    @Published var sourceCount = 0
+
+    let engine = MPVEngine()
+
+    private var playGen = 0
+    private var playTask: Task<Void, Never>?
+    private var heatTask: Task<Void, Never>?
+    private var retryRound = 0
+    /// 点「换源」时跳过前面几条，直接从下一条开始
+    private var skipSources = 0
+    private var refreshing = false
+    /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
+    private var gwDropped = false
+
+    init() {
+        let builtin = SourceRepo.builtin()
+        let cached = SourceRepo.remoteCached(builtinVersion: builtin.version)
+        playlist = cached ?? builtin
+        groupId = Prefs.lastGroup
+        favorites = Prefs.favorites
+        let f = Fast.shared.counts
+        Diag.shared.add("清单 v\(playlist.version) · \(playlist.groups.count) 个分组 · \(channels.count) 个台")
+        Diag.shared.add("源记忆：能播 \(f.ok) 台 / 不通 \(f.bad) 条")
+
+        Task { @MainActor in
+            AppConfig.refresh()
+            Prefs.remoteChecked = Date()
+            if let remote = await SourceRepo.fetchRemote(), remote.version > self.playlist.version {
+                self.playlist = remote
+                Diag.shared.add("线上清单已切到 v\(remote.version) · \(remote.groups.count) 组 / \(remote.groups.reduce(0) { $0 + $1.channels.count }) 台")
+            }
+            if let g = self.playlist.groups.first(where: { $0.id == self.groupId }) {
+                self.preheat(g)
+            }
+        }
+    }
+
+    // MARK: 分组
+
+    var groups: [GroupDTO] { playlist.groups }
+    var channels: [ChannelDTO] { groups.flatMap { $0.channels } }
+    var currentGroup: GroupDTO? { groups.first { $0.id == groupId } }
+
+    var visibleChannels: [ChannelDTO] {
+        var base: [ChannelDTO]
+        if groupId == "__fav" {
+            base = channels.filter { favorites.contains($0.id) }
+        } else {
+            base = currentGroup?.channels ?? []
+        }
+        // 清单里一条源都没有、也没有网关入口的台：默认不列出来。
+        // 这类台点开只能等一个「暂无可用源」，不如让它不出现，用户点到的每一个都能播。
+        if !Prefs.showEmptyChannels {
+            base = base.filter { !isEmptyChannel($0) }
+        }
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !q.isEmpty {
+            base = base.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        }
+        return base
+    }
+
+    /// 这台是不是「清单里根本没源」（不是探活失败，是压根没有地址可试）
+    func isEmptyChannel(_ ch: ChannelDTO) -> Bool {
+        let hasGw = !(ch.gw ?? "").isEmpty
+        let hasSrc = ch.sources.contains { u in
+            guard let s = u.url?.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+            return !s.isEmpty
+        }
+        return !hasGw && !hasSrc
+    }
+
+    /// 当前分组里因为没源被隐藏掉的台数（设置页给个数，免得起疑）
+    var hiddenEmptyCount: Int {
+        guard !Prefs.showEmptyChannels else { return 0 }
+        var base: [ChannelDTO]
+        if groupId == "__fav" {
+            base = channels.filter { favorites.contains($0.id) }
+        } else {
+            base = currentGroup?.channels ?? []
+        }
+        return base.filter { isEmptyChannel($0) }.count
+    }
+
+    func selectGroup(_ id: String) {
+        groupId = id
+        Prefs.lastGroup = id
+        if let g = groups.first(where: { $0.id == id }) { preheat(g) }
+    }
+
+    // MARK: 预热：进区先把这批台「此刻哪条线路真能出数据」探一遍
+
+    func preheat(_ g: GroupDTO) {
+        heatTask?.cancel()
+        let chans = g.channels
+        guard !chans.isEmpty else { return }
+        // 裸流区（辽宁那批）用端口快探，0.6 秒一条、不打源站，整区开 4 路也快；
+        // 网关台只是问一次网关（不打流），开 3 路；普通流还是 2 路（并发再高会把源站 CDN 打挂）
+        let allRaw = chans.allSatisfy { ch in ch.sources.contains { Net.isRaw($0.url ?? "") } }
+        let allGw = chans.allSatisfy { !($0.gw ?? "").isEmpty }
+        // 并发：冷启动一个区要先把整区探一遍，2 路在 190 台的分区要几十秒，
+        // 这段时间点台就命中不了记忆、只能全量真拉 —— 用户体感就是「刚进来特别慢」。
+        // 裸流是端口快探（不打源站）开 5 路；网关只是问网关（不打流）开 4 路；普通流 3 路。
+        let workers = allRaw ? 5 : (allGw ? 4 : 3)
+        heatTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var hits = 0
+            await withTaskGroup(of: Int.self) { grp in
+                for start in 0..<min(workers, chans.count) {
+                    grp.addTask {
+                        var got = 0
+                        var i = start
+                        while i < chans.count {
+                            if Task.isCancelled { return got }
+                            if await self.heatOne(chans[i]) { got += 1 }
+                            // 正在播的时候让出带宽：探活放慢，别跟播放抢
+                            let busy = await self.current
+                            if busy != nil {
+                                try? await Task.sleep(nanoseconds: 800_000_000)
+                            }
+                            i += workers
+                        }
+                        return got
+                    }
+                }
+                for await got in grp { hits += got }
+            }
+            if !Task.isCancelled {
+                Diag.shared.add("已提前预热本区 \(chans.count) 台 · 命中 \(hits) 台")
+            }
+        }
+    }
+
+    /// 探一台：先看本机记过没，再按候选顺序最多试几条（裸流的端口快探很便宜，多试几条）
+    private func heatOne(_ ch: ChannelDTO) async -> Bool {
+        guard Fast.shared.verified(ch.id) == nil else { return true }
+
+        // 网关台（成人线 11|N、台湾线 3|N）：预热的正确做法是「提前把网关解析好」，
+        // 不是拿那个动态入口去做 HTTP 探活 —— 入口回的是 302，一探就是「明确死」，
+        // 整台进黑名单，起播时候选被过滤空 →「没有可用地址」。
+        if let gw = ch.gw, !gw.isEmpty {
+            if GwResolver.shared.cached(gw) != nil { return true }
+            if let u = await GwResolver.shared.resolveWithin(gw, seconds: 6.0) {
+                Diag.shared.add("预热解析 \(ch.name) · \(u)")
+                return true
+            }
+            return false
+        }
+
+        let list = await candidates(ch)
+        let cap = list.contains { Net.isRaw($0) } ? 4 : 3
+        var n = 0
+        for u in list {
+            if n >= cap { break }
+            n += 1
+            if Fast.shared.isBad(u) { continue }
+            switch await Net.judge(u) {
+            case .alive:
+                Fast.shared.remember(ch.id, u)
+                Diag.shared.add("预热命中 \(ch.name) · \(u)")
+                return true
+            case .dead:
+                // 探活这一下说明不了死（源站抖 / 并发被打回 / 302 落到临死地址），
+                // 不写黑名单；起播时交给内核真刀真枪试，真 404 内核会马上报错。
+                break
+            case .unknown:
+                // 只是慢：不拉黑、不记死，留给起播时真刀真枪试
+                break
+            }
+            if Task.isCancelled { return false }
+        }
+        return false
+    }
+
+    // MARK: 收藏
+
+    func toggleFav(_ ch: ChannelDTO) {
+        if favorites.contains(ch.id) { favorites.remove(ch.id) } else { favorites.insert(ch.id) }
+        Prefs.favorites = favorites
+    }
+
+    // MARK: 播放
+
+    func play(_ ch: ChannelDTO) {
+        // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
+        Diag.shared.add("点开 \(ch.name)")
+        current = ch
+        Prefs.lastChannel = ch.id
+        retryRound = 0
+        skipSources = 0
+        gwDropped = false
+        playGen += 1
+        let gen = playGen
+        playTask?.cancel()
+        playTask = Task { await run(ch, gen) }
+    }
+
+    /// 换源：不换台，只切到本台的下一路源（用户按了就立刻换，不合口味再按）
+    func switchSource() {
+        guard let ch = current else { return }
+        guard sourceCount > 1 else {
+            status = "这台只有一条线路，换不了"
+            return
+        }
+        skipSources = sourceIndex + 1
+        playGen += 1
+        let gen = playGen
+        playTask?.cancel()
+        status = "换源中…"
+        playTask = Task { await run(ch, gen) }
+    }
+
+    func stop() {
+        playGen += 1
+        playTask?.cancel()
+        engine.stop()
+        status = "已停止"
+    }
+
+    func step(_ delta: Int) {
+        let list = visibleChannels
+        guard !list.isEmpty else { return }
+        let idx = current.flatMap { c in list.firstIndex(where: { $0.id == c.id }) } ?? -1
+        var next = idx + delta
+        if next < 0 { next = list.count - 1 }
+        if next >= list.count { next = 0 }
+        play(list[next])
+    }
+
+    private func run(_ ch: ChannelDTO, _ gen: Int) async {
+        var urls: [String] = []
+        var seen = Set<String>()
+        // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，
+        // 否则统一 4 秒会把它判超时——明明有流却提示不通
+        var slowSet = Set<String>()
+        for s in ch.sources where s.slow == true { if let u = s.url { slowSet.insert(u) } }
+
+        // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
+        if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
+            urls.append(v)
+            seen.insert(v)
+            status = "已命中验证过的线路 · 连接中"
+        } else {
+            status = "正在找线路…"
+        }
+
+        let rest = await candidates(ch)
+        for u in rest where !seen.contains(u) {
+            seen.insert(u)
+            urls.append(u)
+        }
+
+        guard !urls.isEmpty else {
+            // 清单里本来就没源（台湾那批付费台、央视几个付费频道）：
+            // 以前这里会「刷新一次 → 再排 12 秒/24 秒两轮重试」，用户盯黑屏等半分钟还是黑的。
+            // 现在立刻说清楚，让他去点别的台，不空转。
+            status = "这台暂无可用源 · 换一个台"
+            Diag.shared.add("\(ch.name)：清单里没有源，直接提示（不空转、不重试）")
+            _ = await refreshThenReplay(ch, gen)
+            return
+        }
+        // 起播前把候选**整批并发**探一遍（最多 9 条一起，不串行等）：
+        //  · 探活明确不通的，本轮直接不进起播队列 —— 以前每条要白等满一整个首帧预算
+        //    （HLS 4 秒），台湾/成人那批死源 5 条候选就是 20 秒黑屏，这就是「点开等特别长」的全部来源
+        //  · 这一刻有数据的排最前（厚清单优先，薄清单排后）
+        //  · 「慢/不确定」的排中间，照旧交给内核真刀真枪试 —— 探活从不下生死结论
+        var deadNow = Set<String>()
+        // 本机验证过能播的台：不再预探。
+        // 以前这里不管三七二十一先并发探 9 条、最多等 2 秒 —— 用户最常点的几个台
+        // 每次都要白等这两秒才起播。已验证的台直接开，省掉整轮。
+        // 其余台也只探前 6 条、1.2 秒封顶（探活只用来提前排除明确不通的，不下生死结论）。
+        let hasVerified = Fast.shared.verified(ch.id) != nil
+        if urls.count > 1, !Net.isRaw(urls[0]), !hasVerified {
+            let head = Array(urls.prefix(6))
+            let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
+                for (i, u) in head.enumerated() {
+                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.2)) }
+                }
+                var out: [(Int, HeadProbe.Scan)] = []
+                for await v in grp { out.append(v) }
+                return out
+            }
+            if gen != playGen { return }
+            // 有数据的分两档：清单够厚的先开；只剩 2~3 片的排在有厚源之后。
+            // 实测 CCTV-1 那条清单 301 字节 / 3 片，播十秒就整段过期，
+            // 内核跳片后时间戳从 9.98 跳到 19.99 → 画面一顿、声音对不上。
+            var thick: [Int] = []
+            var thinIdx: [Int] = []
+            var slow: [Int] = []
+            for (i, r) in scans {
+                switch r.verdict {
+                case .alive:
+                    if r.isThin {
+                        Fast.shared.markThin(head[i], segments: r.segments ?? 0)
+                        thinIdx.append(i)
+                    } else {
+                        thick.append(i)
+                    }
+                case .unknown:
+                    // 只是慢（源站首字节几秒那种），留给内核真拉，不拉黑也不跳过
+                    slow.append(i)
+                case .dead:
+                    // 明确不通：连不上 / 非 2xx / 回 HTML。本轮不 load，省掉一整个首帧预算
+                    deadNow.insert(head[i])
+                }
+            }
+            thick.sort()
+            thinIdx.sort()
+            slow.sort()
+            let pick = (thick + thinIdx + slow).map { head[$0] }
+            if !pick.isEmpty {
+                let rest = urls.filter { !pick.contains($0) && !deadNow.contains($0) }
+                urls = pick + rest
+                var msg = "\(ch.name)：探 \(head.count) 条 → \(thick.count + thinIdx.count) 条有数据"
+                if !slow.isEmpty { msg += " / \(slow.count) 条慢待试" }
+                if !deadNow.isEmpty { msg += " / \(deadNow.count) 条不通直接跳" }
+                if !thinIdx.isEmpty { msg += "（\(thinIdx.count) 条清单太薄排后）" }
+                Diag.shared.add(msg)
+            } else if !deadNow.isEmpty {
+                // 整批都判不通：这是探活这一刻网络/并发抖了，不能把整台判死，按原序真拉
+                Diag.shared.add("\(ch.name)：探活全部无结论，按原序真拉")
+            }
+        }
+
+        // 「换源」：把列表转一下，从下一条开始试
+        if skipSources > 0 {
+            let k = skipSources % urls.count
+            skipSources = 0
+            if k > 0 { urls = Array(urls[k...]) + Array(urls[..<k]) }
+        }
+        sourceCount = urls.count
+        Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
+
+        for (i, url) in urls.enumerated() {
+            var attempt = 0
+            while attempt < 2 {
+                if gen != playGen || Task.isCancelled { return }
+                attempt += 1
+                // 裸流先 TCP 快探一次端口（0.6 秒）：家宽那批死地址是直接连不上，
+                // 端口不通立刻换下一条，不交给内核干等（以前每条死源白等 4 秒）
+                if Net.isRaw(url) {
+                    let open = await Net.portOpen(url, timeout: 0.6)
+                    if gen != playGen { return }
+                    if !open {
+                        Fast.shared.markBad(ch.id, url)
+                        status = "第 \(i + 1)/\(urls.count) 条端口不通 · 换下一条"
+                        Diag.shared.add("\(ch.name)：裸流端口不通（第 \(i + 1)/\(urls.count) 条）→ 换下一条")
+                        break
+                    }
+                }
+                if gen != playGen { return }
+                sourceIndex = i
+                status = "第 \(i + 1)/\(urls.count) 条 · 第 \(attempt) 次连接"
+                engine.load(url: url)
+                // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
+                // 大批能播的台就是这么被判死的（快探仍在，明确死源 1 秒内就跳）
+                // 网关入口实测 302+首字节约 2 秒：10 秒足够判这一轮，不必让用户盯黑屏等 15 秒
+                let budget: Double
+                if slowSet.contains(url) {
+                    // 8K 这类高码率源首帧就是十几秒，预算给够再判
+                    budget = attempt == 1 ? 16.0 : 12.0
+                } else if Net.isRaw(url) {
+                    // 实测辽宁影视剧这条家宽转发裸流，首帧要 11.9 秒才出来（1920×1080，
+                    // 拉的是真流，不是死源）。以前给 8 秒，等于把能播的台自己判超时跳掉 ——
+                    // 用户看到的就是「辽宁区怎么点都是黑的」。
+                    budget = attempt == 1 ? 14.0 : 10.0
+                } else if Net.isDynamic(url) {
+                    // 网关转发源（live.php?id=&s=）实测首帧 3.5~21 秒，普遍 5~9 秒才出画面。
+                    // 以前给 10 秒，边界上那些 9.6~10.4 秒的台每回都被判超时跳走 ——
+                    // 用户看到的就是「明明有流，一进去就黑、接着换台」。给 12 秒留出余量。
+                    budget = attempt == 1 ? 12.0 : 9.0
+                } else {
+                    // 4.5 秒：HLS 首帧实测 2.2~3.4 秒（切片没下完就没有画面，这是物理下限）。
+                    // 出画判定现在改成「本代 VIDEO_RECONFIG 之后才算」，比过去严谨，
+                    // 边界上那些 3.4~4.0 秒的台不能再卡在 4.0 秒被误杀；死源仍 4.5 秒就跳。
+                    budget = attempt == 1 ? 4.5 : 3.5
+                }
+                // 后面还有备胎时才并行探活：源站明确死了就跳，别白等
+                let r = await waitFirstFrame(gen, url: url,
+                                             timeout: budget,
+                                             quickProbe: urls.count > 1 && !Net.isRaw(url))
+                if gen != playGen { return }
+                if !r.got {
+                    // 只有「内核明确报错」才拉黑；探活判的只跳这一条，不写 25 分钟黑名单 ——
+                    // 探活那一下说明不了源真的死了（成人线 302 / 并发被打回 5xx / 网络抖都算），
+                    // 上一版成人 32 台就是被探活写进黑名单后整区全灭。
+                    if r.dead && !r.byProbe {
+                        Fast.shared.markBad(ch.id, url)
+                    }
+                    if gen != playGen { return }
+                    Diag.shared.add("\(ch.name)：第 \(i + 1) 条没出画面（\(r.dead ? "明确不通" : "超时")），自动跳下一条")
+                    break
+                }
+                Fast.shared.remember(ch.id, url)
+                status = "播放中 · 第 \(i + 1)/\(urls.count) 条"
+                Diag.shared.add("\(ch.name)：出画面 ✔（第 \(i + 1)/\(urls.count) 条）")
+                let st = await monitor(gen)
+                if gen != playGen { return }
+                if st == .alive { return }
+                if st == .badQuality {
+                    // 花屏：能出画面但画面是烂的。有下一条就换，没有就留着播 ——
+                    // 绝不能把用户按在黑屏上，也不能让他一直盯绿块。
+                    Fast.shared.markBad(ch.id, url, kind: "quality")
+                    if i + 1 < urls.count {
+                        status = "这条画面花 · 自动换下一条"
+                        Diag.shared.add("\(ch.name)：第 \(i + 1)/\(urls.count) 条花屏 → 换下一条")
+                        break
+                    }
+                    status = "播放中 · 这台线路都偏花"
+                    Diag.shared.add("\(ch.name)：全部线路都有花屏，留在最后一条继续播")
+                    return
+                }
+                Fast.shared.markBad(ch.id, url)
+                Diag.shared.add("\(ch.name)：断流")
+                if attempt < 2 {
+                    status = "断流，原地重连同一条"
+                    continue
+                }
+                break
+            }
+        }
+
+        if gen != playGen { return }
+
+        // 全都不通时，先把这台的网关地址作废、现问一个当前 key 再试一次。
+        // 成人台每台只有这一个入口，拿 15 分钟前的地址重试一百次也是同一条死链。
+        if !gwDropped, let gw = ch.gw, !gw.isEmpty {
+            gwDropped = true
+            GwResolver.shared.drop(gw)
+            Diag.shared.add("\(ch.name)：全都不通 → 丢掉网关旧地址，现问一次")
+            status = "重新问网关要当前地址…"
+            if let fresh = await GwResolver.shared.resolveWithin(gw, seconds: 5) {
+                if gen != playGen { return }
+                Fast.shared.clearBads(for: ch.id)
+                engine.load(url: fresh)
+                let w = await waitFirstFrame(gen, url: fresh, timeout: 7.0, quickProbe: true)
+                if gen != playGen { return }
+                if w.got {
+                    Fast.shared.remember(ch.id, fresh)
+                    status = "播放中 · 网关当前地址"
+                    Diag.shared.add("\(ch.name)：出画面 ✔（网关新地址）")
+                    let st = await monitor(gen)
+                    if gen != playGen { return }
+                    if st == .alive { return }
+                }
+            }
+        }
+
+        if gen != playGen { return }
+        // 线上清单要是真换了地址，就跟一次（有明确状态提示，不是莫名重开）
+        if await refreshThenReplay(ch, gen) { return }
+        if gen != playGen { return }
+        // 但不再按 12/24 秒自己定时重跑。
+        //
+        // 以前这里排两轮自动重试：用户停在黑屏上，几十秒后画面突然自己重连一次又失败 ——
+        // 看到的就是「没人动它，画面自己在闪」。源站这会儿没给数据，隔几秒再试还是同一条死链。
+        // 现在把话说清楚，让用户按「换源」或点别的台，由他决定什么时候再试。
+        status = "这台这会儿源站没给数据 · 点「换源」或换台再试"
+        Diag.shared.add("\(ch.name)：所有候选都不通，停在这里等用户操作")
+    }
+
+    private struct FrameWait {
+        var got: Bool
+        /// 明确判死（源站连不上 / 非 2xx / 回错误页）。超时只是慢，不算死。
+        var dead: Bool
+        /// 是「探活判死」，不是内核报错：只跳过这一条，不写 25 分钟黑名单
+        var byProbe: Bool = false
+    }
+
+    /// 等第一帧。head 探活与起播并行：源站真死了不用等满预算。
+    private func waitFirstFrame(_ gen: Int, url: String, timeout: Double, quickProbe: Bool) async -> FrameWait {
+        let flag = ProbeFlag()
+        var probe: Task<Void, Never>?
+        if quickProbe {
+            probe = Task.detached {
+                // 只有「明确死」才提前跳。以前 1.4 秒没数据就算死，
+                // 成人线首字节 1.6~6.6 秒的台全被误杀（24/32 台其实能播）。
+                //
+                // 现在再加一道：**一次探活回 dead 不算数，间隔 0.5 秒再探一次，两次都 dead 才跳。**
+                // 实测一次探活在 iOS 上会被这些情况打成 dead：源站被并发探活打到回 5xx、
+                // 网关 302 正好落到一个当下 502 的地址、网络抖一下。日志里成人 32 台
+                // 点开就被「探活判定这条明确不通，直接跳」全灭，就是这一刀太快。
+                let v1 = await HeadProbe.shared.judge(url, timeout: 4.0)
+                if v1 == .dead && !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    if Task.isCancelled { return }
+                    let v2 = await HeadProbe.shared.judge(url, timeout: 4.0)
+                    if v2 == .dead { flag.trip() }
+                }
+            }
+        }
+        defer { probe?.cancel() }
+
+        var waited = 0.0
+        while waited < timeout {
+            if gen != playGen || Task.isCancelled { return FrameWait(got: false, dead: false) }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            waited += 0.2
+            if engine.videoWidth > 0 { return FrameWait(got: true, dead: false) }
+            if !engine.failed.isEmpty { return FrameWait(got: false, dead: true) }
+            if flag.tripped {
+                Diag.shared.add("探活判定这条明确不通（连续两次），直接跳")
+                return FrameWait(got: false, dead: true, byProbe: true)
+            }
+        }
+        return FrameWait(got: false, dead: false)
+    }
+
+    /// 播放中盯流：报错立刻算断；画面没了 8 秒才算断（以前 20 秒，用户看到的是一大片黑）
+    private enum LiveState {
+        case alive
+        /// 断流 / 黑屏
+        case dropped
+        /// 有画面但一直在花（解码层持续报坏帧）
+        case badQuality
+    }
+
+    private func monitor(_ gen: Int) async -> LiveState {
+        var blank = 0.0
+        var bufferedWait = 0.0
+        var qualityFlagged = false
+        while gen == playGen && !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if gen != playGen || Task.isCancelled { return .alive }
+            // 用户按了暂停：播放位置本来就不动，不能当成卡死
+            if engine.paused { blank = 0; bufferedWait = 0; continue }
+            if !engine.failed.isEmpty { return .dropped }
+            if engine.videoWidth == 0 {
+                blank += 0.5
+                // 出过画面之后黑屏 5 秒就换源。以前给 8 秒，加上后面还要重试一轮，
+                // 用户看到的是「黑了半天才动」。内核自己会先原地重连，这里是最后兜底。
+                if blank > 5 { return .dropped }
+            } else {
+                blank = 0
+                // **缓冲中不算卡死**。内核 paused-for-cache 说明它在等下一片数据，
+                // 播放位置本来就不往前走。以前这里一刀切「10 秒没进展就判断流」，
+                // 央视那批一片 5.4MB 的源一缓冲就中招 —— 判断流 → 原地重连 →
+                // 正好退回十几秒前重播，于是「播十秒卡一下、反复同一段」。
+                // 现在给缓冲 25 秒的宽限，只有「明明没在缓冲、位置却 20 秒不动」才算真冻住。
+                if engine.buffering {
+                    bufferedWait += 0.5
+                    if bufferedWait > 25 { return .dropped }   // 真下不动，换源
+                    continue
+                }
+                bufferedWait = 0
+                if Date().timeIntervalSince(engine.lastProgress) > 20 { return .dropped }
+                if engine.badQuality && !qualityFlagged {
+                    qualityFlagged = true
+                    return .badQuality
+                }
+            }
+        }
+        return .alive
+    }
+
+    private func scheduleRetry(_ ch: ChannelDTO, _ gen: Int) {
+        guard retryRound < 2 else { return }
+        retryRound += 1
+        let wait = retryRound * 12
+        status = "这台这会儿源站没给数据 · \(wait) 秒后自动再看一次"
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+            guard let self, gen == self.playGen else { return }
+            // 重试前把这台的判死全清掉，否则还是撞黑名单
+            Fast.shared.clearBads(for: ch.id)
+            await self.run(ch, gen)
+        }
+    }
+
+    /// 全源都不通时自己去看线上有没有换地址（6 小时最多一次），不用用户手动点「检查更新」
+    @discardableResult
+    private func maybeRefreshRemote(_ ch: ChannelDTO) async -> Bool {
+        guard !refreshing else { return false }
+        // 以前这里卡 6 小时：一小时内点十几次都是同一批死地址，用户看到的就是「永远播不出来」。
+        // 现在 60 秒冷却 —— 源站一换地址，下一次点开就跟上。
+        let since = Date().timeIntervalSince(Prefs.remoteTriedAt)
+        guard since > 60 else { return false }
+        refreshing = true
+        Prefs.remoteTriedAt = Date()
+        defer { refreshing = false }
+        guard let remote = await SourceRepo.fetchRemote() else { return false }
+        if remote.version >= playlist.version {
+            if remote.version > playlist.version {
+                playlist = remote
+                Diag.shared.add("线上清单已自动更新 v\(remote.version) · \(channels.count) 台")
+            }
+            return true
+        }
+        return false
+    }
+
+    /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
+    /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
+    @discardableResult
+    private func refreshThenReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
+        guard await maybeRefreshRemote(ch) else { return false }
+        guard gen == playGen else { return true }
+        guard let fresh = channels.first(where: { $0.id == ch.id })
+                ?? channels.first(where: { $0.name == ch.name }) else { return false }
+        let oldURLs = Set(ch.sources.compactMap { $0.url })
+        let newURLs = Set(fresh.sources.compactMap { $0.url })
+        guard oldURLs != newURLs || (fresh.gw ?? "") != (ch.gw ?? "") else {
+            Diag.shared.add("\(ch.name)：线上清单没换地址，不原地空转")
+            return false
+        }
+        Fast.shared.clearBads(for: ch.id)
+        status = "线上已换地址，按最新源重开"
+        Diag.shared.add("\(ch.name)：线上地址有变化，按最新源重开")
+        play(fresh)
+        return true
+    }
+
+    /// 候选线路（顺序就是优先级）：
+    /// 1. 网关此刻解析好的直链（少了 302 一跳，实测首字节 0.06~0.26 秒）
+    /// 2. 清单里当天实测过的直链；标了「待测」的垫到最后
+    /// 3. 网关动态入口（网关自己 302 到当前有效地址）—— 兜底，**永远不空**
+    ///
+    /// 三条铁律（都是这轮踩出来的）：
+    /// · 动态入口不受黑名单约束：成人区 32 台每台只有一个入口，过滤掉就是「没有可用地址」；
+    /// · 不为解析把用户挂住：以前最多等 1.2 秒，成人线实测网关 0.9~8.9 秒，等于白等；
+    /// · 候选永远不该为空：只要这台有网关号，就一定有一条入口可试。
+    /// 辽宁这批裸流全是坏的（10 秒只解出 78 帧 / 该 250 帧），清单已按实测质量重排；花屏的排最后。
+    private func candidates(_ ch: ChannelDTO) async -> [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+
+        func push(_ raw: String?, force: Bool = false) {
+            guard var u = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty else { return }
+            if u.hasPrefix("https://") && u.contains("ezzgz.cn") {
+                u = "http://" + String(u.dropFirst(8))
+            }
+            guard u.hasPrefix("http://") || u.hasPrefix("https://") else { return }
+            if seen.contains(u) { return }
+            if !force && !Net.isDynamic(u) && Fast.shared.isBad(u) { return }
+            seen.insert(u)
+            out.append(u)
+        }
+
+        // 1 网关解析好的直链（预热已提前问过；没有就后台补一次，不作阻塞）
+        if let gw = ch.gw, !gw.isEmpty {
+            if let c = GwResolver.shared.cached(gw) {
+                push(c)
+            } else {
+                Task { _ = await GwResolver.shared.resolve(gw) }
+            }
+        }
+
+        // 2 清单直链：已验/实测优先，标「待测」的垫后（那是没验证过的，先别拿它当第一条）
+        var ranked: [(url: String, rank: Int, idx: Int)] = []
+        for (i, s) in ch.sources.enumerated() {
+            guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
+            // 本机没有 IPv6 就别拿它的地址去撞：连不上还白占一截超时
+            if s.ipv6 == true && !Net6.available { continue }
+            let label = s.label ?? ""
+            let rank: Int
+            if s.ipv6 == true {
+                rank = 1                      // 有 IPv6 时正常参与，实测过的直链仍排它前面
+            } else if label.contains("待测") {
+                rank = 2
+            } else if label.contains("已验") || label.contains("实测") || label.contains("网关直链") || label.contains("网关入口") {
+                rank = 0
+            } else {
+                rank = 1
+            }
+            // 花屏的源再往后放一格：用户宁可换一条慢的，也不要满屏绿块
+            let q = Fast.shared.isBadQuality(raw) ? 10 : 0
+            // 薄清单（只剩 2~3 片）播十秒就过期、时间戳一跳就顿，和花屏同等靠后
+            let tn = Fast.shared.isThin(raw) ? 9 : 0
+            ranked.append((raw, rank + q + tn, i))
+        }
+        var plain = ranked
+            .sorted { a, b in a.rank == b.rank ? a.idx < b.idx : a.rank < b.rank }
+            .map { $0.url }
+
+        for u in plain { push(u) }
+
+        // 3 网关动态入口：兜底，不受黑名单约束，保证「有网关号就一定有条路可试」
+        if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) {
+            push(line, force: true)
+        }
+
+        // 全被黑名单过滤光了（同一台反复失败）→ 忽略黑名单重铺一遍，绝不返回空
+        if out.isEmpty {
+            for src in ch.sources {
+                if let raw = src.url { push(raw, force: true) }
+            }
+            if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) { push(line, force: true) }
+        }
+
+        // 避免无限长：最多 6 条
+        return Array(out.prefix(6))
+    }
+}

@@ -68,11 +68,57 @@ enum Net {
 
     /// 三态判定：活 / 明确死 / 不确定（慢）。
     /// 只有「明确死」才允许拉黑，慢的留着当候选 —— 成人线首字节 1.6~6.6 秒，一刀切会误杀大半。
-    static func judge(_ url: String, httpTimeout: Double = 4.0) async -> Verdict {
+    ///
+    /// `gateWait`：这台机器正被别的探活占用时最多等多久（秒）。预热传大值、起播传小值。
+    static func judge(_ url: String, httpTimeout: Double = 4.0, gateWait: Double = 1.2) async -> Verdict {
         if isRaw(url) {
-            return await portOpen(url, timeout: 0.8) ? .alive : .dead
+            let key = hostKey(url)
+            let owned = await HostGate.shared.acquire(key, maxWait: gateWait)
+            let ok = await portOpen(url, timeout: 0.8)
+            if owned { await HostGate.shared.release(key) }
+            return ok ? .alive : .dead
         }
-        return await HeadProbe.shared.judge(url, timeout: httpTimeout)
+        return await HeadProbe.shared.judge(url, timeout: httpTimeout, gateWait: gateWait)
+    }
+
+    /// 探活的分组键：同一个 host:port 算作同一台机器
+    static func hostKey(_ url: String) -> String {
+        guard let u = URL(string: url), let h = u.host, !h.isEmpty else { return url }
+        if let p = u.port { return "\(h):\(p)" }
+        return h
+    }
+
+    /// 同一台机器同一时刻只放一个探活请求，不同机器照旧并行。
+    ///
+    /// 为什么必须加这道闸：实测那个辽宁组播代理（116.2.161.99:4010）一台机器上
+    /// 挂了 31 条源，进区预热会同时打它 3~5 路 —— 并发 8 时 14 条里丢了 7 条，
+    /// 串行重测 13 条全是活的（同一个地址在一组判活、另一组判死，铁证是挤的）。
+    /// 被挤掉的那条起播时还要再试一遍，用户体感就是「点开慢、先黑一下」。
+    /// 拿到独占返回 true（用完必须 release）；等满仍拿不到就返回 false 直接放行，
+    /// 宁可按「慢」处理，也不能把播放卡在排队上。
+    actor HostGate {
+        static let shared = HostGate()
+        private var busy: Set<String> = []
+
+        func acquire(_ key: String, maxWait: Double) async -> Bool {
+            if !busy.contains(key) {
+                busy.insert(key)
+                return true
+            }
+            var waited = 0.0
+            while waited < maxWait {
+                try? await Task.sleep(nanoseconds: 40_000_000)
+                if Task.isCancelled { return false }
+                waited += 0.04
+                if !busy.contains(key) {
+                    busy.insert(key)
+                    return true
+                }
+            }
+            return false
+        }
+
+        func release(_ key: String) { busy.remove(key) }
     }
 
     /// 只判生死、最少次，好几次回调只算一次

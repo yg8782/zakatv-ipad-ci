@@ -189,7 +189,7 @@ final class LiveStore: ObservableObject {
             if n >= cap { break }
             n += 1
             if Fast.shared.isBad(u) { continue }
-            switch await Net.judge(u) {
+            switch await Net.judge(u, gateWait: 25.0) {
             case .alive:
                 Fast.shared.remember(ch.id, u)
                 Diag.shared.add("预热命中 \(ch.name) · \(u)")
@@ -309,7 +309,7 @@ final class LiveStore: ObservableObject {
             let head = Array(urls.prefix(6))
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
-                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.2)) }
+                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.2, gateWait: 0.35)) }
                 }
                 var out: [(Int, HeadProbe.Scan)] = []
                 for await v in grp { out.append(v) }
@@ -515,11 +515,11 @@ final class LiveStore: ObservableObject {
                 // 实测一次探活在 iOS 上会被这些情况打成 dead：源站被并发探活打到回 5xx、
                 // 网关 302 正好落到一个当下 502 的地址、网络抖一下。日志里成人 32 台
                 // 点开就被「探活判定这条明确不通，直接跳」全灭，就是这一刀太快。
-                let v1 = await HeadProbe.shared.judge(url, timeout: 4.0)
+                let v1 = await HeadProbe.shared.judge(url, timeout: 4.0, gateWait: 0.35)
                 if v1 == .dead && !Task.isCancelled {
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     if Task.isCancelled { return }
-                    let v2 = await HeadProbe.shared.judge(url, timeout: 4.0)
+                    let v2 = await HeadProbe.shared.judge(url, timeout: 4.0, gateWait: 0.35)
                     if v2 == .dead { flag.trip() }
                 }
             }

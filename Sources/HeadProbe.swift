@@ -47,22 +47,30 @@ final class HeadProbe {
         await judge(urlString, timeout: timeout) == .alive
     }
 
-    func judge(_ urlString: String, timeout: Double = 4.0) async -> Verdict {
-        await scan(urlString, timeout: timeout).verdict
+    func judge(_ urlString: String, timeout: Double = 4.0, gateWait: Double = 1.2) async -> Verdict {
+        await scan(urlString, timeout: timeout, gateWait: gateWait).verdict
     }
 
     /// 起播前并行探活用这个：一次请求同时回答「这一刻有没有数据」和「清单够不够厚」
-    func scan(_ urlString: String, timeout: Double = 4.0) async -> Scan {
+    ///
+    /// `gateWait`：同一台机器正被别的探活占用时最多排队多久。见 `Net.HostGate`。
+    func scan(_ urlString: String, timeout: Double = 4.0, gateWait: Double = 1.2) async -> Scan {
         guard let url = URL(string: urlString) else {
             return Scan(verdict: .dead, segments: nil)
         }
+        // 同一台机器串行：那台辽宁组播代理一台机器上挂 31 条源，
+        // 进区预热并发打过去会把彼此挤成「超时」，串行重测又全是活的。
+        let key = Net.hostKey(urlString)
+        let owned = await Net.HostGate.shared.acquire(key, maxWait: gateWait)
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
         // 以前带 Range: bytes=0-1 去探。实测有一批源站对 Range 请求直接回 416 / 空 body，
         // 被判成「明确不通」——日志里成片「探活判定这条明确不通」，底下那条源其实拉得动。
         // 现在按普通 GET 要第一包，拿到数据就断，代价只有几十 KB。
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
-        return await One(url: req, timeout: timeout, countSegments: true).start()
+        let out = await One(url: req, timeout: timeout, countSegments: true).start()
+        if owned { await Net.HostGate.shared.release(key) }
+        return out
     }
 
     private final class One: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
