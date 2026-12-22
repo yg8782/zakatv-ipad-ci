@@ -1,0 +1,27 @@
+name: Probe tw3
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'probe/urls_tw3.txt'
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg curl
+      - name: probe
+        run: |
+          python3 probe/probe4.py probe/urls_tw3.txt 2 8 2>&1 | tail -30
+      - name: save
+        if: always()
+        run: |
+          git config user.name ci; git config user.email ci@local
+          cp probe/urls_tw3.txt.result.json probe/result_tw3.json 2>/dev/null || true
+          git add -f probe/result_tw3.json 2>/dev/null || true
+          git commit -q -m "tw3 result $(date -u +%H%M)" 2>/dev/null || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main 2>/dev/null; git push -q 2>/dev/null && break; sleep 5; done
