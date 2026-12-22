@@ -10,8 +10,16 @@ import Network
 enum Net {
 
     /// 裸流（TS 组播转单播）地址
+    ///
+    /// 除 `/rtp/` 那批组播转单播，**直连的 `.ts`（Xtream 面板 `/live/user/pass/12345.ts`）也算裸流**：
+    /// 它不是 HLS，没有清单，内核得先探到参数集才出画面。实测台湾这批面板 `.ts`
+    /// 首帧要 3.1~6.7 秒（三立都會台 6.72 秒），按 HLS 的 4.5 秒预算判，
+    /// 等于把一半能播的台自己判超时跳掉 —— 用户看到的就是「台湾区有的台点开黑一下就过去」。
+    /// 按裸流走：预算 14 秒、明确按 mpegts 解、坏包丢弃、软解，画面能稳住。
     static func isRaw(_ url: String) -> Bool {
-        url.contains("/rtp/")
+        if url.contains("/rtp/") { return true }
+        let path = url.split(separator: "?").first.map(String.init)?.lowercased() ?? url.lowercased()
+        return path.hasSuffix(".ts") && !path.contains("m3u8")
     }
 
     /// 网关动态入口：`live.php?id=N&s=11` 这种。

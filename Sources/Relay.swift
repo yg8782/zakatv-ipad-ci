@@ -135,7 +135,20 @@ final class PlaylistRelay {
     private static func needsRelay(_ url: String) -> Bool {
         let u = url.lowercased()
         guard u.hasPrefix("http") else { return false }
-        return u.contains("m3u8") || u.contains(".m3u") || u.contains("of-4gtv") || u.contains("playlist")
+        if u.contains("m3u8") || u.contains(".m3u") || u.contains("of-4gtv") || u.contains("playlist") {
+            return true
+        }
+        // 没有扩展名的清单地址（实测 `/163189/cctv1`、`/hls/live` 这类）以前完全不走中继：
+        // 源站给的是 `Content-Type: text/plain`，内核的 hls 解复用器看到「无扩展名 + 非 hls 类型」
+        // 直接判 `Invalid data found when processing input` —— 表现就是点开这个台一直黑，
+        // 换到别的源才出画面。走中继后中继会把类型改成 application/vnd.apple.mpegurl，正常起播。
+        //
+        // 判据只取「最后一段路径里没有点」：裸流/切片地址都带 `.ts` / `.flv` 或
+        // `232.0.0.25:1234` 这种带点的端口段，不会被误拉进中继（中继对非清单响应是
+        // 先等满 9 秒再回 302，真把裸流纳进来等于每次起播多等 9 秒）。
+        let path = u.split(separator: "?").first.map(String.init) ?? u
+        let last = path.split(separator: "/").last.map(String.init) ?? ""
+        return !last.contains(".")
     }
 
     // MARK: - 监听
