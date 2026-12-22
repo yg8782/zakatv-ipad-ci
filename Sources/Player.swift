@@ -154,6 +154,15 @@ final class MPVEngine: ObservableObject {
     /// 音视频时间戳会跳（日志 `Reset playback due to audio timestamp reset`），表现就是一顿一顿。
     private var staleListHits = 0
     private var lastStaleAt = Date.distantPast
+    /// 内核是否正在为缓冲停机（`paused-for-cache`）。
+    ///
+    /// 缓冲时播放位置本来就不往前走 —— 以前 monitor 只认「10 秒没进展=断流」，
+    /// 于是一片 5.4MB 的源一下载跟不上就被判死、原地重连同一条，
+    /// 而重连又正好退回到 10 秒前的画面：用户看到的就是「播十秒卡一下、反复播同一段」。
+    /// 这个标记让上层能区分「在等数据」和「真冻住」。
+    private(set) var buffering = false
+    /// 缓存填充度 0~100（`cache-buffering-state`）。给自检页看，用来分辨慢源。
+    private(set) var bufferPercent = 0
 
     var failToken: Int { failSeq }
 
@@ -210,16 +219,26 @@ final class MPVEngine: ObservableObject {
         mpv_set_option_string(h, "hwdec", "videotoolbox")
         mpv_set_option_string(h, "hwdec-codecs", "h264,hevc,prores")
 
-        // 直播缓存：以前给了 20 秒。直播流一卡就要追回 20 秒的积压，表现就是「卡住就一直卡」，
-        // 追不上还会来回抖。8 秒足够扛家宽抖动，追起来也快。
+        // 直播缓存：以前给了 8 秒。实测央视联通单播那条一片就是 5.4MB / 5 秒，
+        // 8 秒才等于一片半 —— 播到片尾时下一片还在路上，每片边界都顿一下，
+        // 看着就是「播十秒卡一下」。现在给 15 秒（两到三片），
+        // 并且起播先攒够 2 秒再开声，而不是边下边播。
         mpv_set_option_string(h, "cache", "yes")
-        mpv_set_option_string(h, "cache-secs", "8")
-        mpv_set_option_string(h, "demuxer-max-bytes", "64MiB")
-        mpv_set_option_string(h, "demuxer-max-back-bytes", "8MiB")
-        mpv_set_option_string(h, "demuxer-readahead-secs", "8")
+        mpv_set_option_string(h, "cache-secs", "15")
+        mpv_set_option_string(h, "demuxer-max-bytes", "96MiB")
+        mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB")
+        mpv_set_option_string(h, "demuxer-readahead-secs", "15")
         mpv_set_option_string(h, "demuxer-seekable-cache", "yes")
-        mpv_set_option_string(h, "cache-pause-initial", "no")
-        mpv_set_option_string(h, "cache-pause-wait", "1")
+        mpv_set_option_string(h, "cache-pause-initial", "yes")
+        mpv_set_option_string(h, "cache-pause-wait", "2")
+
+        // **这条是「播十秒重播同一段」的根治**。
+        // ffmpeg 的 hls 解复用默认从「清单倒数第 3 片」起播（live_start_index=-3）。
+        // 我们中继给的窗口是滚动累加的连续窗口，倒数第 3 片往往就是 10~15 秒之前的画面；
+        // 于是每次重连（内核自己重连、或上层原地重连）都会退回去把那 10 秒再播一遍 ——
+        // 用户看到的就是「播十秒→回到刚才那段→再播十秒」无限循环。
+        // 设成 1 = 永远从清单最后一片起播，重连也不回退。
+        mpv_set_option_string(h, "hls-live-edge", "1")
 
         mpv_set_option_string(h, "framedrop", "decoder+vo")
         // 直播流的音频时间戳本来就抖（尤其组播转单播）。video-sync=audio 会不停等音频、追音频，
@@ -327,6 +346,10 @@ final class MPVEngine: ObservableObject {
             // 直播流的播放位置一直在往前走；它停住 = 真卡死。
             // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
             let pos = self.getDouble(h, "time-pos")
+            // 缓冲态：paused-for-cache=1 表示内核自己停了在等数据（不是卡死）；
+            // cache-buffering-state 是百分数，给自检页看「这条源下不动」还是「真冻住」。
+            let bufPct = Int(self.getInt(h, "cache-buffering-state"))
+            let waiting = self.getInt(h, "paused-for-cache") != 0
             // 内核自己报的「当前装载的文件」。`loadfile` 是异步的：下发之后到真正切流之间，
             // time-pos / dwidth 读到的**全是上一条流的**。不核对这一点，
             // 换台瞬间就会拿上一台的分辨率和进度当这一台用 ——
@@ -334,25 +357,27 @@ final class MPVEngine: ObservableObject {
             // 这一台永远等不到断流」。这一代起播一律以 path 对上为准。
             let cur = self.getString(h, "path") ?? ""
             DispatchQueue.main.async {
+                self.bufferPercent = max(0, min(100, bufPct))
+                self.buffering = waiting
                 // path 对不上 = 内核还没切到这一代（或者根本没有 path 属性，老内核按可用处理）
                 // 注意：内核报的 path 是我们真正下发的地址 —— 需要中继改写的源
                 // （台湾那批相对地址）下发的是 `http://127.0.0.1:port/pl/<id>`，不是原始地址。
                 // 所以拿 wrap(uiURL) 再算一次（同源同 id，幂等）来比。
                 let expect = PlaylistRelay.shared.wrap(self.uiURL)
                 let sameFile = cur.isEmpty || cur == self.uiURL || cur == expect
+                // 播放位置真的在往前走 —— 这一条**不受 path 影响**。
+                // path 只用来判断「这是不是这一代」，绝不能拿它挡进度计时：
+                // 源站 302 到 CDN、或内核对地址做了归一化时 path 永远对不上，
+                // 那样 lastProgress 会永远冻住 → 10 秒后被判断流 → 原地重连 → 退回重播。
+                if pos > 0,
+                   self.lastPos < 0
+                    || pos > self.lastPos + 0.04
+                    || pos < self.lastPos - 1.0 {
+                    self.lastPos = pos
+                    self.lastProgress = Date()
+                }
                 if sameFile {
                     if self.reconfigPending { self.frameReady = true; self.reconfigPending = false }
-                    // 卡死判定只认「播放位置真的变了」。以前这里只要有尺寸就顺手把
-                    // lastProgress 刷成现在（见 applyResolution），于是画面冻住时
-                    // 计时器永远被重置 —— monitor 里那条「12 秒没进展就换源」等于永不触发，
-                    // 用户看到的是画面定格、程序却以为在播。
-                    if pos > 0,
-                       self.lastPos < 0
-                        || pos > self.lastPos + 0.04
-                        || pos < self.lastPos - 1.0 {
-                        self.lastPos = pos
-                        self.lastProgress = Date()
-                    }
                     // 兜底：极少数情况下 VIDEO_RECONFIG 没投递到（内核刚起、事件被合并），
                     // load 过去 1.5 秒且位置在走、且内核报的确实已经是这一代，就认它出画。
                     if !self.frameReady, pos > 0,
@@ -669,9 +694,19 @@ final class MPVEngine: ObservableObject {
         // 用户看到的就是画面一直在闪。现在改成：不清状态、不换台，原地把同一条流重新接上。
         if hadPicture {
             let now = Date()
-            if now.timeIntervalSince(lastSoftAt) > 2.0, softReconnects < 6 {
+            // **缓冲中绝不重连。**
+            // 内核 paused-for-cache 说明它只是在等下一片数据，重连不但会把已经下好的缓存扔掉，
+            // 还会让 ffmpeg 从清单起点重新起播 —— 正好退回十几秒前，把刚看过的画面再播一遍。
+            // 用户看到的就是「播十秒卡一下、反复同一段」。
+            if buffering {
+                Diag.shared.addThrottled("缓冲中（等数据），不重连 · \(u)", key: "softbuf", seconds: 5)
+                return
+            }
+            if now.timeIntervalSince(lastSoftAt) > 3.0, softReconnects < 6 {
                 lastSoftAt = now
                 softReconnects += 1
+                // 重连之后给新一轮判死预算，否则刚连上就被上一轮的计时器判死
+                lastProgress = now
                 Diag.shared.addThrottled("断了一下，原地重连（第 \(softReconnects) 次）· \(u)",
                                          key: "softdrop", seconds: 3)
                 core.async { [weak self] in

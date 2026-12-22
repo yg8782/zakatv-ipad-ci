@@ -552,12 +552,13 @@ final class LiveStore: ObservableObject {
 
     private func monitor(_ gen: Int) async -> LiveState {
         var blank = 0.0
+        var bufferedWait = 0.0
         var qualityFlagged = false
         while gen == playGen && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if gen != playGen || Task.isCancelled { return .alive }
             // 用户按了暂停：播放位置本来就不动，不能当成卡死
-            if engine.paused { blank = 0; continue }
+            if engine.paused { blank = 0; bufferedWait = 0; continue }
             if !engine.failed.isEmpty { return .dropped }
             if engine.videoWidth == 0 {
                 blank += 0.5
@@ -566,9 +567,18 @@ final class LiveStore: ObservableObject {
                 if blank > 5 { return .dropped }
             } else {
                 blank = 0
-                // 有画面之后判「卡死」看播放位置有没有往前走，不再看尺寸清零。
-                // 源断一下内核自己会重连，这里给 10 秒，免得一断就整台重开（画面三秒一闪）。
-                if Date().timeIntervalSince(engine.lastProgress) > 10 { return .dropped }
+                // **缓冲中不算卡死**。内核 paused-for-cache 说明它在等下一片数据，
+                // 播放位置本来就不往前走。以前这里一刀切「10 秒没进展就判断流」，
+                // 央视那批一片 5.4MB 的源一缓冲就中招 —— 判断流 → 原地重连 →
+                // 正好退回十几秒前重播，于是「播十秒卡一下、反复同一段」。
+                // 现在给缓冲 25 秒的宽限，只有「明明没在缓冲、位置却 20 秒不动」才算真冻住。
+                if engine.buffering {
+                    bufferedWait += 0.5
+                    if bufferedWait > 25 { return .dropped }   // 真下不动，换源
+                    continue
+                }
+                bufferedWait = 0
+                if Date().timeIntervalSince(engine.lastProgress) > 20 { return .dropped }
                 if engine.badQuality && !qualityFlagged {
                     qualityFlagged = true
                     return .badQuality

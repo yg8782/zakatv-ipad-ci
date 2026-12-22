@@ -34,9 +34,6 @@ import Foundation
 final class PlaylistRelay {
     static let shared = PlaylistRelay()
 
-    /// 滚动窗口片数。60 秒足够覆盖播放器的预读与重读间隔，又不会让历史片段过期 404。
-    private static let windowCap = 12
-
     private let lock = NSLock()
     private var upstream: [String: String] = [:]
     private var idByURL: [String: String] = [:]
@@ -46,13 +43,45 @@ final class PlaylistRelay {
     private var listenFD: Int32 = -1
 
     /// 每个清单的滚动窗口
+    ///
+    /// **对齐靠源站自己的 `#EXT-X-MEDIA-SEQUENCE`，不靠地址去重。**
+    /// 有限实测（2026-12-22）：
+    /// · 央视联通单播：`MEDIA-SEQUENCE:8460622`，片段 `live_1018_1_8460618.ts`
+    /// · 台湾 4gtv 镜像：`MEDIA-SEQUENCE:245017873`，片段是
+    ///   `/proxy/ts?url=...CTINews_1_245017873.ts%3Fhdnts%3Dexp...`
+    /// 后者的路径永远是 `/proxy/ts`，片号藏在 query 里 —— 所以「按地址去重」和
+    /// 「按去掉 query 的地址去重」都会失准：前者遇到 token 变化就把同一片当新片反复累加
+    /// （表现「反复播同一个画面」），后者把整批当成无法区分。
+    /// 序号是源站唯一稳定的东西，用它做游标，两种源都能对。
     private struct Rolling {
+        /// 每片对应的源站媒体序号（没有序号的源用本地递增假序号）
+        var seqs: [Int] = []
         var segs: [String] = []
         var durations: [String] = []
-        var seen: Set<String> = []
+        /// 输出给播放器的媒体序号：等于「已经被挤出去的片数」
         var mediaSeq: Int = 0
     }
     private var rolling: [String: Rolling] = [:]
+
+    /// 窗口上限：按「时间」而不是「片数」定。
+    ///
+    /// 以前固定 12 片。片长 5 秒时就是 60 秒的窗口 —— 源站一般只留 15~30 秒，
+    /// 窗口前半截的地址其实已经被源站删了（404）；播放器一旦从窗口头部起播或回退，
+    /// 就会连撞几片 404 卡在那儿。现在按 45 秒封顶、至少留 6 片，
+    /// 片长 5 秒给 9 片、片长 10 秒给 6 片，够播放器预读又不带死链。
+    private static let windowMaxSec = 45.0
+    private static let windowMinSegs = 6
+
+    /// 清单缓存：ffmpeg 歇一会儿就重读一次清单，每次都同步打上游会让片边界顿一下。
+    /// 1.2 秒内的重复请求直接回缓存 —— 直播清单 1.2 秒内本来也不会变。
+    private struct CacheEntry {
+        var at = Date.distantPast
+        var body = Data()
+        var type = "application/vnd.apple.mpegurl"
+        var status = 200
+        var redirect: String?
+    }
+    private var cache: [String: CacheEntry] = [:]
 
     private let session: URLSession
 
@@ -191,6 +220,20 @@ final class PlaylistRelay {
         r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
+        // 1.2 秒内重读直接回缓存：ffmpeg 解析完清单、拉完片就会再来问一次，
+        // 每次都同步打上游的话，片与片之间就多出一次往返 —— 用户感觉就是「一片卡一下」。
+        lock.lock()
+        let hit = cache[id]
+        lock.unlock()
+        if let hit, Date().timeIntervalSince(hit.at) < 1.2 {
+            if let to = hit.redirect {
+                replyRedirect(fd, to)
+            } else {
+                reply(fd, hit.status, hit.type, hit.body)
+            }
+            return
+        }
+
         let sem = DispatchSemaphore(value: 0)
         var body = Data()
         var finalURL = u
@@ -212,6 +255,10 @@ final class PlaylistRelay {
         if !looksPlaylist {
             // 不是列表：把最终地址交回内核，它自己去拉（不在这里转发大文件）
             if (200..<400).contains(status) {
+                lock.lock()
+                cache[id] = CacheEntry(at: Date(), body: Data(), type: "text/plain", status: 302,
+                                       redirect: finalURL.absoluteString)
+                lock.unlock()
                 replyRedirect(fd, finalURL.absoluteString)
             } else {
                 reply(fd, 502, "text/plain", Data("upstream \(status)".utf8))
@@ -222,7 +269,16 @@ final class PlaylistRelay {
         let fixed = rewrite(text, base: finalURL, id: id)
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
                                 key: "relay.\(id)", seconds: 5)
-        reply(fd, 200, "application/vnd.apple.mpegurl", Data(fixed.utf8))
+        let payload = Data(fixed.utf8)
+        lock.lock()
+        cache[id] = CacheEntry(at: Date(), body: payload, type: "application/vnd.apple.mpegurl",
+                              status: 200, redirect: nil)
+        if cache.count > 200 {
+            // 别让缓存无限长（每条直播都会反复刷新）
+            for (k, v) in cache where Date().timeIntervalSince(v.at) > 30 { cache.removeValue(forKey: k) }
+        }
+        lock.unlock()
+        reply(fd, 200, "application/vnd.apple.mpegurl", payload)
     }
 
     /// gzip / deflate 兜底解码（部分源站不看 Accept-Encoding 直接压）
@@ -286,6 +342,7 @@ final class PlaylistRelay {
         var isMaster = false
         var targetLine: String?
         var versionLine: String?
+        var sourceSeq: Int?
 
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = String(raw)
@@ -295,7 +352,12 @@ final class PlaylistRelay {
 
             // 这几行最后统一重写（媒体序号必须由中继自己发，见类注释）
             if t.hasPrefix("#EXTM3U") { continue }
-            if t.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") { continue }
+            if t.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") {
+                // 只在「按指纹区分不了片段」时才回头用它（见下面 useRaw 分支）
+                sourceSeq = Int(t.dropFirst("#EXT-X-MEDIA-SEQUENCE:".count)
+                    .trimmingCharacters(in: .whitespaces)) ?? sourceSeq
+                continue
+            }
             if t.hasPrefix("#EXT-X-DISCONTINUITY-SEQUENCE:") { continue }
             if t.hasPrefix("#EXT-X-ENDLIST") { continue }   // 直播流不能带 ENDLIST
             // 源站标成 VOD 时，播放器读完窗口就认定「播完了」，不会再回来刷新 ——
@@ -360,25 +422,58 @@ final class PlaylistRelay {
             return out.joined(separator: "\n") + "\n"
         }
 
-        // 媒体清单：滚动累加
+        // 媒体清单：按源站媒体序号对齐累加成连续窗口。
+        //
+        // 为什么不用地址去重：台湾 4gtv 那批片段是 `/proxy/ts?url=...245017873.ts`，
+        // 路径固定、片号在 query，还带 CDN 签名。按完整地址去重时，
+        // 签名一变同一片就被当成新片，反复塞进窗口 → 播放器把「同一段画面」当连续片播，
+        // 就是用户说的「反复播同一个画面」。序号是源站唯一稳定的坐标，用它才不会错。
         lock.lock()
         var st = rolling[id] ?? Rolling()
-        for (i, u) in segs.enumerated() where !st.seen.contains(u) {
-            st.segs.append(u)
-            st.durations.append(i < durs.count ? durs[i] : "")
-            st.seen.insert(u)
+
+        // 源站重置过序号（换了会话/重新编码）→ 旧窗口整体作废，从头累积
+        if let base = sourceSeq, let last = st.seqs.last, base < last - 200 {
+            st = Rolling()
+            Diag.shared.addThrottled("源站媒体序号重置（\(last) → \(base)），窗口重来 · \(id)",
+                                     key: "seqreset.\(id)", seconds: 30)
         }
-        if st.segs.count > Self.windowCap {
-            let drop = st.segs.count - Self.windowCap
-            for i in 0..<drop { st.seen.remove(st.segs[i]) }
-            st.segs.removeFirst(drop)
-            st.durations.removeFirst(drop)
-            // 序号严格等于「被挤出去的片数」，和列表一一对应
-            st.mediaSeq += drop
+
+        for (i, u) in segs.enumerated() {
+            // 有源站序号就用它，没有就用本地递增的假序号（保证单调）
+            let s: Int
+            if let base = sourceSeq {
+                s = base + i
+            } else {
+                s = (st.seqs.last ?? 0) + 1
+            }
+            if let last = st.seqs.last, s <= last { continue }   // 这一片已经在窗口里
+            st.seqs.append(s)
+            st.segs.append(u)
+            st.durations.append(i < durs.count && !durs[i].isEmpty ? durs[i] : "#EXTINF:6,")
+        }
+
+        // 按「时间」裁窗口：45 秒封顶、至少留 6 片。
+        // 片长 4~5 秒 → 9~11 片；片长 10 秒 → 6 片。
+        // 窗口短了，播放器回退时撞到「源站已删的过期片」的机会就少。
+        var total = st.durations.reduce(0.0) { $0 + durOf($1) }
+        while st.segs.count > Self.windowMinSegs, total > Self.windowMaxSec {
+            total -= durOf(st.durations[0])
+            st.segs.removeFirst(1)
+            st.seqs.removeFirst(1)
+            st.durations.removeFirst(1)
+            st.mediaSeq += 1
         }
         let snap = st
         rolling[id] = st
         lock.unlock()
+
+        if snap.segs.isEmpty {
+            // 一个片都没收到（源站空清单）：回原样，别给播放器一个空清单
+            var out = ["#EXTM3U", versionLine ?? "#EXT-X-VERSION:3",
+                       targetLine ?? "#EXT-X-TARGETDURATION:6"]
+            out.append(contentsOf: header)
+            return out.joined(separator: "\n") + "\n"
+        }
 
         var out = ["#EXTM3U"]
         out.append(versionLine ?? "#EXT-X-VERSION:3")
@@ -417,5 +512,13 @@ final class PlaylistRelay {
         if s.hasPrefix("http://") || s.hasPrefix("https://") { return s }
         if s.hasPrefix("#") || s.hasPrefix("data:") { return nil }
         return URL(string: s, relativeTo: base)?.absoluteURL.absoluteString
+    }
+
+    /// 从 `#EXTINF:5.0, desc` 里取出秒数
+    private func durOf(_ extinf: String) -> Double {
+        guard let c = extinf.firstIndex(of: ":") else { return 6 }
+        let after = extinf[extinf.index(after: c)...]
+        let num = after.split(separator: ",").first ?? ""
+        return Double(num.trimmingCharacters(in: .whitespaces)) ?? 6
     }
 }

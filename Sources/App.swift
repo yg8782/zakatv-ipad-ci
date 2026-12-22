@@ -95,11 +95,11 @@ struct RootView: View {
     }
 
     private func openGroup(_ g: GroupDTO) {
-        if g.id == "adult", !store.adultUnlocked, !Prefs.adultPass.isEmpty {
+        if g.id.hasPrefix("adult"), !store.adultUnlocked, !Prefs.adultPass.isEmpty {
             passAsk = g
             return
         }
-        if g.id == "adult" { store.adultUnlocked = true }
+        if g.id.hasPrefix("adult") { store.adultUnlocked = true }
         store.selectGroup(g.id)
     }
 }
@@ -128,7 +128,7 @@ struct Sidebar: View {
                             onGroup(g)
                         } label: {
                             HStack(spacing: 6) {
-                                Text(g.id == "adult" ? "🔞" : icon(g.id))
+                                Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
                                     .font(.system(size: 14))
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(g.name)
