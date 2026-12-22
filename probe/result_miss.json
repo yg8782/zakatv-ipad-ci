@@ -1,0 +1,1462 @@
+[
+ {
+  "url": "http://135.148.104.228:19806/e3e4efe5fc44494eac3a307a9ce46027",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.54,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://140.238.155.232:9000/jmsytb.m3u8?c=38",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.54,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://158.101.151.82:9000/jmsytb.m3u8?c=19",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.54,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://205.185.123.236:50089/4gtv-4gtv075/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.54,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://211.23.95.147:18881/live/86_h265.ts",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.54,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://211.72.65.236:8578/.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.54,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://37.27.111.214:8080/live/62/hls.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.29,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://38.207.160.104:11012/live.php?date=231119&id=mnews",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.24,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=4&s=3",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.62,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "http://47.239.163.171/HDTV/QQ群1047470024.php?id=46",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.05,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://49.232.143.177:80/pyxg/hmy.php?id=鏡新聞&key=***",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 2.48,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://4gtv.cnlive.club/channel/351c8485/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.99,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://8.137.59.151:3000/laoshu.php?key=6674&id=32",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.57,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://a03.icqii.com/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.53,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "http://atryffad.usa3.345123.xyz/jrw.php?id=152",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.37,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "http://bear.serv00.net/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 40.03,
+  "wh": "",
+  "err": "ffmpeg timeout",
+  "mb": 0.0
+ },
+ {
+  "url": "http://debian.52sw.top:678/play/mt/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.35,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://for40255.sytes.net:8099/tv/iptv/live_4gtv.php?vid=4gtv-4gtv075&nid=268",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.08,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://hk.mushui.tk/mqlive/live.php?ip=211.75.236.187&url=http://211.75.236.187:5003/live1031.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.18,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://hs.nowtv.lol:80/play/6uBoQI2qNo_pHGAdYc8QhLNcE4ixLVYr1On55MmITK0/ts",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.06,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://jaz9.dsmynas.net:7088/udp/224.1.4.126:11111",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.13,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://ktpremium.world:2095/live/80996723/20332/903164.ts",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 2.1,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://litv.zapi.us.kg/?id=-075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.28,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://livetv.skycf.eu.org/live.m3u8?c=10",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.14,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://m.345iptv.com/?act=play&token=20a5079da56f52ac6332530b8ae045bc&tid=gt&id=52",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.44,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "http://php.jdshipin.com:8880/xsj.php?id=mnews",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.32,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv.redrainl.site:9500/live.m3u8?c=27",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.08,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv.tvvboxes.uk/tvbox/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.08,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv543.ddns.net:50007/4gtv-4gtv075/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.04,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://4gtv.mytvsuper.xyz/?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.63,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://cdn.19891230.eu.org/4gtv/4gtv-4gtv075/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.49,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://d36dgdk71xuzzg.cloudfront.net/v1/manifest/3a2ac8e6b6c76471996ebf627393d9c9417a60b6/linetv-6-627778910172-MediaTailor-production/81c30c93-82df-49c9-975c-61a17204cbba/1.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.16,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "https://ec.ltn.com.tw/article/breakingnews/4090641",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.43,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://golang.61073736.repl.co/youtube/5n0y6b0Q25o",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.05,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://ha.msbot.dpdns.org/4gtv_api.php?id=268",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.25,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://hb.msbot.dpdns.org/?id=mnews",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.2,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://imnews.imbc.com/](https://imnews.imbc.com/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 4.94,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://iptv.vip-tptv.xyz/litv.php?id=4gtv-4gtv075$LR•IPV4『线路1』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.04,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://live.iill.top/youtube/@mnews-tw",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.16,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://live.zoomnews.info/live/Zoom_playlist.m3u8$LR•IPV4",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.2,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "https://m.iptv807.com/?act=play&token=20a5079da56f52ac6332530b8ae045bc&tid=gt&id=52",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 3.47,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://m.munhwa.com/mnews/sec_list.html?sec=economy&class=0](https://m.munhwa.com/mnews/sec_list.html?sec=economy&class=0",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 3.85,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://mnews.jtbc.co.kr/](https://mnews.jtbc.co.kr/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 3.95,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://mnews.sbs.co.kr/](https://mnews.sbs.co.kr/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.46,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "https://n.news.naver.com/mnews/article/025/0003328491?sid=103",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.7,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "https://newda.msbot.dpdns.org/ofiii.php?id=mnews",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.2,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://news.pts.org.tw/article/564078",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.45,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://news.tvbs.com.tw/life/4030318)는",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.3,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "https://nextjs.org/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.22,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://raw.githubusercontent.com/ChiSheng9/iptv/master/TV70.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.12,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://tv.iill.top/4gtv/4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.16,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.4gtv.tv/channel/4gtv-4gtv075?set=1&ch=268",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.49,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.facebook.com/mnewsTW/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.54,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.histar.tv/live/mnews",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.17,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.mnews.tw/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.35,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.nownews.com/news/5741021",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.97,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.taiwannews.com.tw/zh/news/5084499",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.15,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "https://yeslivetv.com/channels/mnews/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.3,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "https://yt-stream.livednow.com/stream/5n0y6b0Q25o/master.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 3.34,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://ytb.52sf.ga/jmsytb.m3u8?c=20",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.18,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://ytm2.yuanhsing.cf/mnews.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.16,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://113.125.208.46:2380/js-live-screenshot.gitv.tv/gitv_live/G_MIGUJCQS/G_MIGUJCQS.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://113.95.135.67:8188/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://113.95.138.226:8888/rtp/239.77.1.20:5146$1920×1080",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.29,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://113.95.146.2:8188/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.29,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://114.249.227.137:8182/rtp/239.3.1.125:8001",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://117.72.68.25:9930/hn.php?id=jczy",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://120.196.232.101:8088/PLTV/13/224/3221227883/1.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://123.117.235.102:4022/rtp/239.3.1.125:8001",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://14.112.67.22:3861/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://14.145.143.181:14022/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.28,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://14.153.254.80:4000/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://14.155.241.66:4022/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://14.157.24.117:2345/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.27,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://14.157.24.38:2345/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 6.43,
+  "wh": "",
+  "err": "[h264 @ 0x5576a9b13200] error while decoding MB 0 4, bytestream 101536",
+  "mb": 0.0
+ },
+ {
+  "url": "http://183.51.190.156:6633/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.28,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://183.51.190.69:6633/rtp/239.77.1.20:5146",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.29,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://36.105.100.208:35455/itv/2000000003000000060.m3u8?cdn=hnbblive$LR•IPV4『线路3』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://36.136.52.21:2052/PLTV/88888888/224/3221226690/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://39.134.64.87:6610/PLTV/88888888/224/3221226124/index.m3u8?IASHttpSessionId=",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://39.134.65.106/ottrrs.hl.chinamobile.com/PLTV/88888888/224/3221226124/index.m3u8$移动线路",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://39.134.67.108/PLTV/88888888/224/3221225895/1.m3u8$LR•IPV4『线路2』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://39.135.140.104:6610/PLTV/88888888/224/3221226238/2/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://43217878.xyz:5566/rtp/239.16.20.122:11220",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.18,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://47.100.209.208:8100/TVOD/3000000020000011523.m3u8?token=8520",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://49.232.131.30:99/dxxw.php?id=jczy",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://61.161.61.119:9004/hls/83/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://61.163.111.46/tvcdn.stream3.hndt.com/tv/a0ec347a0e3540bab8a80deed0a07139_transios/playlist.m3u8?wsApp=HLS&wsMonitor=0",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://cdnrrs.gx.chinamobile.com/PLTV/77777777/224/3221225961/index.m3u8?servicetype=1$广西专线",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.81,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://drive.mxmy.net:8888/udp/239.3.1.125:8001$LR•IPV4『线路5』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.31,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://fjcm-2116.live.iptv.darwinchow.com/PLTV/88888888/224/3221227314/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.48,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://fjcm-2118.live.iptv.darwinchow.com/PLTV/88888888/224/3221227047/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.51,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://gslbserv.itv.cmvideo.cn/index.m3u8?channel-id=FifastbLive&Contentid=3000000020000011523&livemode=1&stbId=lzz123$8M",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.13,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://gslbserv.itv.cmvideo.cn:80/1.m3u8?channel-id=FifastbLive&Contentid=1000000006000270001&livemode=1&stbId=yu&mode=1&$8M",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.7,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://home.wwang.pw:35455/itv/1000000006000270002.m3u8?cdn=ystenlive$LR•IPV4『线路5』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.34,
+  "wh": "",
+  "err": "Error opening input files: Network is unreachable",
+  "mb": 0.0
+ },
+ {
+  "url": "http://live.s23.net:2015/live/smil:jcxc.smil/chunklist_w1107254451_b1628000_slHDTV.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.32,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://lt.hxtre.com:35455/itv/2000000003000000060.m3u8?cdn=hnbblive$LR•IPV4『线路2』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.79,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://lu.wqwqwq.sbs/itv/1000000006000270001.m3u8?cdn=ystenlive$LR•IPV4『线路4』",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.28,
+  "wh": "",
+  "err": "Error opening input files: Server returned 5XX Server Error reply",
+  "mb": 0.0
+ },
+ {
+  "url": "http://myxzgy.dynv6.net:4000/udp/233.50.201.193:5140",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 4.21,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://ottrrs.hl.chinamobile.com/PLTV/88888888/224/3221226147/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.5,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tvbox6.icu/tv/zb/zjctcc.php?id=343$浙江电信组播",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.06,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tvcdn.stream3.hndt.com/tv/65b27d4c017e100039bd55c200000000_transios/playlist.m3u8?wsSecret=109b6ba7c9fac800150034628607a629&wsTime=1705037713",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.17,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://vip.lqcc.xyz:35455/itv/3000000020000011528.m3u8?cdn=FifastbLive",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.37,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://www.sjwyp.com:4022/rtp/239.254.200.27:6000",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 9.07,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://www.xzbn.site:35455/rptv/G_MIGUJCQS.m3u8?license=gitv",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.06,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://yz.binson.tech:2052/PLTV/88888888/224/3221226690/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.63,
+  "wh": "",
+  "err": "Error opening input files: Server returned 400 Bad Request",
+  "mb": 0.0
+ },
+ {
+  "url": "http://zhpull.dxhmt.cn/jiaozuo/c5eb91b47f0e42318f34fc0247c8acaa/playlist.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.96,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://zzzzz.484947.xyz/PLTV/3/224/3221228129/index.m3u8?servicetype=4&IASHttpSessionId=OTT",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.35,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "https://live2.ntdimg.com/cnlive/playlist.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.09,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://168x.168ro.top:34567/zb/token5.php?token=9fb3af740669b41d488aa96d2eddae",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.64,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "https://4gtv.158.qzz.io/163189/c21507f6-d50c-4dc2-9133-2bf9dd7ac0e2/",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.34,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "https://cchls.aniu.tv/live/ee4aZlSA3IGTwgbGAchd3YS2CZVjX3.flv",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 12.09,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "https://hami.gxdx.org/hami/1518.m3u8?key=0a91c689988e5000119015531abd677ea1ecaf0b674350d7&direct=1",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 4.16,
+  "wh": "",
+  "err": "Error opening output files: Invalid argument",
+  "mb": 0.0
+ },
+ {
+  "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/87.ts",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.73,
+  "wh": "",
+  "err": "    Last message repeated 1 times",
+  "mb": 0.0
+ },
+ {
+  "url": "http://194.147.100.152/jsy/p3.php?id=C238w532yoL_QoDPwB8w3w&uid=l1.t_gqLiijO9lw-gvyF1hnMyYYL4Fkk7w7VGFAUmhPJM_IynL9Z_w",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.99,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://276868.cloud/304eb151795fdb6f46fb2e7131899aa4/a342fa9e5e11747f731a4832e31e0e7d/8f9bc18b7f6567180e5f3444818aaa9c/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.1,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://45.89.104.154:8898/gaoying336.php?id=950",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/QWXxqkAC_408_1/chunklist_w.m3u8?checkCode=37050688asdfsdfsadf&aa=60999&as=abcdefg&mmmm=&dr=123&dt=&cust_type=NE",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.33,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://he.yinyuetai.com/uploads/videos/common/E6780164FF55E70719CC37D27E7A51FD.mp4",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.3,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://lc.aacalive.com:26789/i/ghjnvq5o/8c855daa/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.11,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://live.redtraffic.xyz/bigtits.m3u8?fluxuslust.m3u8#http://live.redtraffic.xyz/bigtits.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.96,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://live.redtraffic.xyz:80/bigtits.m3u8#http://live.redtraffic.xyz/bigtits.m3u8?fluxuslust.m3u8#http://live.redtraffic.xyz/bigtits.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 2.49,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://pulltest-bj.alivecdn.com:80/live/5079f8a23ab062859bf35d0586443436.flv",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tangyuanya.pw/dl/htv.php?id=408",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.06,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://x315601.serv00.net/cr.php?url=http://lc.aacalive.com:26789/i/ghjnvq5o/8c855daa/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.48,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://xtvantsc.xyz/tangyuanya.pw/dl/htv.php?id=408",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 9.05,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "https://2.ddyunbo.com/20190908/nvueB1Az/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 3.69,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "https://cfss.cc/api/kg/355.mp4",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 3.11,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://104.194.10.200:25461/live/271871095922/006886711863/20205.m3u8?token=SRVZVERZGl8UCA4FVw9TAlQFBQRQWgAEDlIGDlYBAQcCAAIEDwMIAA4SGhZFTRdVVl1rWwYaXAMbE0FLBERmClYVCxcABhpJFERfWVMbXwAbEkRbBhpcEAYDAw5RFBVBV09FUEVfWQlpVFNCX1oAEg1eQV4OFERdWW5QXQxXVwcQDRMFFR0aDEVAFA5YTAlcGxJWWxZKB0ZSEw4aUwQOUxAbE1ZYRFYRREkUDhRsNhIbElFKFl0IQV5eWhpbFFRQRw8TGRVYSzpEVUVARFwEXVJCFghACEQeFVxVQD5VVg1cUlJBXl5WFhQKFA0PAFwSGxJZXQxREl1FbkRRBRQDQQAEAQUDE0U=",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.08,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://107.167.16.226:8880/live/wLmJEuYw32hs/75X2WAcaeJexPFiZ/476365.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.15,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://128.14.206.166/pull-f5.flive.douyincdn.com/live/s1t.flv",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.2,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://18.svi-studio.com:80/live/055613148424/758984796805/20205.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.12,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "http://18.svi-studio.com:8880/get.php?username=652484888807&password=195449585962&type=m3u&output=",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 10.05,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://211.22.61.109/stc/ch168019.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://31.148.48.15/O-la-la/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://61.216.71.67/stc/ch019.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.04,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://cdn.adultiptv.net/bigdick.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 2.0,
+  "wh": "",
+  "err": "no frame",
+  "mb": 0.0
+ },
+ {
+  "url": "http://jiekou.gq/dsb/dsb.php?id=71",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.16,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ },
+ {
+  "url": "http://m6z.cn/5GDoCV",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.15,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "http://u3v.cn/5O8LuQ",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.15,
+  "wh": "",
+  "err": "Error opening input files: Connection refused",
+  "mb": 0.0
+ },
+ {
+  "url": "http://z3.ubtvfans.com/live/rx3/402/733039a795cd903623dd9c87385ee32b/index.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.25,
+  "wh": "",
+  "err": "Error opening input files: Server returned 5XX Server Error reply",
+  "mb": 0.0
+ },
+ {
+  "url": "https://18.svi-studio.com/live/271871095922/006886711863/20205.m3u8",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.13,
+  "wh": "",
+  "err": "Error opening input files: Invalid data found when processing input",
+  "mb": 0.0
+ },
+ {
+  "url": "https://flv3948069e.live.126.net/live/sytv_02630be6be846d47da6dde603e773bc3.flv",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 10.15,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "https://kdy-oss.oss01-cn-lasa-xzns-d01-a.cloud.ningsuan.com.cn/kodbox/202410/06/akw6b-3pn5Rcw?response-content-disposition=inline%3Bfilename%3DS4-3.mp4&response-content-type=video%2Fmp4&OSSAccessKeyId=FfDrPsUMS4h3sKnf&Expires=1732118399&Signature=P6mI8Nv7Gvdvg0UaQ9bIvFKk3Rs%3D",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 5.13,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "https://u.kstore.space/download/8504/%E8%8B%B9%E6%9E%9C%E9%A6%992.mp4",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 1.02,
+  "wh": "",
+  "err": "Error opening input files: Server returned 401 Unauthorized (authorization failed)",
+  "mb": 0.0
+ },
+ {
+  "url": "https://www.5ycc.cn/view.php/4151ed5519480243da312ee68cf45312.mp4",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.59,
+  "wh": "",
+  "err": "Error opening input files: Input/output error",
+  "mb": 0.0
+ }
+]
