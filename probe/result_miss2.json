@@ -1,0 +1,622 @@
+[
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_400_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.49,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_400_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.48,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_401_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.49,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_401_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.49,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_402_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.48,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_402_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.48,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_403_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_403_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.37,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_404_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_404_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_405_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_405_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_406_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_406_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_407_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_407_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_408_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_408_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_409_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_409_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_410_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_410_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.37,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_411_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_411_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.37,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_412_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_412_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_413_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_413_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_414_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_414_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_415_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_415_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_416_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_416_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_417_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.33,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_417_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_418_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_418_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_419_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_419_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_420_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_420_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_421_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_421_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_422_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_422_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.34,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_423_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.33,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_423_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.35,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_424_1/chunklist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://58.99.33.2:1935/liveedge2/TnIsFYAs_424_1/playlist.m3u8?checkCode=37050688asdfsdf",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 8.36,
+  "wh": "",
+  "err": "Error opening input files: Connection timed out",
+  "mb": 0.0
+ },
+ {
+  "url": "http://bear.serv00.net/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 40.01,
+  "wh": "",
+  "err": "ffmpeg timeout",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv.tvvboxes.uk/tvbox/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.1,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://a03.icqii.com/litv.php?id=4gtv-4gtv075",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.53,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "http://bear.serv00.net/litv.php?id=4gtv-4gtv070",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 40.03,
+  "wh": "",
+  "err": "ffmpeg timeout",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv.tvvboxes.uk/tvbox/litv.php?id=4gtv-4gtv070",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.05,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://a03.icqii.com/litv.php?id=4gtv-4gtv070",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.48,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "http://bear.serv00.net/litv.php?id=4gtv-4gtv058",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 40.04,
+  "wh": "",
+  "err": "ffmpeg timeout",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv.tvvboxes.uk/tvbox/litv.php?id=4gtv-4gtv058",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.05,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://a03.icqii.com/litv.php?id=4gtv-4gtv058",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.49,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ },
+ {
+  "url": "http://bear.serv00.net/litv.php?id=4gtv-4gtv001",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 40.04,
+  "wh": "",
+  "err": "ffmpeg timeout",
+  "mb": 0.0
+ },
+ {
+  "url": "http://tv.tvvboxes.uk/tvbox/litv.php?id=4gtv-4gtv001",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.06,
+  "wh": "",
+  "err": "Error opening input files: Server returned 403 Forbidden (access denied)",
+  "mb": 0.0
+ },
+ {
+  "url": "http://a03.icqii.com/litv.php?id=4gtv-4gtv001",
+  "ok": false,
+  "frames": 0,
+  "first_frame": 0.0,
+  "total": 0.48,
+  "wh": "",
+  "err": "Error opening input files: Server returned 404 Not Found",
+  "mb": 0.0
+ }
+]
