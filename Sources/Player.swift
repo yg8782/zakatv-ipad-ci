@@ -237,8 +237,12 @@ final class MPVEngine: ObservableObject {
         // 我们中继给的窗口是滚动累加的连续窗口，倒数第 3 片往往就是 10~15 秒之前的画面；
         // 于是每次重连（内核自己重连、或上层原地重连）都会退回去把那 10 秒再播一遍 ——
         // 用户看到的就是「播十秒→回到刚才那段→再播十秒」无限循环。
-        // 设成 1 = 永远从清单最后一片起播，重连也不回退。
-        mpv_set_option_string(h, "hls-live-edge", "1")
+        // 但设成 1 又走到另一个极端：从最后一片起播 = 手上一片缓冲都没有，
+        // 播完这一片就只能干等源站生成下一片。实测（同一条台湾源、中继挂上去连播 120 秒）：
+        //   live-edge=1 → 播放速度 0.973~1.03 倍，贴着 1.0 卡边，抖动一下就积压 → 卡顿
+        //   live-edge=2 → 1.03~1.08 倍，稳定有余量
+        // 取 2：手里始终握着「下一片」，不会在片边界空等，也不像 3 那样退回到 15 秒前重播。
+        mpv_set_option_string(h, "hls-live-edge", "2")
 
         mpv_set_option_string(h, "framedrop", "decoder+vo")
         // 直播流的音频时间戳本来就抖（尤其组播转单播）。video-sync=audio 会不停等音频、追音频，
@@ -702,7 +706,10 @@ final class MPVEngine: ObservableObject {
                 Diag.shared.addThrottled("缓冲中（等数据），不重连 · \(u)", key: "softbuf", seconds: 5)
                 return
             }
-            if now.timeIntervalSince(lastSoftAt) > 3.0, softReconnects < 6 {
+            // 重连间隔给到 6 秒：`loadfile replace` 会让内核从清单尾部重新起播，
+            // 3 秒一次的话，源抖两下就变成「重载 → 回退 → 再重载」的循环，
+            // 看着就是画面每隔几秒跳回同一段。慢一点，让内核自己的 reconnect 先试。
+            if now.timeIntervalSince(lastSoftAt) > 6.0, softReconnects < 6 {
                 lastSoftAt = now
                 softReconnects += 1
                 // 重连之后给新一轮判死预算，否则刚连上就被上一轮的计时器判死

@@ -69,11 +69,13 @@ final class PlaylistRelay {
     /// 窗口前半截的地址其实已经被源站删了（404）；播放器一旦从窗口头部起播或回退，
     /// 就会连撞几片 404 卡在那儿。现在按 45 秒封顶、至少留 6 片，
     /// 片长 5 秒给 9 片、片长 10 秒给 6 片，够播放器预读又不带死链。
-    private static let windowMaxSec = 45.0
+    private static let windowMaxSec = 60.0
     private static let windowMinSegs = 6
 
     /// 清单缓存：ffmpeg 歇一会儿就重读一次清单，每次都同步打上游会让片边界顿一下。
-    /// 1.2 秒内的重复请求直接回缓存 —— 直播清单 1.2 秒内本来也不会变。
+    /// 但缓存不能太长：播放器播到片尾会连刷两三次确认有没有新片，1.2 秒的缓存
+    /// 会让第二、三次都拿到旧清单，于是它认定「没有下一片」停下来等 —— 这就是片边界的那一顿。
+    /// 收到片长 4~5 秒的源时尤其明显。压到 0.4 秒：既挡住同一刻的重叠请求，又不把新片挡在外面。
     private struct CacheEntry {
         var at = Date.distantPast
         var body = Data()
@@ -220,12 +222,14 @@ final class PlaylistRelay {
         r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
-        // 1.2 秒内重读直接回缓存：ffmpeg 解析完清单、拉完片就会再来问一次，
-        // 每次都同步打上游的话，片与片之间就多出一次往返 —— 用户感觉就是「一片卡一下」。
+        // 0.4 秒内重读直接回缓存：ffmpeg 解析完清单、拉完片会立刻再来问一次，
+        // 每次都同步打上游的话，片与片之间就多出一次往返。
+        // 但不能给到 1 秒以上（实测片长 4 秒的源会被拖出片边界停顿）：
+        // 播到片尾时播放器连刷两三次，缓存太长会让后几次都拿到旧清单、以为没新片。
         lock.lock()
         let hit = cache[id]
         lock.unlock()
-        if let hit, Date().timeIntervalSince(hit.at) < 1.2 {
+        if let hit, Date().timeIntervalSince(hit.at) < 0.4 {
             if let to = hit.redirect {
                 replyRedirect(fd, to)
             } else {
