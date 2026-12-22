@@ -1,5 +1,5 @@
 {
- "version": 50,
+ "version": 51,
  "v": 50,
  "updated": "2026-12-22",
  "note": "v50 台湾补 4 台实测源(靖天综合/靖天育乐/民视综艺/民视影剧, ktpremium 台标逐个核对)",
@@ -307,7 +307,19 @@
      "id": "tw_jydr",
      "name": "靖洋戏剧",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/900861.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/900861.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_jtzh",
@@ -326,19 +338,66 @@
      "id": "tw_jtzx",
      "name": "靖天资讯",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/918596.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/918596.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_jthl",
      "name": "靖天欢乐",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995286.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995286.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/948090.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/948090.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_jtyh",
      "name": "靖天映画",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/900862.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/900862.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_jtdr",
@@ -350,7 +409,19 @@
      "id": "tw_jtdy",
      "name": "靖天电影",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995222.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995222.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_jtyl",
@@ -382,7 +453,19 @@
      "id": "tw_jtgj",
      "name": "靖天国际",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/515025.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/515025.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_lhkt",
@@ -516,7 +599,19 @@
      "id": "tw_ftv1",
      "name": "民视第一",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/1132975.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/1132975.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_ftvtr",
@@ -561,13 +656,37 @@
      "id": "tw_8dc",
      "name": "八大精彩",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995280.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995280.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_8dz",
      "name": "八大综艺",
      "gw": null,
-     "sources": []
+     "sources": [
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995281.ts",
+       "verified": true,
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995281.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
+      }
+     ]
     },
     {
      "id": "tw_8dy",
@@ -575,10 +694,15 @@
      "gw": null,
      "sources": [
       {
-       "url": "http://50.7.38.210:8072/badaentertain/playlist.m3u8",
+       "url": "https://ktpremium.world/live/80996723/20332/995281.ts",
        "verified": true,
-       "unicom": false,
-       "label": "八大娱乐·SMT直连"
+       "label": "实测"
+      },
+      {
+       "url": "https://ktpremium.world/live/80996723/20332/995281.m3u8",
+       "verified": true,
+       "slow": true,
+       "label": "实测"
       }
      ]
     },
