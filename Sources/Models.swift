@@ -12,6 +12,10 @@ struct SrcDTO: Codable {
     var tier: Int?
     var noaudio: Bool?
     var slow: Bool?
+    /// 这条源从来没被实测过（填进来时本平台出口测不到）。
+    /// 起播前必须先花 1.2 秒探一下，不能当成实测源直接开——
+    /// 否则它连不上时用户要盯着一整个首帧预算的黑屏（成人区松视4台/彩虹R台就是这种）。
+    var probe: Bool?
 }
 
 struct ChannelDTO: Codable, Identifiable, Hashable {

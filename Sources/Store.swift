@@ -269,6 +269,10 @@ final class LiveStore: ObservableObject {
         // 否则统一 4 秒会把它判超时——明明有流却提示不通
         var slowSet = Set<String>()
         for s in ch.sources where s.slow == true { if let u = s.url { slowSet.insert(u) } }
+        // 「从没实测过」的源：本平台出口测不到就填进来的（成人区那批台湾 Hinet 备线）。
+        // 它们不能像实测源一样直接开——不通时要让用户对着黑屏等满一整个首帧预算。
+        var probeSet = Set<String>()
+        for s in ch.sources where s.probe == true || (s.verified == false) { if let u = s.url { probeSet.insert(u) } }
 
         // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
         if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
@@ -305,7 +309,9 @@ final class LiveStore: ObservableObject {
         // 每次都要白等这两秒才起播。已验证的台直接开，省掉整轮。
         // 其余台也只探前 6 条、1.2 秒封顶（探活只用来提前排除明确不通的，不下生死结论）。
         let hasVerified = Fast.shared.verified(ch.id) != nil
-        if urls.count > 1, !Net.isRaw(urls[0]), !hasVerified {
+        // 只有一条源，但它从没被测过 → 也要先花 1.2 秒探一次
+        let headUnproven = probeSet.contains(urls[0])
+        if urls.count > 1 || headUnproven, !Net.isRaw(urls[0]), !hasVerified {
             let head = Array(urls.prefix(6))
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
@@ -352,7 +358,14 @@ final class LiveStore: ObservableObject {
                 if !thinIdx.isEmpty { msg += "（\(thinIdx.count) 条清单太薄排后）" }
                 Diag.shared.add(msg)
             } else if !deadNow.isEmpty {
-                // 整批都判不通：这是探活这一刻网络/并发抖了，不能把整台判死，按原序真拉
+                if !probeSet.isEmpty, probeSet.count == urls.count {
+                    // 这一台全是没实测过的源，而且刚才探活明确都不通：
+                    // 别再拿它去撞一整个首帧预算的黑屏，直接说清楚让用户点别的台。
+                    status = "这台暂无可用线路 · 换一个台"
+                    Diag.shared.add("\(ch.name)：全为未实测源且探活不通，直接提示不空等")
+                    return
+                }
+                // 其余情况：探活这一刻网络/并发抖了，不能把整台判死，按原序真拉
                 Diag.shared.add("\(ch.name)：探活全部无结论，按原序真拉")
             }
         }
@@ -690,7 +703,9 @@ final class LiveStore: ObservableObject {
             let rank: Int
             if s.ipv6 == true {
                 rank = 1                      // 有 IPv6 时正常参与，实测过的直链仍排它前面
-            } else if label.contains("待测") {
+            } else if s.probe == true || label.contains("未实测") || label.contains("待测") {
+                // 注意顺序：「未实测」里含着「实测」两个字，必须先判它，
+                // 否则这种从没验证过的源会被当成实测源排到第一位 —— 点开就是一整段黑等。
                 rank = 2
             } else if label.contains("已验") || label.contains("实测") || label.contains("网关直链") || label.contains("网关入口") {
                 rank = 0
