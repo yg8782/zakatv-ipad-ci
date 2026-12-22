@@ -118,6 +118,11 @@ final class MPVEngine: ObservableObject {
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
     private var endedSeq = 0
+    /// 直播流自己结束（EOF）时的原地续播：Xtream 面板的 `/live/u/p/123.ts` 一次只给一段
+    /// 缓冲（实测 15~60 秒），给完就 EOF。以前这里只记一行日志，画面就定在最后一帧，
+    /// 要等 20 秒「没有进展」才判卡死→换源→从头再播，用户看到的就是「播一会儿卡住」。
+    private var lastEOFReload = Date.distantPast
+    private var eofReloads = 0
     /// 这台已经出过画面（True 之后断流按「原地重连」处理，不再整台重开）
     private var hadPicture = false
     /// 这台是否已经量过「源画面自带的黑边」（每台只量一次）
@@ -455,6 +460,8 @@ final class MPVEngine: ObservableObject {
         lastPos = -1
         softReconnects = 0
         staleListHits = 0
+        eofReloads = 0
+        lastEOFReload = Date.distantPast
 
         // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
         //
@@ -661,6 +668,24 @@ final class MPVEngine: ObservableObject {
 
         if endedSeq >= 3 && videoWidth == 0 {
             raise("反复结束、一直没画面")
+            return
+        }
+        // 出过画面还 EOF：这是「这一段给完了」，不是死源 —— 同一地址立刻续上，
+        // 不换台、不退回窗口起点。上限 40 次（约半小时），防止真死源无限自播。
+        if hadPicture, now.timeIntervalSince(lastEOFReload) > 1.0, eofReloads < 40 {
+            lastEOFReload = now
+            eofReloads += 1
+            loadAt = now
+            lastProgress = now
+            lastPos = -1
+            let real = PlaylistRelay.shared.wrap(uiURL)
+            core.async { [weak self] in
+                guard let self, self.mpv != nil else { return }
+                _ = self.commandAsync(["loadfile", real, "replace"])
+                _ = self.commandAsync(["set", "pause", "no"])
+            }
+            Diag.shared.addThrottled("流给完了，原地续播（第 \(eofReloads) 次） · \(uiURL)",
+                                     key: "eofreload", seconds: 3)
             return
         }
         Diag.shared.addThrottled("流已结束（等重连） · \(uiURL)", key: "eof", seconds: 1.5)
