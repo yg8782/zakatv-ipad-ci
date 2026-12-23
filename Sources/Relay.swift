@@ -473,12 +473,14 @@ final class PlaylistRelay {
             return
         }
 
-        // **总预算 12 秒**：内核那边一条片最多等 20 秒（network-timeout=20）。
+        // **总预算 16 秒**：内核那边一条片最多等 20 秒（network-timeout=20）。
         // 中继这边以前三级兜底各 15 秒，最坏能拖到 45 秒 —— 内核早就超时把连接掐了，
         // 中继还在往一条已经关闭的 socket 上写几 MB 的数据。那一下就是闪退的来源
         // （对端关闭后继续 send → SIGPIPE，进程直接被系统杀掉）。
-        // 现在所有兜底共用这 12 秒，超了就立刻 302 让内核自己接。
-        let deadline = Date().addingTimeInterval(12)
+        // 现在所有兜底共用这 16 秒，超了就立刻 302 让内核自己接。
+        // 单次给到 15 秒不是随便定的：央视那片 5.4MB 在你家链路上实测要 15 秒上下，
+        // 给短了反而把本来能下来的片掐掉、只能重下一遍。
+        let deadline = Date().addingTimeInterval(16)
 
         var res = fetchSegment(u, budget: deadline)
 
@@ -566,8 +568,8 @@ final class PlaylistRelay {
         }
     }
 
-    /// 取一片。单次超时 8 秒，且不超过总预算 —— 央视那批一片 5.4MB（≈8.6 Mbps），
-    /// 手机上 6~7 Mbps 的链路拉一片本来就接近 8 秒，给太短就是逼它跳片。
+    /// 取一片。单次最多等 15 秒（不超总预算）—— 央视那批一片 5.4MB（≈8.6 Mbps），
+    /// 你家链路上实测要 15 秒上下才拉完，给短了就是逼它跳片或白重下一遍。
     private func fetchSegment(_ u: URL, budget: Date) -> FetchResult {
         let left = budget.timeIntervalSinceNow
         var out = FetchResult(finalURL: u)
@@ -575,7 +577,7 @@ final class PlaylistRelay {
             out.error = "超时"
             return out
         }
-        let wait = min(8, left)
+        let wait = min(15, left)
         var req = URLRequest(url: u)
         req.timeoutInterval = wait
         req.cachePolicy = .reloadIgnoringLocalCacheData
