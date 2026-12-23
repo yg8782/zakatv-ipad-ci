@@ -146,7 +146,7 @@ enum SelfCheck {
                 switch e.code {
                 case .cannotFindHost, .dnsLookupFailed:
                     return (.dns, "解析不了 \(u.host ?? "-")", took)
-                case .cannotConnectToHost, .networkConnectionLost, .connectionLost, .badServerResponse:
+                case .cannotConnectToHost, .networkConnectionLost, .badServerResponse:
                     return (.refused, "连不上 \(u.host ?? "-")（\(e.code.rawValue)）", took)
                 case .timedOut:
                     return (.timeout, "\(u.host ?? "-") 6 秒没响应", took)
