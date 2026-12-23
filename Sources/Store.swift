@@ -371,27 +371,30 @@ final class LiveStore: ObservableObject {
             // 联通/移动的 CDN 常有高码率、低码率两条都连得上，差一条就是几倍速度。
             // 只看连不连得上会挑中一条跑不动的 1080p —— 播起来就是缓冲、卡一下、倒回同一段。
             // 只量前 4 条厚的，每条最多 1.2 秒、120KB，几条并行，总体还是 1~2 秒。
+            // 测速**不挡起播**：先用已经记住的速度排（上次量过就一直是准的），
+            // 量新的放到后台跑完存起来，下次点这个台直接就按真实速度挑。
+            // 以前这里是 await，等于每次点台先白等 1.2 秒 —— 用户说的「等半天才出画面」有这个成分。
             var rates: [Int: Double] = [:]
-            if thick.count > 1 {
-                let probeIdx = Array(thick.prefix(4))
-                let measured = await withTaskGroup(of: (Int, Double?).self) { grp -> [(Int, Double?)] in
-                    for i in probeIdx {
-                        grp.addTask { (i, await HeadProbe.shared.speed(head[i], cap: 1.2, bytes: 120_000)) }
-                    }
-                    var out: [(Int, Double?)] = []
-                    for await v in grp { out.append(v) }
-                    return out
-                }
-                if gen != playGen { return }
-                for (i, r) in measured {
-                    if let r = r, r > 20 {
-                        Fast.shared.rememberSpeed(head[i], kbps: r)
-                        rates[i] = r
-                    }
-                }
-            }
-            for i in thick where rates[i] == nil {
+            for i in thick {
                 if let s = Fast.shared.speedOf(head[i]) { rates[i] = s }
+            }
+            if thick.count > 1 {
+                let cans = thick.prefix(4).map { head[$0] }
+                Task.detached(priority: .utility) {
+                    let measured = await withTaskGroup(of: (String, Double?).self) { grp -> [(String, Double?)] in
+                        for u in cans {
+                            grp.addTask { (u, await HeadProbe.shared.speed(u, cap: 1.0, bytes: 90_000)) }
+                        }
+                        var out: [(String, Double?)] = []
+                        for await v in grp { out.append(v) }
+                        return out
+                    }
+                    await MainActor.run {
+                        for (u, r) in measured {
+                            if let r = r, r > 20 { Fast.shared.rememberSpeed(u, kbps: r) }
+                        }
+                    }
+                }
             }
             thick.sort { a, b in
                 let ra = rates[a] ?? 0, rb = rates[b] ?? 0
