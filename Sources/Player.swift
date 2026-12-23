@@ -703,9 +703,13 @@ final class MPVEngine: ObservableObject {
                             if s.contains("Invalid audio PTS")
                                 || s.contains("Reset playback due to audio timestamp reset")
                                 || s.contains("Invalid video timestamp") {
-                                self.noteAvJump(hard: true)
+                                // 这里跑在内核日志的事件队列上；noteAvJump 会读写
+                                // avJumpHits / avRealigns / hadPicture / uiURL 这些主线程也在改的状态。
+                                // 两边并发改 Swift 字符串/计数会出野指针（EXC_BAD_ACCESS 闪退），
+                                // 一律排回主线程再判。
+                                DispatchQueue.main.async { self.noteAvJump(hard: true) }
                             } else if s.contains("Audio/Video desynchronisation") {
-                                self.noteAvJump(hard: false)
+                                DispatchQueue.main.async { self.noteAvJump(hard: false) }
                             }
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘

@@ -5,6 +5,12 @@ import UIKit
 @main
 struct ZakaTVApp: App {
     init() {
+        // 写一个对端已经关掉的 socket 会触发 SIGPIPE —— iOS 上默认动作是**直接杀进程**，
+        // 没有任何日志、没有崩溃栈，用户看到的就是「点开台闪一下 App 就没了」。
+        // 本机中继给播放器送分片时，换台 / 超时跳源都会让内核先把连接掐掉，
+        // 中继还在往那条连接上写几 MB 的分片 → 必中。整个进程忽略 SIGPIPE，
+        // 之后 send 只会返回 -1（EPIPE），由我们自己的代码收尾。
+        _ = signal(SIGPIPE, SIG_IGN)
         AppConfig.loadBundled()
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()

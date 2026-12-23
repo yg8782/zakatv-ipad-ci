@@ -85,14 +85,17 @@ final class PlaylistRelay {
     /// 取不到才退回 302 让内核自己去试——**最坏也只是回到今天的行为，不会更差**。
     private var segURL: [String: [Int: String]] = [:]
 
-    /// 已代理下来的分片内容（按源站序号）。只留最近 12 片 / 80MB，够播放器回退一片。
+    /// 已代理下来的分片内容（按源站序号）。单台只留最近 6 片 / 40MB，够播放器回退一片；
+    /// 另外还有一条**跨台合计 64MB** 的硬顶（见 trimSegmentCache）——
+    /// 以前 80MB 是「每台」的上限、id 要攒到 400 个才淘汰，连点十几个台进程就被系统按内存杀掉。
     private struct SegBody {
         var at = Date()
         var body = Data()
     }
     private var segBody: [String: [Int: SegBody]] = [:]
-    private static let segKeepCount = 12
-    private static let segKeepBytes = 80 * 1024 * 1024
+    private static let segKeepCount = 6
+    private static let segKeepBytes = 40 * 1024 * 1024
+    private static let segTotalBytes = 64 * 1024 * 1024
 
     /// 窗口上限：按「时间」而不是「片数」定。
     ///
@@ -202,6 +205,10 @@ final class PlaylistRelay {
         }
         var yes: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        // 对端关掉连接后再 send 不能把进程打死（见 App.swift 里的 SIGPIPE 说明）。
+        // 连进程级的忽略都要设。这里再给监听 socket 也挂上，权当双保险。
+        var nopipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nopipe, socklen_t(MemoryLayout<Int32>.size))
 
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
@@ -236,7 +243,18 @@ final class PlaylistRelay {
             while true {
                 let c = accept(fd, nil, nil)
                 if c < 0 { break }
-                DispatchQueue.global().async { self.serve(c) }
+                // 每条连接单独一个线程，不走全局并发队列：
+                // 分片代理里每条连接都会阻塞等上游（最多十几秒），
+                // 全局队列的线程是有限的——被这些阻塞调用占满后，连清单请求都排不进去，
+                // 表现就是「点了台一直转圈、日志也不再往下走」。
+                // 再加 read/write 超时：客户端把连接晾着不发/不读，线程也得能自己退出来。
+                var np: Int32 = 1
+                setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &np, socklen_t(MemoryLayout<Int32>.size))
+                var rtv = timeval(tv_sec: 6, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &rtv, socklen_t(MemoryLayout<timeval>.size))
+                var stv = timeval(tv_sec: 10, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &stv, socklen_t(MemoryLayout<timeval>.size))
+                Thread.detachNewThread { self.serve(c) }
             }
         }
     }
@@ -455,7 +473,14 @@ final class PlaylistRelay {
             return
         }
 
-        var res = fetchSegment(u)
+        // **总预算 12 秒**：内核那边一条片最多等 20 秒（network-timeout=20）。
+        // 中继这边以前三级兜底各 15 秒，最坏能拖到 45 秒 —— 内核早就超时把连接掐了，
+        // 中继还在往一条已经关闭的 socket 上写几 MB 的数据。那一下就是闪退的来源
+        // （对端关闭后继续 send → SIGPIPE，进程直接被系统杀掉）。
+        // 现在所有兜底共用这 12 秒，超了就立刻 302 让内核自己接。
+        let deadline = Date().addingTimeInterval(12)
+
+        var res = fetchSegment(u, budget: deadline)
 
         // 403 / 509 是源站**明确拒绝**（没权限 / 带宽配额用尽），不是这一跳抽风。
         // 同一个出口 IP 换协议、换端口、换边缘节点全都一样被拒，重试只会在那儿多打几下，
@@ -470,8 +495,9 @@ final class PlaylistRelay {
         }
 
         // ① 换协议（http ↔ https）：国内对明文 80 干扰最重
-        if !(200..<400).contains(res.status) || res.body.isEmpty, let alt = Self.otherScheme(u) {
-            let r2 = fetchSegment(alt)
+        if !(200..<400).contains(res.status) || res.body.isEmpty,
+           deadline.timeIntervalSinceNow > 2, let alt = Self.otherScheme(u) {
+            let r2 = fetchSegment(alt, budget: deadline)
             if (200..<400).contains(r2.status), !r2.body.isEmpty {
                 Self.memoSet(u, Self.memoToken(scheme: alt.scheme ?? "http", port: alt.port))
                 res = r2
@@ -479,7 +505,8 @@ final class PlaylistRelay {
         }
         // ② 换 CF 支持的备用端口（实测 2082 能通，国内基本不拦）
         if !(200..<400).contains(res.status) || res.body.isEmpty,
-           let (r3, usedPort) = fetchSegmentViaAltPort(u) {
+           deadline.timeIntervalSinceNow > 2,
+           let (r3, usedPort) = fetchSegmentViaAltPort(u, budget: deadline) {
             Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
             res = r3
         }
@@ -495,7 +522,7 @@ final class PlaylistRelay {
         lock.lock()
         var m = segBody[id] ?? [:]
         m[seqNo] = SegBody(at: Date(), body: res.body)
-        // 只留最近的片：按序号留 12 片，或总字节超 80MB 就淘汰最旧的
+        // 只留最近的片：按序号留 6 片，单台总字节超 40MB 就淘汰最旧的
         if m.count > Self.segKeepCount {
             let keep = m.keys.sorted().suffix(Self.segKeepCount)
             let keepSet = Set(keep)
@@ -509,21 +536,52 @@ final class PlaylistRelay {
             }
         }
         segBody[id] = m
+        // **全局上限**：以前这个 80MB 是「每台」的上限，而 id 要留 400 个才淘汰 ——
+        // 连点十几二十个台之后，每个台墙上都挂着几十 MB 的分片缓存，进程内存一路涨到
+        // 被系统按内存杀掉（同样是「闪退」，没有任何报错）。这里改成跨台合计封顶，
+        // 超了按时间淘汰最旧的那些片。
+        Self.trimSegmentCache(&segBody)
         lock.unlock()
 
         reply(fd, 200, "video/mp2t", res.body)
     }
 
-    /// 取一片。超时给到 15 秒 —— 央视那批一片 5.4MB（≈8.6 Mbps），
-    /// 手机上 6~7 Mbps 的链路拉一片本来就接近 8 秒，给 6 秒就是逼它跳片。
-    private func fetchSegment(_ u: URL) -> FetchResult {
+    /// 跨台合计的分片缓存封顶（必须在持有 lock 时调用）。
+    private static func trimSegmentCache(_ cache: inout [String: [Int: SegBody]]) {
+        var all: [(id: String, seq: Int, at: Date, bytes: Int)] = []
+        var total = 0
+        for (id, m) in cache {
+            for (seq, b) in m {
+                all.append((id, seq, b.at, b.body.count))
+                total += b.body.count
+            }
+        }
+        guard total > segTotalBytes else { return }
+        all.sort { $0.at < $1.at }
+        for e in all {
+            if total <= segTotalBytes { break }
+            total -= e.bytes
+            cache[e.id]?.removeValue(forKey: e.seq)
+            if cache[e.id]?.isEmpty == true { cache.removeValue(forKey: e.id) }
+        }
+    }
+
+    /// 取一片。单次超时 8 秒，且不超过总预算 —— 央视那批一片 5.4MB（≈8.6 Mbps），
+    /// 手机上 6~7 Mbps 的链路拉一片本来就接近 8 秒，给太短就是逼它跳片。
+    private func fetchSegment(_ u: URL, budget: Date) -> FetchResult {
+        let left = budget.timeIntervalSinceNow
+        var out = FetchResult(finalURL: u)
+        guard left > 0.5 else {
+            out.error = "超时"
+            return out
+        }
+        let wait = min(8, left)
         var req = URLRequest(url: u)
-        req.timeoutInterval = 15
+        req.timeoutInterval = wait
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         let sem = DispatchSemaphore(value: 0)
-        var out = FetchResult(finalURL: u)
         session.dataTask(with: req) { data, resp, err in
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
@@ -533,18 +591,19 @@ final class PlaylistRelay {
             if let err { out.error = err.localizedDescription }
             sem.signal()
         }.resume()
-        _ = sem.wait(timeout: .now() + 16)
+        _ = sem.wait(timeout: .now() + wait + 0.5)
         if out.status == 0, out.error == nil { out.error = "超时" }
         return out
     }
 
-    private func fetchSegmentViaAltPort(_ u: URL) -> (FetchResult, Int)? {
+    private func fetchSegmentViaAltPort(_ u: URL, budget: Date) -> (FetchResult, Int)? {
         guard (u.scheme ?? "").lowercased() == "http" else { return nil }
         let cur = u.port
         guard cur == nil || cur == 80 else { return nil }
         for p in Self.cfAltPorts {
+            guard budget.timeIntervalSinceNow > 1 else { return nil }
             guard let alt = Self.variant(u, scheme: "http", port: p) else { continue }
-            let r = fetchSegment(alt)
+            let r = fetchSegment(alt, budget: budget)
             if (200..<400).contains(r.status), !r.body.isEmpty { return (r, p) }
         }
         return nil
@@ -747,9 +806,10 @@ final class PlaylistRelay {
         head += "Content-Length: \(body.count)\r\n"
         head += "Cache-Control: no-store\r\n"
         head += "Connection: close\r\n\r\n"
-        var out = Data(head.utf8)
-        out.append(body)
-        sendAll(fd, out)
+        // 头和体分开写：一片 5MB 的分片以前要先拼成一个新 Data（等于多占一份内存），
+        // 播 1080P 时分片 + 内存缓存 + 内核缓冲本来就吃内存，能少拷一次就少拷一次。
+        sendAll(fd, Data(head.utf8))
+        if !body.isEmpty { sendAll(fd, body) }
     }
 
     private func replyRedirect(_ fd: Int32, _ to: String) {
