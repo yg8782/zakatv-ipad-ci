@@ -172,6 +172,20 @@ final class MPVEngine: ObservableObject {
     /// 音视频时间戳会跳（日志 `Reset playback due to audio timestamp reset`），表现就是一顿一顿。
     private var staleListHits = 0
     private var lastStaleAt = Date.distantPast
+    /// 音轨时间戳跳变 / 音画失步计数（2026-12-23）。
+    ///
+    /// 用户日志里那段致命的链条：
+    /// ```
+    /// Segment 5 ... failed too many times, skipping      ← 丢了一整片
+    /// mpegts: Packet corrupt (dts = 8231351302)          ← 时间轴不连续
+    /// ad: Invalid audio PTS: 24.992000 -> 29.960000      ← 音轨被硬接到 4.968 秒后
+    /// Audio/Video desynchronisation detected!            ← 从此音画错位
+    /// ```
+    /// 一旦音轨被硬接过去，内核只会自己反复「重置」，画面和声音永远差那几秒。
+    /// 这时候**继续播是没救的**，只能把这条流整台重开、重新对齐时间轴。
+    private var avJumpHits = 0
+    private var lastAvJumpAt = Date.distantPast
+    private var avRealigns = 0
     /// 内核是否正在为缓冲停机（`paused-for-cache`）。
     ///
     /// 缓冲时播放位置本来就不往前走 —— 以前 monitor 只认「10 秒没进展=断流」，
@@ -267,10 +281,16 @@ final class MPVEngine: ObservableObject {
         // 看着就是一顿一顿。desync 让画面跟着解码走，不追音频 —— 音画最多差几十毫秒，感觉不到。
         mpv_set_option_string(h, "video-sync", "desync")
         mpv_set_option_string(h, "interpolation", "no")
-        mpv_set_option_string(h, "stream-buffer-size", "2MiB")
+        // 2MiB 对「一片 5.4MB」的央视源太小：一次 read 就要跨好几个缓冲块，
+        // 片边界那一下的拷贝和等待全算在起播/续播的延迟里。给 8MiB，够一整片。
+        mpv_set_option_string(h, "stream-buffer-size", "8MiB")
 
         mpv_set_option_string(h, "hls-bitrate", "max")
-        mpv_set_option_string(h, "network-timeout", "10")
+        // 20 秒：央视那批一片 5.4MB（≈8.6 Mbps），手机链路上拉一片接近 8 秒是常态。
+        // 原来 10 秒，一抖就判超时 —— 而超时之后 ffmpeg 的 hls 会对**整片**放弃（skipping），
+        // 丢掉的正好是 4.968 秒，音轨 PTS 随即从 24.992 跳到 29.960，从此音画错位、花屏。
+        // 用户日志里那一串 non-existing PPS / Missing reference picture 全是这一跳的下游后果。
+        mpv_set_option_string(h, "network-timeout", "20")
         mpv_set_option_string(h, "stream-lavf-o",
                               "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
 
@@ -483,6 +503,8 @@ final class MPVEngine: ObservableObject {
         rewinds = 0
         softReconnects = 0
         staleListHits = 0
+        avJumpHits = 0
+        avRealigns = 0
         eofReloads = 0
         lastEOFReload = Date.distantPast
 
@@ -544,7 +566,12 @@ final class MPVEngine: ObservableObject {
                 self.setProp("vd-lavc-threads", "0")
                 // 起播位置默认是 -3（倒数第 3 片 = 45 秒前），那是为了短清单兜底。
                 // 中继现在给 12 片连续窗口，不需要再多留 —— 改 -1（1 片前），延迟直接少 30 秒。
-                self.setProp("demuxer-lavf-o", "live_start_index=-1")
+                // seg_max_retry：ffmpeg 的 hls 解复用器默认**一片失败就直接放弃**
+                // （`seg_max_retry` 默认 0，日志里 `failed too many times, skipping` 就是它）。
+                // 放弃一整片 = 直接丢掉 5 秒画面和这段音轨，时间轴就断了 ——
+                // 这是「音画不同步」真正的起点。给 3 次重试，卡一下自己补回来，
+                // 远好过跳片后整段错位。
+                self.setProp("demuxer-lavf-o", "live_start_index=-1,seg_max_retry=3")
             }
             // 画面「铺满 / 适应」现在由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做，
             // 内核必须 1:1 等比出画（不留黑边也不拉伸）—— 见 PlayerPane 的 displaySize。
@@ -662,6 +689,12 @@ final class MPVEngine: ObservableObject {
                                 || s.contains("Reset playback due to audio timestamp reset") {
                                 self.noteStalePlaylist()
                             }
+                            // 音轨时间戳被硬接（跳片的下游后果）→ 准备重新对齐，见 avJumpHits
+                            if s.contains("Invalid audio PTS")
+                                || s.contains("Reset playback due to audio timestamp reset")
+                                || s.contains("Invalid video timestamp") {
+                                self.noteAvJump()
+                            }
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘
                             // 花屏计数：只算解码层的坏帧，别把网络重连也算进去
@@ -752,6 +785,42 @@ final class MPVEngine: ObservableObject {
         staleListHits = 0
         Diag.shared.addThrottled("清单持续过期（源给不出连续窗口）· \(uiURL)",
                                  key: "stale4", seconds: 20)
+    }
+
+    /// 音轨/视频时间戳被硬接上时调这里 —— 这是「音画不同步」的唯一入口，见 `avJumpHits`。
+    ///
+    /// 内核自己的处理是 `Reset playback due to audio timestamp reset`：把新到的片子直接
+    /// 接在旧时间轴后面。跳掉一片（4.968 秒）之后这么接，音轨就永久落后那 5 秒，
+    /// 之后每一帧都是 `Audio/Video desynchronisation`，画面还会因为参考帧缺失而花屏。
+    /// 只靠内核自愈只会反复重置，永远回不到对齐状态。
+    ///
+    /// 判据取「30 秒内连跳 3 次」：偶发一次（源抖一下）内核自己扛得住，不动它，
+    /// 免得为了一个小抖动整台重开、画面闪一下。
+    private func noteAvJump() {
+        let now = Date()
+        if now.timeIntervalSince(lastAvJumpAt) > 30 { avJumpHits = 0 }
+        lastAvJumpAt = now
+        avJumpHits += 1
+        guard avJumpHits >= 3 else { return }
+        avJumpHits = 0
+        // 已经重新对齐过两次还错位，说明是这条源本身的时间轴就乱，别无限重开
+        guard hadPicture, avRealigns < 2 else {
+            Diag.shared.add("音画时间轴持续错位（已重开 \(avRealigns) 次），不再重开 · \(uiURL)")
+            return
+        }
+        avRealigns += 1
+        loadAt = now
+        lastProgress = now
+        lastPos = -1
+        eofReloads = min(eofReloads, 39)
+        let real = PlaylistRelay.shared.wrap(uiURL)
+        core.async { [weak self] in
+            guard let self, self.mpv != nil else { return }
+            _ = self.commandAsync(["loadfile", real, "replace"])
+            _ = self.commandAsync(["set", "pause", "no"])
+        }
+        Diag.shared.addThrottled("音画时间轴已错位，整台重开重新对齐（第 \(avRealigns) 次）· \(uiURL)",
+                                 key: "avrealign", seconds: 10)
     }
 
     private func raise(_ why: String) {        failSeq += 1

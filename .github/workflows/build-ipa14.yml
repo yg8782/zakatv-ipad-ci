@@ -5,13 +5,6 @@ permissions:
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Sources/**'
-      - 'Resources/**'
-      - 'project.yml'
-      - '.github/workflows/build-ipa14.yml'
 
 concurrency:
   group: ipa14-${{ github.ref }}

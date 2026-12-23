@@ -63,6 +63,37 @@ final class PlaylistRelay {
     }
     private var rolling: [String: Rolling] = [:]
 
+    /// 分片代理（2026-12-23）：源站序号 → 上游地址。
+    ///
+    /// **为什么要代理分片，而不是像以前那样一律 302 让内核自己去拉**：
+    /// 用户 1.9.5(46) 日志里那一串报错的起点是一条超时：
+    /// ``` 
+    /// 19:51:26.800 http: Error reading HTTP response: Operation timed out
+    /// 19:51:26.801 hls: Failed to open segment 5 of playlist 0
+    /// 19:51:26.801 hls: Segment 5 of playlist 0 failed too many times, skipping
+    /// 19:51:27.344 mpegts: Packet corrupt (stream = 0, dts = 8231351302)
+    /// 19:51:27.686 ad: Invalid audio PTS: 24.992000 -> 29.960000
+    /// 19:51:27.701 Audio/Video desynchronisation detected!
+    /// ```
+    /// 央视这批一片 5.4MB / 5 秒（≈8.6 Mbps），客户端直连源站一拉不利索就超时，
+    /// ffmpeg 的 hls 解复用器对该片放弃（`skipping`）——**丢的正好是一整片 4.968 秒**，
+    /// 接着音轨 PTS 从 24.992 硬跳到 29.960，从此音画错位、花屏、`Missing reference picture`。
+    /// 也就是说：用户看到的音画不同步，根子不在解码器，是「跳掉了一片」。
+    ///
+    /// 分片改走中继之后：中继用和清单同一套兜底链（协议记忆 → 换协议 → 换备用端口 → 换 CF 入口）
+    /// 去取，取到就缓存在内存里，内核从 loopback 读几乎不花时间；
+    /// 取不到才退回 302 让内核自己去试——**最坏也只是回到今天的行为，不会更差**。
+    private var segURL: [String: [Int: String]] = [:]
+
+    /// 已代理下来的分片内容（按源站序号）。只留最近 12 片 / 80MB，够播放器回退一片。
+    private struct SegBody {
+        var at = Date()
+        var body = Data()
+    }
+    private var segBody: [String: [Int: SegBody]] = [:]
+    private static let segKeepCount = 12
+    private static let segKeepBytes = 80 * 1024 * 1024
+
     /// 窗口上限：按「时间」而不是「片数」定。
     ///
     /// 以前固定 12 片。片长 5 秒时就是 60 秒的窗口 —— 源站一般只留 15~30 秒，
@@ -128,6 +159,8 @@ final class PlaylistRelay {
                 if let u = upstream.removeValue(forKey: old) {
                     idByURL.removeValue(forKey: u)
                     rolling.removeValue(forKey: old)
+                    segURL.removeValue(forKey: old)
+                    segBody.removeValue(forKey: old)
                 }
             }
         }
@@ -221,6 +254,17 @@ final class PlaylistRelay {
             return
         }
         let path = String(parts[1])
+        // 分片走 /sg/<id>/<源站序号>；清单还是 /pl/<id>
+        if path.hasPrefix("/sg/") {
+            let rest = String(path.dropFirst(4)).split(separator: "?").first.map(String.init) ?? ""
+            let bits = rest.split(separator: "/")
+            guard bits.count == 2, let seqNo = Int(bits[1]) else {
+                reply(fd, 404, "text/plain", Data("bad seg".utf8))
+                return
+            }
+            serveSegment(fd, id: String(bits[0]), seqNo: seqNo)
+            return
+        }
         guard path.hasPrefix("/pl/") else {
             reply(fd, 404, "text/plain", Data("no".utf8))
             return
@@ -385,6 +429,113 @@ final class PlaylistRelay {
         }
         lock.unlock()
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
+    }
+
+    // MARK: - 分片代理（治「跳片 → 音画失步」）
+
+    /// 内核来要一片。命中内存缓存直接回；没有就去上游取，取不到退回 302。
+    ///
+    /// 关键取舍：**这里绝不长时间空等**。播放器对一片的耐心就几秒，
+    /// 中继把总预算压在 ~16 秒内，超了立刻 302 让内核自己试，
+    /// 这样最坏也就是回到「直连源站」的老行为，不会把起播拖死。
+    private func serveSegment(_ fd: Int32, id: String, seqNo: Int) {
+        lock.lock()
+        if let c = segBody[id]?[seqNo], Date().timeIntervalSince(c.at) < 30 {
+            let body = c.body
+            lock.unlock()
+            reply(fd, 200, "video/mp2t", body)
+            return
+        }
+        let upStr = segURL[id]?[seqNo]
+        lock.unlock()
+
+        guard let s = upStr, let u = URL(string: s) else {
+            // 窗口已经滚掉这片：让内核去问源站（它手上也可能是旧地址，失败就换下一条）
+            reply(fd, 404, "text/plain", Data("seg unknown".utf8))
+            return
+        }
+
+        var res = fetchSegment(u)
+
+        // ① 换协议（http ↔ https）：国内对明文 80 干扰最重
+        if !(200..<400).contains(res.status) || res.body.isEmpty, let alt = Self.otherScheme(u) {
+            let r2 = fetchSegment(alt)
+            if (200..<400).contains(r2.status), !r2.body.isEmpty {
+                Self.memoSet(u, Self.memoToken(scheme: alt.scheme ?? "http", port: alt.port))
+                res = r2
+            }
+        }
+        // ② 换 CF 支持的备用端口（实测 2082 能通，国内基本不拦）
+        if !(200..<400).contains(res.status) || res.body.isEmpty,
+           let (r3, usedPort) = fetchSegmentViaAltPort(u) {
+            Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
+            res = r3
+        }
+
+        guard (200..<400).contains(res.status), !res.body.isEmpty else {
+            // 退回老行为：302 让内核自己去试。**绝不会比不代理更差。**
+            Diag.shared.addThrottled("分片取不到，退回直连 · \(u.host ?? "") · \(res.error ?? "HTTP \(res.status)")",
+                                     key: "seg.fail.\(id).\(seqNo)", seconds: 20)
+            replyRedirect(fd, u.absoluteString)
+            return
+        }
+
+        lock.lock()
+        var m = segBody[id] ?? [:]
+        m[seqNo] = SegBody(at: Date(), body: res.body)
+        // 只留最近的片：按序号留 12 片，或总字节超 80MB 就淘汰最旧的
+        if m.count > Self.segKeepCount {
+            let keep = m.keys.sorted().suffix(Self.segKeepCount)
+            let keepSet = Set(keep)
+            m = m.filter { keepSet.contains($0.key) }
+        }
+        var totalBytes = m.values.reduce(0) { $0 + $1.body.count }
+        if totalBytes > Self.segKeepBytes {
+            for k in m.keys.sorted() where totalBytes > Self.segKeepBytes {
+                totalBytes -= (m[k]?.body.count ?? 0)
+                m.removeValue(forKey: k)
+            }
+        }
+        segBody[id] = m
+        lock.unlock()
+
+        reply(fd, 200, "video/mp2t", res.body)
+    }
+
+    /// 取一片。超时给到 15 秒 —— 央视那批一片 5.4MB（≈8.6 Mbps），
+    /// 手机上 6~7 Mbps 的链路拉一片本来就接近 8 秒，给 6 秒就是逼它跳片。
+    private func fetchSegment(_ u: URL) -> FetchResult {
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 15
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let sem = DispatchSemaphore(value: 0)
+        var out = FetchResult(finalURL: u)
+        session.dataTask(with: req) { data, resp, err in
+            if let h = resp as? HTTPURLResponse {
+                out.status = h.statusCode
+                if let fu = h.url { out.finalURL = fu }
+            }
+            if let d = data { out.body = d }
+            if let err { out.error = err.localizedDescription }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 16)
+        if out.status == 0, out.error == nil { out.error = "超时" }
+        return out
+    }
+
+    private func fetchSegmentViaAltPort(_ u: URL) -> (FetchResult, Int)? {
+        guard (u.scheme ?? "").lowercased() == "http" else { return nil }
+        let cur = u.port
+        guard cur == nil || cur == 80 else { return nil }
+        for p in Self.cfAltPorts {
+            guard let alt = Self.variant(u, scheme: "http", port: p) else { continue }
+            let r = fetchSegment(alt)
+            if (200..<400).contains(r.status), !r.body.isEmpty { return (r, p) }
+        }
+        return nil
     }
 
     // MARK: - 协议记忆（治欧美区整片 502）
@@ -620,6 +771,10 @@ final class PlaylistRelay {
         var targetLine: String?
         var versionLine: String?
         var sourceSeq: Int?
+        /// 源清单用 `#EXT-X-BYTERANGE` 切片时**不代理分片**：
+        /// 那种清单里一个地址对应多个字节区间，播放器靠 Range 头取其中一段。
+        /// 代理整片取回来会把区间语义搞乱（画面错乱/花屏），这种源保持原有直连行为。
+        var hasByteRange = false
 
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = String(raw)
@@ -667,6 +822,7 @@ final class PlaylistRelay {
                 continue
             }
             if t.hasPrefix("#") {
+                if t.hasPrefix("#EXT-X-BYTERANGE") { hasByteRange = true }
                 // KEY / MAP / BYTERANGE 这些属性里可能是相对地址，必须补全
                 header.append(rewriteAttributes(line, base: base))
                 continue
@@ -715,6 +871,7 @@ final class PlaylistRelay {
                                      key: "seqreset.\(id)", seconds: 30)
         }
 
+        var segMap = segURL[id] ?? [:]
         for (i, u) in segs.enumerated() {
             // 有源站序号就用它，没有就用本地递增的假序号（保证单调）
             let s: Int
@@ -727,6 +884,9 @@ final class PlaylistRelay {
             st.seqs.append(s)
             st.segs.append(u)
             st.durations.append(i < durs.count && !durs[i].isEmpty ? durs[i] : "#EXTINF:6,")
+            // 序号→上游地址要留得比窗口久：播放器卡一下要的那片往往刚被挤出窗口，
+            // 那张正是要救的（救不到就跳片 → 音画失步）。
+            segMap[s] = u
         }
 
         // 按「源站这次清单实际保留几片」裁窗口（2026-12-23 再修）。
@@ -750,6 +910,11 @@ final class PlaylistRelay {
             st.durations.removeFirst(1)
             st.mediaSeq += 1
         }
+        // 序号单调递增，只留最大的 60 个就足够回退好几片
+        if segMap.count > 60, let maxSeq = segMap.keys.max() {
+            for k in segMap.keys where k <= maxSeq - 60 { segMap.removeValue(forKey: k) }
+        }
+        segURL[id] = segMap
         let snap = st
         rolling[id] = st
         lock.unlock()
@@ -769,7 +934,14 @@ final class PlaylistRelay {
         out.append(contentsOf: header)
         for (i, u) in snap.segs.enumerated() {
             out.append(snap.durations[i])
-            out.append(u)
+            if hasByteRange {
+                // 字节区间切片：保持直连，别动它的语义
+                out.append(u)
+            } else {
+                // 分片也走本机中继（见 segURL 注释）：内核从 loopback 读，不会因为
+                // 一次 5.4MB 的片拉慢了就跳过整片、把音轨 PTS 拉出 5 秒错位。
+                out.append("http://127.0.0.1:\(port)/sg/\(id)/\(snap.seqs[i])")
+            }
         }
         return out.joined(separator: "\n") + "\n"
     }
