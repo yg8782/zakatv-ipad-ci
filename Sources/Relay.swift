@@ -139,7 +139,7 @@ final class PlaylistRelay {
     /// 清单缓存的两档有效期：`freshSec` 内直接用；
     /// `staleSec` 内**先回旧的再后台更新**（回的时候内核一秒都不等）。
     private static let freshSec: Double = 1.6
-    private static let staleSec: Double = 25
+    private static let staleSec: Double = 6
     /// 正在后台更新的隧道 id，防同一个 id 叠一堆请求打上游
     private var refreshing: Set<String> = []
     /// 下一次请求这个 id 时必须绕过缓存去上游（后台刷新用）
@@ -388,7 +388,7 @@ final class PlaylistRelay {
         // 内核这一下**必须等我们**（实测央视新源清单要 1.79 秒、欧美那批 0.3~0.4 秒）。
         // 等到这份清单，缓冲已经薄下去一截，mpv 就 `paused-for-cache` 停一下再追上来 ——
         // 用户说的「所有区所有台播着就卡顿一下、然后自己好」正是这个。
-        // 现在：手上有 25 秒内的旧清单就先给它，让画面一直往前跑；新的由后台补回缓存，
+        // 现在：手上有 6 秒内的旧清单就先给它，让画面一直往前跑；新的由后台补回缓存，
         // 下次它来要就是新的了。直播清单旧一两秒无所谓（窗口里还有好几片）。
         lock.lock()
         let hit = cache[id]
