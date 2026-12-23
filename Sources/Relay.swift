@@ -259,19 +259,33 @@ final class PlaylistRelay {
             return
         }
 
-        let sem = DispatchSemaphore(value: 0)
-        var body = Data()
-        var finalURL = u
-        var status = 0
-        session.dataTask(with: r) { data, resp, _ in
-            if let h = resp as? HTTPURLResponse {
-                status = h.statusCode
-                if let fu = h.url { finalURL = fu }
+        var res = fetch(u, using: r)
+
+        // 上游没给东西（连不上 / 5xx / 空 body）就换另一种协议再试一次。
+        //
+        // 为什么必须这样：欧美那批源站的域名挂在 Cloudflare 后面，
+        // 实测同一台机器 http 走 80 会被边缘回 502（国内尤其常见），而 https 443 直接 302 正常。
+        // 以前只认原地址、一次失败就当源坏了，整区点开全是 502。
+        if !(200..<400).contains(res.status) || res.body.isEmpty {
+            if let alt = Self.otherScheme(u) {
+                let altRes = fetch(alt, using: nil)
+                if (200..<400).contains(altRes.status) && !altRes.body.isEmpty {
+                    Diag.shared.addThrottled("上游改走 \(alt.scheme ?? "?") 才通 · \(u.host ?? "")",
+                                             key: "relay.alt.\(id)", seconds: 120)
+                    res = altRes
+                } else if res.status == 0 {
+                    // 两个协议都不行时，把 https 那次的具体失败原因留下来（比 http 那次更有诊断价值）
+                    res.error = "http:\(res.error ?? "-") / \(alt.scheme ?? "?"):\(altRes.error ?? "\(altRes.status)")"
+                }
             }
-            if let d = data { body = d }
-            sem.signal()
-        }.resume()
-        _ = sem.wait(timeout: .now() + 9)
+        }
+        let body = res.body
+        let finalURL = res.finalURL
+        let status = res.status
+        if status == 0 || status >= 400 {
+            Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
+                                     key: "relay.fail.\(id)", seconds: 60)
+        }
 
         // 有些源站回 gzip / deflate，URLSession 不一定会替我们解
         let text = Self.decodeText(body) ?? ""
@@ -304,6 +318,50 @@ final class PlaylistRelay {
         }
         lock.unlock()
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
+    }
+
+    /// 同一个地址换另一种协议（http ↔ https）。换了之后要不要真去试由调用方决定。
+    private static func otherScheme(_ u: URL) -> URL? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
+        switch c.scheme?.lowercased() {
+        case "http": c.scheme = "https"
+        case "https": c.scheme = "http"
+        default: return nil
+        }
+        guard let out = c.url, out.absoluteString != u.absoluteString else { return nil }
+        return out
+    }
+
+    private struct FetchResult {
+        var status = 0
+        var body = Data()
+        var finalURL: URL
+        var error: String?
+    }
+
+    /// 同步打一次上游。`r` 传 nil 表示按地址自己造请求（换协议重试时用）。
+    private func fetch(_ u: URL, using r: URLRequest?) -> FetchResult {
+        var req = r ?? URLRequest(url: u)
+        if r == nil {
+            req.timeoutInterval = 8
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
+        let sem = DispatchSemaphore(value: 0)
+        var out = FetchResult(finalURL: u)
+        session.dataTask(with: req) { data, resp, err in
+            if let h = resp as? HTTPURLResponse {
+                out.status = h.statusCode
+                if let fu = h.url { out.finalURL = fu }
+            }
+            if let d = data { out.body = d }
+            if let err { out.error = err.localizedDescription }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 9)
+        if out.status == 0, out.error == nil { out.error = "超时" }
+        return out
     }
 
     /// gzip / deflate 兜底解码（部分源站不看 Accept-Encoding 直接压）
