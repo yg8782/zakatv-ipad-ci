@@ -279,6 +279,18 @@ final class PlaylistRelay {
                 }
             }
         }
+        // 还不行就换 Cloudflare 入口 IP 再打一遍。
+        //
+        // CF 是 Anycast 网络：同一个域名换成池里任意一个入口 IP、Host 头仍带原域名，
+        // 命中的就是另一台 CF 边缘节点。国内最常见的正是「某一个节点抽风，边缘直接回 502」，
+        // 而源站本身是好的（实测同一条地址换 IP 就 302 正常、分片 200）。
+        if !(200..<400).contains(res.status) || res.body.isEmpty {
+            if let alt = fetchViaCFEntry(u) {
+                Diag.shared.addThrottled("换 CF 入口才通 · \(u.host ?? "") → \(alt.finalURL.host ?? "")",
+                                         key: "relay.cf.\(id)", seconds: 120)
+                res = alt
+            }
+        }
         let body = res.body
         let finalURL = res.finalURL
         let status = res.status
@@ -362,6 +374,34 @@ final class PlaylistRelay {
         _ = sem.wait(timeout: .now() + 9)
         if out.status == 0, out.error == nil { out.error = "超时" }
         return out
+    }
+
+    /// CF Anycast 入口 IP 池。只用于「原地址怎么都打不通」的兜底。
+    private static let cfEntryIPs = [
+        "104.16.132.229", "104.17.2.5", "104.18.32.7",
+        "172.64.80.1", "162.159.140.1", "188.114.96.6"
+    ]
+
+    /// 换 CF 入口 IP 重试：只取前 3 个、每个 3 秒，最多多花 9 秒，不让死源把起播拖死。
+    /// 只对 http 源启用（https 换 IP 会证书不匹配，没意义）。
+    private func fetchViaCFEntry(_ u: URL) -> FetchResult? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "http",
+              let origHost = c.host, !origHost.isEmpty else { return nil }
+        for ip in Self.cfEntryIPs.prefix(3) {
+            c.host = ip
+            guard let alt = c.url else { continue }
+            var req = URLRequest(url: alt)
+            req.timeoutInterval = 3
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            // 关键：Host 头必须是原域名，CF 才知道要服务哪个站点
+            req.setValue(origHost, forHTTPHeaderField: "Host")
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let r = fetch(alt, using: req)
+            if (200..<400).contains(r.status) && !r.body.isEmpty { return r }
+        }
+        return nil
     }
 
     /// gzip / deflate 兜底解码（部分源站不看 Accept-Encoding 直接压）
