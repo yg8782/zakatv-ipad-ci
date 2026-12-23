@@ -121,9 +121,32 @@ final class HeadProbe {
             if let b = base, let u = URL(string: t, relativeTo: b) {
                 return u.absoluteURL.absoluteString
             }
+            // 分片名带中文（`辽宁都市-1694.ts`）时老解析器给 nil，这里补编码再解一次；
+            // 否则首片地址拿不到，"清单能拉、分片不通"那类源就少了一道验证。
+            if let b = base, let u = URL(string: encodedLoose(t), relativeTo: b) {
+                return u.absoluteURL.absoluteString
+            }
             return t
         }
         return nil
+    }
+
+    /// 已编码的 %XX 保持原样，只把非 ASCII / 空格编掉
+    private static func encodedLoose(_ s: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.insert(charactersIn: "?&=:+")
+        if s.range(of: "%[0-9A-Fa-f]{2}", options: .regularExpression) != nil {
+            var out = ""
+            for ch in s {
+                if let a = ch.unicodeScalars.first, a.isASCII {
+                    out.append(ch)
+                } else {
+                    out += String(ch).addingPercentEncoding(withAllowedCharacters: allowed) ?? String(ch)
+                }
+            }
+            return out.replacingOccurrences(of: " ", with: "%20")
+        }
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 
     /// 只取第一个字节，判断分片这条链路通不通

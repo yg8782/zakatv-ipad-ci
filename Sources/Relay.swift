@@ -1165,7 +1165,32 @@ final class PlaylistRelay {
     private func absolute(_ s: String, base: URL) -> String? {
         if s.hasPrefix("http://") || s.hasPrefix("https://") { return s }
         if s.hasPrefix("#") || s.hasPrefix("data:") { return nil }
-        return URL(string: s, relativeTo: base)?.absoluteURL.absoluteString
+        if let u = URL(string: s, relativeTo: base)?.absoluteURL.absoluteString { return u }
+        // 分片名里带中文（如 `辽宁都市-1674.ts`）：老解析器遇到未编码字符直接返回 nil，
+        // 兜底成「原样相对地址」→ 播放器拿去请求就是 400，整台黑屏。
+        // 这里按 URL 规则手工编码再解析一次；已经是 %XX 的不再二次编码。
+        let enc = percentEncodeLoose(s)
+        if let u = URL(string: enc, relativeTo: base)?.absoluteURL.absoluteString { return u }
+        return nil
+    }
+
+    /// 只给「含未编码非法字符」的串补编码；已编码的 %XX 原样保留（避免 %25 双重编码）。
+    private func percentEncodeLoose(_ s: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.insert(charactersIn: "?&=:+")   // query 分隔符别编码坏
+        if s.range(of: "%[0-9A-Fa-f]{2}", options: .regularExpression) != nil {
+            // 已经含 %XX：只把剩下的非 ASCII / 空格单独编码
+            var out = ""
+            for ch in s {
+                if let a = ch.unicodeScalars.first, a.isASCII {
+                    out.append(ch)
+                } else {
+                    out += String(ch).addingPercentEncoding(withAllowedCharacters: allowed) ?? String(ch)
+                }
+            }
+            return out.replacingOccurrences(of: " ", with: "%20")
+        }
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 
     /// 从 `#EXTINF:5.0, desc` 里取出秒数
