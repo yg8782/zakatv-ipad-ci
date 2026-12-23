@@ -54,6 +54,10 @@ final class LiveStore: ObservableObject {
     private var refreshing = false
     /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
     private var gwDropped = false
+    /// 「已验证线路」的台：点开先播那条（0.2 秒出画面），同时后台把**其余候选**并行探一遍。
+    /// 那条一旦死掉，剩下的候选已经探好，直接按结果接上去 —— 不再一条条盲试。
+    /// 用户日志里 Private 10 秒、辽宁影视剧 6.3 秒都是这么来的：已验证线路失效后退化成盲试。
+    private var preLive: Set<String> = []
 
     init() {
         let builtin = SourceRepo.builtin()
@@ -343,7 +347,7 @@ final class LiveStore: ObservableObject {
         // 单条源也要扫一遍。以前单源且没标「待测」就跳过这轮、直接交给内核 ——
         // 而点播池（播十秒就停那批）恰恰多是单源台，于是每次都完美绕过检查，
         // 用户看到的就是「点开播十秒定住」。扫描代价只有几百毫秒，比让他等十秒划算。
-        if !Net.isRaw(urls[0]), !hasVerified {
+        if !hasVerified {
             // **同一台主机最多只探 2 条**：台湾/成人那些源大半挂同一块面板，
             // 而面板本身限连接数（实测只给 1~2 路）。以前一次性并发探 6 条 +
             // 再并发测速 4 条 = 同一块面板瞬间吃十个连接，直接被回 403，
@@ -359,7 +363,16 @@ final class LiveStore: ObservableObject {
             }
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
-                    grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.2, gateWait: 0.35)) }
+                    grp.addTask {
+                        // 裸流（/rtp/ 组播转单播、Xtream 面板 .ts）不走 HTTP 探活：
+                        // 那等于真去拉一段 TS（几十 KB 起步，白白占带宽），
+                        // 端口快探 0.2 秒就有结论，判断效果一样。
+                        if Net.isRaw(u) {
+                            let v = await Net.judge(u, httpTimeout: 1.0, gateWait: 0.2)
+                            return (i, HeadProbe.Scan(verdict: v, segments: nil))
+                        }
+                        return (i, await HeadProbe.shared.scan(u, timeout: 1.2, gateWait: 0.35))
+                    }
                 }
                 var out: [(Int, HeadProbe.Scan)] = []
                 for await v in grp { out.append(v) }
@@ -551,7 +564,43 @@ final class LiveStore: ObservableObject {
         skipSources = 0
         Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
 
-        for (i, url) in urls.enumerated() {
+        // 已验证线路的台：起播不等探活（用户要的就是 0.2 秒出画面），
+        // 但后台同时把**其余候选**并行探一遍。那条一死，剩下的顺序已经排好，直接接上。
+        // 以前这里什么都不做：已验证线路一旦失效，整台退回「一条条盲试」，
+        // 每条白等满首帧预算 —— 用户日志里 Private 10.0 秒、辽宁影视剧 6.3 秒都是这么来的。
+        preLive = []
+        if hasVerified, urls.count > 1 {
+            let rest = Array(urls.dropFirst().prefix(6))
+            Task { [weak self] in
+                var live: Set<String> = []
+                await withTaskGroup(of: (String, Verdict).self) { grp in
+                    for u in rest {
+                        grp.addTask {
+                            if Net.isRaw(u) {
+                                return (u, await Net.judge(u, httpTimeout: 1.0, gateWait: 0.2))
+                            }
+                            return (u, await HeadProbe.shared.judge(u, timeout: 1.2, gateWait: 0.35))
+                        }
+                    }
+                    for await (u, v) in grp where v == .alive { live.insert(u) }
+                }
+                guard let self else { return }
+                if self.playGen == gen { self.preLive = live }
+            }
+        }
+
+        var cursor = 0
+        while cursor < urls.count {
+            // 首条（已验证线路）死了以后：把「此刻真有数据」的候选提到队首，
+            // 不再按清单顺序一条条撞。
+            if cursor > 0, cursor < urls.count, !preLive.isEmpty,
+               let hit = urls[cursor...].firstIndex(where: { preLive.contains($0) }), hit != cursor {
+                let u = urls.remove(at: hit)
+                urls.insert(u, at: cursor)
+            }
+            let i = cursor
+            let url = urls[i]
+            cursor += 1
             var attempt = 0
             while attempt < 2 {
                 if gen != playGen || Task.isCancelled { return }
@@ -748,6 +797,15 @@ final class LiveStore: ObservableObject {
             waited += 0.2
             if engine.videoWidth > 0 { return FrameWait(got: true, dead: false) }
             if !engine.failed.isEmpty { return FrameWait(got: false, dead: true) }
+            // 中继已经判死（空清单 / 上游 4xx-5xx / 连不上）：立刻跳下一条。
+            // 以前只等 engine.failed，而内核这类失败常常不出结束事件（或者被
+            // 「刚 loadfile 0.45 秒内一律当上一条收尾」那道门挡掉），于是外层白等满整个首帧预算。
+            // 用户日志：06:04:58.18 中继已判「空清单立刻判不通」→ 06:05:02.74 才「没出画面（超时）」，
+            // 中间那 4.5 秒全是白等，就是切台慢的主因之一。
+            if PlaylistRelay.shared.recentlyFailed(url) {
+                Diag.shared.add("中继已判这条不通（空清单/上游 4xx-5xx），立刻跳下一条")
+                return FrameWait(got: false, dead: true, byProbe: true)
+            }
             if flag.tripped {
                 Diag.shared.add("探活判定这条明确不通（连续两次），直接跳")
                 return FrameWait(got: false, dead: true, byProbe: true)

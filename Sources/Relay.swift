@@ -127,6 +127,36 @@ final class PlaylistRelay {
     }
     private var cache: [String: CacheEntry] = [:]
 
+    /// 「这条地址刚刚被中继明确判死」——空清单 / 上游 4xx-5xx / 连不上。
+    ///
+    /// 为什么要单独记一份给起播用：这类失败中继这一侧 0.2 秒就有结论了，
+    /// 但播放器内核的结束事件会被「刚 loadfile 0.45 秒内的收尾事件一律当上一条」那道门挡掉，
+    /// 于是外层拿不到任何信号，只能干等满一整个首帧预算。
+    /// 用户日志里就是这么白等的：06:04:58.18「空清单立刻判不通」→ 06:05:02.74「没出画面（超时）」。
+    private var failAt: [String: Date] = [:]
+    private static let failHoldSec: Double = 20
+
+    /// 记下「这条地址刚判死」。key 用原始源地址（不是隧道 id），起播那边拿的是原始地址。
+    private func markFail(_ url: String) {
+        lock.lock()
+        failAt[url] = Date()
+        if failAt.count > 400 {
+            for (k, v) in failAt where Date().timeIntervalSince(v) > Self.failHoldSec {
+                failAt.removeValue(forKey: k)
+            }
+        }
+        lock.unlock()
+    }
+
+    /// 这条地址是不是刚刚被判死（20 秒内）。起播等待据此立刻跳下一条，不再干等首帧预算。
+    func recentlyFailed(_ url: String) -> Bool {
+        lock.lock()
+        let at = failAt[url]
+        lock.unlock()
+        guard let at else { return false }
+        return Date().timeIntervalSince(at) < Self.failHoldSec
+    }
+
     private let session: URLSession
 
     private init() {
@@ -394,6 +424,8 @@ final class PlaylistRelay {
         let finalURL = res.finalURL
         let status = res.status
         if status == 0 || status >= 400 {
+            // 起播那边靠这条记录立刻跳下一条，不用等满首帧预算
+            markFail(u)
             Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
                                      key: "relay.fail.\(id)", seconds: 60)
         }
@@ -430,6 +462,8 @@ final class PlaylistRelay {
             return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
         }
         if segCount == 0 {
+            // 空清单是「这条明确没内容」，不是慢 —— 记下来让起播立刻跳，不要等首帧预算
+            markFail(u)
             Diag.shared.addThrottled("空清单立刻判不通 · \(finalURL.host ?? "")",
                                      key: "relay.empty.\(id)", seconds: 5)
             reply(fd, 502, "text/plain", Data("empty playlist".utf8))
@@ -437,6 +471,9 @@ final class PlaylistRelay {
         }
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
                                 key: "relay.\(id)", seconds: 5)
+        lock.lock()
+        failAt.removeValue(forKey: u)
+        lock.unlock()
         let payload = Data(fixed.utf8)
         lock.lock()
         cache[id] = CacheEntry(at: Date(), body: payload, type: "application/vnd.apple.mpegurl",
