@@ -162,4 +162,14 @@ enum Prefs {
         get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
         set { d.set(newValue, forKey: "volume") }
     }
+
+    /// 切台时自动挑「此刻最快」的那条源先播（默认开）。
+    ///
+    /// 关掉就严格按清单顺序起播。有些台清单第一条是官方 CDN，实际在这一家网络里
+    /// 反而不如第二条快 —— 开启时先并发量一下前几条的真实速率，挑第一条最快的，
+    /// 代价是起播多等最多 0.6 秒；换来的是不会先播一条慢源再卡一下换源。
+    static var autoBest: Bool {
+        get { d.object(forKey: "play.autoBest") == nil ? true : d.bool(forKey: "play.autoBest") }
+        set { d.set(newValue, forKey: "play.autoBest") }
+    }
 }

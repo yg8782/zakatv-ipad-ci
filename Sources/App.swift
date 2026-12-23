@@ -653,6 +653,7 @@ struct SettingsSheet: View {
     @State private var fastOK = 0
     @State private var fastBad = 0
     @State private var showEmpty = Prefs.showEmptyChannels
+    @State private var autoBest = Prefs.autoBest
 
     var body: some View {
         NavigationView {
@@ -702,6 +703,14 @@ struct SettingsSheet: View {
                         }
                     }
                     Text("这些台是付费 OTT / 运营商付费包的内容，公开源里没有地址。关着的时候列表里不会出现，点到的每个台都能播。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Section("播放") {
+                    Toggle("切台自动跳到最优源", isOn: $autoBest)
+                        .onChange(of: autoBest) { v in Prefs.autoBest = v }
+                    Text("开着的时候，点开一个台会先量一下这台前几条线路的真实速度，直接从最快那条起播（最多多等 0.6 秒）。关掉就严格按清单顺序播第一条。")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }

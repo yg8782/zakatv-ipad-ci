@@ -390,7 +390,28 @@ final class LiveStore: ObservableObject {
             for i in thick {
                 if let s = Fast.shared.speedOf(head[i]) { rates[i] = s }
             }
-            if thick.count > 1 {
+            if thick.count > 1, Prefs.autoBest {
+                // 「切台自动跳最优源」打开时：起播前就量一下（最多 0.6 秒，几条并行跑）。
+                // 用户要的就是「一点开直接是那台最快的那条」，宁可多等这半秒，
+                // 也不要先播一条慢源、卡一下再换 —— 那一段正是「等半天才出画面」。
+                let cans = thick.prefix(4).map { head[$0] }
+                let measured = await withTaskGroup(of: (String, Double?).self) { grp -> [(String, Double?)] in
+                    for u in cans {
+                        grp.addTask { (u, await HeadProbe.shared.speed(u, cap: 0.6, bytes: 70_000)) }
+                    }
+                    var out: [(String, Double?)] = []
+                    for await v in grp { out.append(v) }
+                    return out
+                }
+                if gen != playGen { return }
+                for (u, r) in measured {
+                    if let r = r, r > 20 { Fast.shared.rememberSpeed(u, kbps: r) }
+                }
+                for i in thick {
+                    if let s = Fast.shared.speedOf(head[i]) { rates[i] = s }
+                }
+            } else if thick.count > 1 {
+                // 关闭时严格按清单顺序；这里只把速度记到后台，供下次排序参考
                 let cans = thick.prefix(4).map { head[$0] }
                 Task.detached(priority: .utility) {
                     let measured = await withTaskGroup(of: (String, Double?).self) { grp -> [(String, Double?)] in
@@ -408,10 +429,12 @@ final class LiveStore: ObservableObject {
                     }
                 }
             }
-            thick.sort { a, b in
-                let ra = rates[a] ?? 0, rb = rates[b] ?? 0
-                if abs(ra - rb) > 1 { return ra > rb }
-                return a < b
+            if Prefs.autoBest {
+                thick.sort { a, b in
+                    let ra = rates[a] ?? 0, rb = rates[b] ?? 0
+                    if abs(ra - rb) > 1 { return ra > rb }
+                    return a < b
+                }
             }
             staleIdx.sort()
             thinIdx.sort()

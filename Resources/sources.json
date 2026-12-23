@@ -1,8 +1,8 @@
 {
- "version": 78,
- "v": 78,
- "updated": "2026-12-23T10:20:00Z",
- "note": "v78 五区全源真拉流自检：清掉实测死源（台湾成人台5条未实测备用源全部5xx、欧美EROX一条0帧）；播放器新增低帧率残流判定",
+ "version": 84,
+ "v": 84,
+ "updated": "2026-12-23T12:40:00Z",
+ "note": "v84 282 条源逐条真播30秒质检：39 条组播备源解码仅1~10fps 全部撤到本台最后；辽宁 8 台北方广电官方 1080p 源提到第一",
  "groups": [
   {
    "id": "taiwan",
@@ -69,14 +69,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测·LiTV中继(备)",
-       "ms": 2590
+       "ms": 3700
       },
       {
        "url": "http://38.64.72.148/hls/modn/list/4012/chunklist0.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 4480
+       "ms": 4400
       }
      ]
     },
@@ -85,38 +85,18 @@
      "name": "TVBS新闻",
      "sources": [
       {
-       "url": "http://61.221.215.25:8800/hls/9/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 790
-      },
-      {
        "url": "http://38.64.72.148/hls/modn/list/4027/chunklist0.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 1450
+       "ms": 5500
       },
       {
        "url": "http://50.7.38.210:8072/tvbs_n/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测·LiTV中继(备)",
-       "ms": 2640
-      }
-     ]
-    },
-    {
-     "id": "tw_setnews24",
-     "name": "三立新闻",
-     "sources": [
-      {
-       "url": "http://61.221.215.25:8800/hls/41/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 750
+       "ms": 3600
       }
      ]
     },
@@ -129,14 +109,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2610
+       "ms": 4200
       },
       {
        "url": "http://50.7.38.210:8072/ctiasia_twn/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2630
+       "ms": 4200
       }
      ]
     },
@@ -202,14 +182,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测·LiTV中继(备)",
-       "ms": 2600
+       "ms": 3100
       },
       {
        "url": "http://38.64.72.148/hls/modn/list/4005/chunklist0.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 4070,
+       "ms": 6700,
        "slow": true
       },
       {
@@ -217,7 +197,7 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 8860,
+       "ms": 4200,
        "slow": true
       }
      ]
@@ -349,14 +329,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 1060
+       "ms": 11100
       },
       {
        "url": "http://50.7.38.210:8072/lunghuaidol_twn/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测·LiTV中继(备)",
-       "ms": 2470
+       "ms": 4200
       }
      ]
     },
@@ -382,14 +362,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 440
+       "ms": 1800
       },
       {
        "url": "http://50.7.38.210:8072/lunghuaxiju_twn/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2510
+       "ms": 4400
       }
      ]
     },
@@ -402,14 +382,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 1490
+       "ms": 3600
       },
       {
        "url": "http://50.7.38.210:8072/lunghuamovie_twn/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2600
+       "ms": 4200
       }
      ]
     },
@@ -527,21 +507,21 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2150
+       "ms": 7700
       },
       {
        "url": "http://50.7.38.210:8072/ttvnews_twn/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测·LiTV中继(备)",
-       "ms": 2600
+       "ms": 4100
       },
       {
        "url": "http://38.64.72.148/hls/modn/list/4013/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 4940
+       "ms": 7900
       }
      ]
     },
@@ -556,20 +536,6 @@
        "unicom": false,
        "label": "实测",
        "ms": 2820
-      }
-     ]
-    },
-    {
-     "id": "tw_cti_yule",
-     "name": "中天娱乐",
-     "group": "taiwan",
-     "sources": [
-      {
-       "url": "http://61.221.215.25:8800/hls/47/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 590
       }
      ]
     },
@@ -597,14 +563,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 1350
+       "ms": 2600
       },
       {
        "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist0.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 1830
+       "ms": 3100
       }
      ]
     },
@@ -619,20 +585,6 @@
        "unicom": false,
        "label": "实测·LiTV中继",
        "ms": 2580
-      }
-     ]
-    },
-    {
-     "id": "tw_vl_jingcai",
-     "name": "纬来精采",
-     "group": "taiwan",
-     "sources": [
-      {
-       "url": "http://61.221.215.25:8800/hls/48/index.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 760
       }
      ]
     },
@@ -659,14 +611,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测·备线",
-       "ms": 2490
+       "ms": 3900
       },
       {
        "url": "http://50.7.38.210:8072/Celestial/playlist.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2580
+       "ms": 3100
       }
      ]
     }
@@ -682,11 +634,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.126:1234",
-       "slow": true,
+       "url": "http://120.76.248.139/live/bfgd/4200000058.m3u8",
        "verified": true,
-       "ms": 12750,
-       "label": "国内中转(慢)"
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000058&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.126:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10400,
+       "label": "实测·辽宁联通组播代理(175)·解码12.7fps"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10800,
+       "label": "实测·辽宁联通组播代理(hywy)·解码11.5fps"
       }
      ]
     },
@@ -696,12 +665,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
-       "slow": true
+       "url": "http://120.76.248.139/live/bfgd/4200000068.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
       },
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.154:1234",
-       "slow": true
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000068&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 9900,
+       "label": "实测·辽宁联通组播代理(hywy)·解码10.8fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.154:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10100,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码10.7fps"
       }
      ]
     },
@@ -711,28 +696,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.25:1234",
+       "url": "http://120.76.248.139/live/bfgd/4200000070.m3u8",
        "verified": true,
-       "unicom": true,
-       "slow": true,
-       "label": "国内中转(慢)",
-       "ms": 6000
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
       },
       {
-       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.25:1234",
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000070&redirect=1",
        "verified": true,
-       "unicom": false,
-       "label": "已验",
-       "ms": 9870,
-       "slow": true
+       "label": "北方广电官方1080p·裸流(需国内线路)"
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.25:1234",
        "verified": true,
-       "unicom": false,
-       "label": "已验",
-       "ms": 10520,
-       "slow": true
+       "slow": true,
+       "ms": 10200,
+       "label": "实测·辽宁联通组播代理(hywy)·解码9.8fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.25:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 12600,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码9.9fps"
       }
      ]
     },
@@ -742,20 +727,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.164:1234",
+       "url": "http://120.76.248.139/live/bfgd/4200000072.m3u8",
        "verified": true,
-       "unicom": false,
-       "label": "待测",
-       "ms": 11490,
-       "slow": true
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
       },
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.164:1234",
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000072&redirect=1",
        "verified": true,
-       "unicom": false,
-       "label": "国内中转(慢)",
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.164:1234",
+       "verified": true,
        "slow": true,
-       "ms": 13900
+       "ms": 9900,
+       "label": "实测·辽宁联通组播代理(hywy)·解码11.8fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.164:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 9200,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码11.8fps"
       }
      ]
     },
@@ -765,20 +758,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.168:1234",
+       "url": "http://120.76.248.139/live/bfgd/4200000077.m3u8",
        "verified": true,
-       "unicom": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000077&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.168:1234",
+       "verified": true,
        "slow": true,
-       "label": "国内中转(慢)",
-       "ms": 6000
+       "ms": 12000,
+       "label": "实测·辽宁联通组播代理(175)·解码12.6fps"
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.168:1234",
        "verified": true,
-       "unicom": false,
-       "label": "国内中转(慢)",
-       "ms": 9570,
-       "slow": true
+       "slow": true,
+       "ms": 9200,
+       "label": "实测·辽宁联通组播代理(hywy)·解码15.1fps"
       }
      ]
     },
@@ -788,12 +789,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.150:1234",
+       "url": "http://120.76.248.139/live/bfgd/4200000073.m3u8",
        "verified": true,
-       "unicom": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000073&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.150:1234",
+       "verified": true,
        "slow": true,
-       "label": "国内中转(慢)",
-       "ms": 6000
+       "ms": 10300,
+       "label": "实测·辽宁联通组播代理(175)·解码12.2fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.150:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 11100,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码8.3fps"
       }
      ]
     },
@@ -803,12 +820,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.241:1234",
+       "url": "http://120.76.248.139/live/bfgd/4200000075.m3u8",
        "verified": true,
-       "unicom": false,
-       "label": "国内中转(慢)",
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000075&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.241:1234",
+       "verified": true,
        "slow": true,
-       "ms": 13050
+       "ms": 8900,
+       "label": "实测·辽宁联通组播代理(hywy)·解码11.6fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.241:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 9900,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码13.0fps"
       }
      ]
     },
@@ -818,11 +851,28 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.156:1234",
-       "slow": true,
+       "url": "http://120.76.248.139/live/bfgd/4200000076.m3u8",
        "verified": true,
-       "ms": 13970,
-       "label": "国内中转(慢)"
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000076&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.156:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 11600,
+       "label": "实测·辽宁联通组播代理(175)·解码12.2fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.156:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10000,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码13.3fps"
       }
      ]
     }
@@ -844,27 +894,27 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3308
+       "ms": 4000
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 2890,
+       "ms": 5900,
        "slow": true
       },
       {
        "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
        "label": "实测",
        "verified": true,
-       "ms": 3610
+       "ms": 3700
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.27:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅9fps",
        "ms": 10560,
        "slow": true
       },
@@ -872,7 +922,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.27:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅3fps",
        "slow": true,
        "ms": 37260
       }
@@ -890,21 +940,21 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3188
+       "ms": 3400
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 2610,
+       "ms": 2500,
        "slow": true
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.138:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅10fps",
        "ms": 9650,
        "slow": true
       },
@@ -912,7 +962,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.138:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅4fps",
        "slow": true,
        "ms": 16730
       }
@@ -930,21 +980,21 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3151
+       "ms": 4400
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1029_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 2370,
+       "ms": 2400,
        "slow": true
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.178:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅3fps",
        "ms": 13970,
        "slow": true
       }
@@ -962,21 +1012,21 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3097
+       "ms": 3700
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 1950,
+       "ms": 2900,
        "slow": true
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.139:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅7fps",
        "ms": 10040,
        "slow": true
       },
@@ -984,7 +1034,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.139:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅3fps",
        "slow": true,
        "ms": 12940
       }
@@ -1002,14 +1052,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3203
+       "ms": 4000
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 1950,
+       "ms": 3000,
        "slow": true
       },
       {
@@ -1019,7 +1069,7 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 2580
+       "ms": 3200
       }
      ]
     },
@@ -1035,14 +1085,22 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3340
+       "ms": 4300
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 2320,
+       "ms": 3000,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.140:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 9400,
        "slow": true
       },
       {
@@ -1052,15 +1110,7 @@
        "label": "国内中转(慢)",
        "tier": 0,
        "noaudio": false,
-       "ms": 18530,
-       "slow": true
-      },
-      {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.140:1234",
-       "verified": true,
-       "unicom": true,
-       "label": "组播转发(帧率低)",
-       "ms": 15670,
+       "ms": 5800,
        "slow": true
       }
      ]
@@ -1077,7 +1127,15 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3272
+       "ms": 4200
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true
       },
       {
        "url": "http://122.136.195.178:8085/hls/15/index.m3u8",
@@ -1086,22 +1144,14 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 3400,
-       "slow": true
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 5480,
+       "ms": 12000,
        "slow": true
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.179:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅10fps",
        "ms": 12680,
        "slow": true
       },
@@ -1109,7 +1159,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.179:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅2fps",
        "slow": true,
        "ms": 37280
       }
@@ -1125,14 +1175,14 @@
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 9420,
+       "ms": 6100,
        "slow": true
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.182:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅10fps",
        "ms": 10200,
        "slow": true
       },
@@ -1140,7 +1190,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.182:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅7fps",
        "slow": true,
        "ms": 12890
       }
@@ -1158,14 +1208,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3224
+       "ms": 3800
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 1810,
+       "ms": 1900,
        "slow": true
       },
       {
@@ -1173,14 +1223,14 @@
        "verified": true,
        "unicom": false,
        "label": "国内中转(慢)",
-       "ms": 8950,
+       "ms": 4200,
        "slow": true
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.230:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅5fps",
        "slow": true,
        "ms": 12210
       }
@@ -1198,21 +1248,21 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3280
+       "ms": 4500
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 3360,
+       "ms": 4300,
        "slow": true
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.135:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅6fps",
        "ms": 10230,
        "slow": true
       },
@@ -1220,7 +1270,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.135:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅2fps",
        "ms": 13030,
        "slow": true
       }
@@ -1238,7 +1288,15 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 2885
+       "ms": 3300
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2800,
+       "slow": true
       },
       {
        "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
@@ -1247,21 +1305,13 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 5350
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 9950,
-       "slow": true
+       "ms": 4600
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.170:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅3fps",
        "slow": true,
        "ms": 11270
       }
@@ -1279,13 +1329,13 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3144
+       "ms": 4600
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
-       "label": "国内中转(慢)",
+       "label": "国内中转(慢)·实测仅4fps",
        "ms": 5730,
        "slow": true
       },
@@ -1293,7 +1343,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.201:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅6fps",
        "slow": true,
        "ms": 12570
       }
@@ -1311,7 +1361,15 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3027
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2700,
+       "slow": true
       },
       {
        "url": "http://ottproxy2.ist.ooo/livehls/MOB-U1-NO/03.m3u8",
@@ -1320,7 +1378,7 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 1470,
+       "ms": 6300,
        "slow": true
       },
       {
@@ -1330,15 +1388,7 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 3250
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3880,
-       "slow": true
+       "ms": 58900
       },
       {
        "url": "http://122.136.195.178:8085/hls/5/index.m3u8",
@@ -1347,7 +1397,7 @@
        "label": "国内中转(慢)",
        "tier": 0,
        "noaudio": false,
-       "ms": 7540,
+       "ms": 11500,
        "slow": true
       }
      ]
@@ -1364,14 +1414,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3324
+       "ms": 3500
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 1950,
+       "ms": 4700,
        "slow": true
       },
       {
@@ -1381,23 +1431,23 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 2070
-      },
-      {
-       "url": "http://116.2.161.99:4010/rtp/232.0.0.172:1234",
-       "verified": true,
-       "unicom": true,
-       "label": "组播转发(帧率低)",
-       "slow": true,
-       "ms": 12240
+       "ms": 3300
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.172:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅10fps",
        "ms": 13400,
        "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.172:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅4fps",
+       "slow": true,
+       "ms": 12240
       }
      ]
     },
@@ -1413,13 +1463,13 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3046
+       "ms": 4300
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.136:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅1fps",
        "slow": true,
        "ms": 13340
       }
@@ -1437,7 +1487,15 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3007
+       "ms": 3500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4900,
+       "slow": true
       },
       {
        "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv8",
@@ -1446,21 +1504,13 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 2540
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 12210,
-       "slow": true
+       "ms": 3600
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.173:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅4fps",
        "slow": true,
        "ms": 37300
       }
@@ -1478,7 +1528,15 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3266
+       "ms": 3900
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
       },
       {
        "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
@@ -1487,21 +1545,13 @@
        "label": "实测",
        "tier": 0,
        "noaudio": false,
-       "ms": 3630
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4810,
-       "slow": true
+       "ms": 2900
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.137:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅8fps",
        "ms": 9750,
        "slow": true
       },
@@ -1509,7 +1559,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.137:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅4fps",
        "slow": true,
        "ms": 21010
       }
@@ -1584,7 +1634,7 @@
        "url": "http://www.hywy.top:6639/rtp/232.0.0.51:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅4fps",
        "ms": 10020,
        "slow": true
       },
@@ -1592,7 +1642,7 @@
        "url": "http://116.2.161.99:4010/rtp/232.0.0.51:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅3fps",
        "slow": true,
        "ms": 37810
       }
@@ -1623,7 +1673,7 @@
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 1550,
+       "ms": 2900,
        "slow": true
       },
       {
@@ -1683,15 +1733,7 @@
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 5310,
-       "slow": true
-      },
-      {
-       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 7050,
+       "ms": 2200,
        "slow": true
       },
       {
@@ -1700,6 +1742,14 @@
        "unicom": true,
        "label": "组播转发(帧率低)",
        "ms": 27930,
+       "slow": true
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4800,
        "slow": true
       }
      ]
@@ -1755,26 +1805,18 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://124.90.45.52:9901/tsfile/live/0121_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 9330,
-       "slow": true
-      },
-      {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
        "verified": true,
        "unicom": true,
        "label": "组播转发(帧率低)",
-       "ms": 9690,
+       "ms": 10800,
        "slow": true
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.126:1234",
        "verified": true,
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)·实测仅6fps",
        "slow": true,
        "ms": 11070
       }
@@ -1875,14 +1917,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3880
+       "ms": 4000
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 4900,
+       "ms": 5900,
        "slow": true
       }
      ],
@@ -1900,14 +1942,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3110
+       "ms": 4500
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 5040,
+       "ms": 4300,
        "slow": true
       }
      ],
@@ -1919,28 +1961,28 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 2640
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3330
+       "ms": 3300
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 6930,
+       "ms": 2800,
        "slow": true
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4600
       }
      ],
      "note": ""
@@ -1951,21 +1993,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2790,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3340
+       "ms": 4600
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)·实测仅4fps",
+       "ms": 2790,
+       "slow": true
       }
      ],
      "note": ""
@@ -1976,21 +2018,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1170,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-5-HQ/G_CCTV-5-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3170
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2700,
+       "slow": true
       }
      ],
      "note": ""
@@ -2007,14 +2049,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3140
+       "ms": 3500
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 5070,
+       "ms": 4700,
        "slow": true
       }
      ],
@@ -2026,19 +2068,19 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://74.91.26.218:82/live/cctv7hd.m3u8",
-       "label": "实测",
-       "verified": true,
-       "ms": 2720
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-7-HQ/G_CCTV-7-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3230
+       "ms": 4300
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv7hd.m3u8",
+       "label": "实测",
+       "verified": true,
+       "ms": 2800
       }
      ],
      "note": ""
@@ -2049,21 +2091,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2850,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3370
+       "ms": 3500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4900,
+       "slow": true
       }
      ],
      "note": ""
@@ -2074,28 +2116,28 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 2390
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-9-HQ/G_CCTV-9-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3110
+       "ms": 3900
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 5060,
+       "ms": 3000,
        "slow": true
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2900
       }
      ],
      "note": ""
@@ -2106,21 +2148,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1500,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3390
+       "ms": 3400
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2500,
+       "slow": true
       }
      ],
      "note": ""
@@ -2154,14 +2196,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3150
+       "ms": 3700
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 3760,
+       "ms": 2900,
        "slow": true
       }
      ],
@@ -2173,27 +2215,27 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1130,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3320
+       "ms": 4000
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
       },
       {
        "url": "http://74.91.26.218:82/live/cctv13hd.m3u8",
        "label": "实测",
        "verified": true,
-       "ms": 3530
+       "ms": 3200
       }
      ],
      "note": ""
@@ -2210,14 +2252,14 @@
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3780
+       "ms": 4300
       },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 5960,
+       "ms": 3000,
        "slow": true
       }
      ],
@@ -2229,21 +2271,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1440,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3190
+       "ms": 4200
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true
       }
      ],
      "note": ""
@@ -2270,21 +2312,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1440,
-       "slow": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
        "verified": true,
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 0,
        "noaudio": false,
-       "ms": 3220
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1900,
+       "slow": true
       }
      ],
      "note": ""
@@ -2402,19 +2444,19 @@
      "name": "CCTV-风云音乐",
      "sources": [
       {
-       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3300,
-       "slow": true
-      },
-      {
        "url": "http://120.238.84.45:9901/tsfile/live/1089_1.m3u8?key=txiptv&playlive=1&authid=0",
        "verified": true,
        "unicom": true,
        "label": "国内中转(慢)",
-       "ms": 4690,
+       "ms": 2200,
+       "slow": true
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4800,
        "slow": true
       }
      ]
@@ -2451,19 +2493,19 @@
      "name": "CCTV-世界地理",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1088_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通常规宽带节点(央视付费包)",
+       "ms": 2200
+      },
+      {
        "url": "http://tlivectfree-cdn.ysp.cctv.cn/ysp/2012513303.m3u8",
        "verified": true,
        "unicom": true,
        "label": "官方CDN·国内可达",
        "ms": 1200,
        "probe": true
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1088_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "verified": true,
-       "unicom": true,
-       "label": "实测·联通常规宽带节点(央视付费包)",
-       "ms": 1340
       }
      ]
     },
@@ -2533,7 +2575,7 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2500,
+       "ms": 3700,
        "slow": true
       },
       {
@@ -2541,7 +2583,7 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2600,
+       "ms": 3300,
        "slow": true
       },
       {
@@ -2549,7 +2591,7 @@
        "verified": true,
        "unicom": false,
        "label": "实测",
-       "ms": 2670,
+       "ms": 4800,
        "slow": true
       }
      ]
@@ -2666,21 +2708,21 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629257",
-       "ms": 1440
+       "ms": 2700
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629256.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629256",
-       "ms": 1500
+       "ms": 2900
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629186.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629186",
-       "ms": 2230
+       "ms": 3600
       }
      ]
     },
@@ -2693,21 +2735,21 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629235",
-       "ms": 1660
+       "ms": 3000
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629277.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629277",
-       "ms": 1710
+       "ms": 3500
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629272.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629272",
-       "ms": 2090
+       "ms": 3300
       }
      ]
     },
@@ -2720,14 +2762,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629253",
-       "ms": 1760
+       "ms": 2900
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629139.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629139",
-       "ms": 1930
+       "ms": 2900
       }
      ]
     },
@@ -2740,28 +2782,28 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629275",
-       "ms": 1700
+       "ms": 3100
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629143.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629143",
-       "ms": 1750
+       "ms": 2400
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629282.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629282",
-       "ms": 2050
+       "ms": 3200
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629236.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629236",
-       "ms": 2140
+       "ms": 3100
       }
      ]
     },
@@ -2774,14 +2816,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629144",
-       "ms": 1910
+       "ms": 3100
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629309.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629309",
-       "ms": 2020
+       "ms": 3000
       }
      ]
     },
@@ -2807,14 +2849,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629226",
-       "ms": 1740
+       "ms": 2300
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629192.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629192",
-       "ms": 1860
+       "ms": 3000
       }
      ]
     },
@@ -2840,35 +2882,35 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629153",
-       "ms": 1950
+       "ms": 2700
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629214.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629214",
-       "ms": 2009
+       "ms": 2500
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629331.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629331",
-       "ms": 2060
+       "ms": 3200
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629123.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629123",
-       "ms": 2100
+       "ms": 3100
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629200.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629200",
-       "ms": 2190
+       "ms": 3000
       }
      ]
     },
@@ -2894,14 +2936,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629241",
-       "ms": 1870
+       "ms": 3100
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629228.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629228",
-       "ms": 1900
+       "ms": 3200
       }
      ]
     },
@@ -2914,21 +2956,21 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629232",
-       "ms": 1790
+       "ms": 2500
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629401.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629401",
-       "ms": 1800
+       "ms": 3200
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/761153.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 761153",
-       "ms": 1800
+       "ms": 3100
       }
      ]
     },
@@ -2967,14 +3009,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629155",
-       "ms": 1990
+       "ms": 3200
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629125.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629125",
-       "ms": 2210
+       "ms": 3600
       }
      ]
     },
@@ -3000,14 +3042,14 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629288",
-       "ms": 1650
+       "ms": 2300
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629166.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629166",
-       "ms": 1670
+       "ms": 2400
       }
      ]
     },
@@ -3033,21 +3075,21 @@
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629184",
-       "ms": 1920
+       "ms": 3200
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629262.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629262",
-       "ms": 1950
+       "ms": 3200
       },
       {
        "url": "http://2k.tstvs.com/live/047306b75f/b5a06cc482d6/629274.m3u8",
        "verified": true,
        "unicom": false,
        "label": "实测台标·面板 629274",
-       "ms": 2000
+       "ms": 2600
       }
      ]
     },
