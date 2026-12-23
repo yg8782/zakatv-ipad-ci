@@ -191,6 +191,13 @@ final class PlaylistRelay {
         lock.unlock()
     }
 
+    /// 这条源又正常了：清掉判死记录（同一个 id 对应同一个源地址）。
+    private func clearFailId(_ id: String) {
+        lock.lock()
+        if let url = upstream[id] { failAt.removeValue(forKey: url) }
+        lock.unlock()
+    }
+
     /// 按隧道 id 记「这条源刚判死」（分片全取不到时用）。
     private func markFailId(_ id: String) {
         lock.lock()
@@ -500,7 +507,7 @@ final class PlaylistRelay {
         let status = res.status
         if status == 0 || status >= 400 {
             // 起播那边靠这条记录立刻跳下一条，不用等满首帧预算
-            markFail(u)
+            markFailId(id)
             Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
                                      key: "relay.fail.\(id)", seconds: 60)
         }
@@ -538,7 +545,7 @@ final class PlaylistRelay {
         }
         if segCount == 0 {
             // 空清单是「这条明确没内容」，不是慢 —— 记下来让起播立刻跳，不要等首帧预算
-            markFail(u)
+            markFailId(id)
             Diag.shared.addThrottled("空清单立刻判不通 · \(finalURL.host ?? "")",
                                      key: "relay.empty.\(id)", seconds: 5)
             reply(fd, 502, "text/plain", Data("empty playlist".utf8))
@@ -546,9 +553,7 @@ final class PlaylistRelay {
         }
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
                                 key: "relay.\(id)", seconds: 5)
-        lock.lock()
-        failAt.removeValue(forKey: u)
-        lock.unlock()
+        clearFailId(id)
         let payload = Data(fixed.utf8)
         lock.lock()
         cache[id] = CacheEntry(at: Date(), body: payload, type: "application/vnd.apple.mpegurl",
