@@ -265,10 +265,11 @@ final class PlaylistRelay {
         // 国内运营商对 80 干扰极重，CF 边缘直接回 502（用户日志里整区 502 就是它）；
         // 同一条地址换 443 走 TLS 就 302 正常。记下来之后该主机所有台直接 443 起播。
         var res: FetchResult
-        if let want = Self.memoGet(u), let preferred = Self.schemeVariant(u, to: want) {
+        if let token = Self.memoGet(u), let mem = Self.memoParse(token),
+           let preferred = Self.variant(u, scheme: mem.scheme, port: mem.port) {
             res = fetch(preferred, using: nil)
             if !(200..<400).contains(res.status) || res.body.isEmpty {
-                // 记忆过期（源站换了 / 网络变了）：清掉，退回原协议重来
+                // 记忆过期（源站换了 / 网络变了）：清掉，退回原地址重来
                 Self.memoClear(u)
                 res = fetch(u, using: r)
             }
@@ -286,7 +287,7 @@ final class PlaylistRelay {
                 let altRes = fetch(alt, using: nil)
                 if (200..<400).contains(altRes.status) && !altRes.body.isEmpty {
                     // 记下来：这个主机以后直接走这条协议，不再先撞一次 502
-                    Self.memoSet(u, alt.scheme ?? "")
+                    Self.memoSet(u, Self.memoToken(scheme: alt.scheme ?? "http", port: alt.port))
                     Diag.shared.addThrottled("上游改走 \(alt.scheme ?? "?") 才通 · \(u.host ?? "")（该主机以后直接走它）",
                                              key: "relay.alt.\(id)", seconds: 120)
                     res = altRes
@@ -294,6 +295,20 @@ final class PlaylistRelay {
                     // 两个协议都不行时，把 https 那次的具体失败原因留下来（比 http 那次更有诊断价值）
                     res.error = "http:\(res.error ?? "-") / \(alt.scheme ?? "?"):\(altRes.error ?? "\(altRes.status)")"
                 }
+            }
+        }
+        // ② 还不行就换 Cloudflare 支持的备用端口再打一遍（主解法，实测 2082 通）。
+        //
+        // 那批源全在 Cloudflare 后面，国内运营商偏偏只盯 80/443 —— 用户日志里欧美区整片 502
+        // 就出在这两条上。CF 官方支持 HTTP 走 2082，而 2082 基本没人干扰。
+        // 实测 2k.tstvs.com:2082 连打三次：清单 200 / 520 字节，分片直连源站 4.37MB / 1.75 秒，
+        // 再换 4 个频道也全部有清单。同段其他端口(8080/8880/2052/2086/2095)回 521，不收录。
+        if !(200..<400).contains(res.status) || res.body.isEmpty {
+            if let (alt, usedPort) = fetchViaAltPort(u) {
+                Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
+                Diag.shared.addThrottled("换端口才通 · \(u.host ?? "") → :\(usedPort)（该主机以后直接走它）",
+                                         key: "relay.port.\(id)", seconds: 120)
+                res = alt
             }
         }
         // 还不行就换 Cloudflare 入口 IP 再打一遍。
@@ -381,16 +396,28 @@ final class PlaylistRelay {
         (u.host ?? "").lowercased() + ":" + (u.port.map(String.init) ?? "")
     }
 
+    /// 记忆里存的是「协议:端口」，默认端口记 0（例：`http:2082`、`https:0`）。
+    private static func memoToken(scheme: String, port: Int?) -> String {
+        "\(scheme.lowercased()):\(port ?? 0)"
+    }
+
+    private static func memoParse(_ token: String) -> (scheme: String, port: Int?)? {
+        let parts = token.split(separator: ":")
+        guard parts.count == 2, let n = Int(parts[1]) else { return nil }
+        let s = String(parts[0]).lowercased()
+        guard s == "http" || s == "https" else { return nil }
+        return (s, n == 0 ? nil : n)
+    }
+
     private static func memoGet(_ u: URL) -> String? {
         schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
         return schemeMemo[memoKey(u)]
     }
 
-    private static func memoSet(_ u: URL, _ scheme: String) {
-        let s = scheme.lowercased()
-        guard s == "http" || s == "https" else { return }
+    private static func memoSet(_ u: URL, _ token: String) {
+        guard memoParse(token) != nil else { return }
         schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
-        schemeMemo[memoKey(u)] = s
+        schemeMemo[memoKey(u)] = token
         // 别让它无限长（主机数量有限，200 条足够覆盖所有区）
         if schemeMemo.count > 200 { schemeMemo.removeAll() }
         UserDefaults.standard.set(schemeMemo, forKey: "zakatv.schemeMemo")
@@ -402,12 +429,25 @@ final class PlaylistRelay {
         UserDefaults.standard.set(schemeMemo, forKey: "zakatv.schemeMemo")
     }
 
+    /// 同一个地址换协议 / 换端口；两样都没变就返回 nil。
+    private static func variant(_ u: URL, scheme: String?, port: Int?) -> URL? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
+        var changed = false
+        if let scheme, (c.scheme ?? "").lowercased() != scheme.lowercased() {
+            c.scheme = scheme
+            changed = true
+        }
+        if let port, c.port != port {
+            c.port = port
+            changed = true
+        }
+        guard changed else { return nil }
+        return c.url
+    }
+
     /// 换成指定协议的同一个地址；已经是这个协议就返回 nil。
     private static func schemeVariant(_ u: URL, to scheme: String) -> URL? {
-        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
-        guard (c.scheme ?? "").lowercased() != scheme.lowercased() else { return nil }
-        c.scheme = scheme
-        return c.url
+        variant(u, scheme: scheme, port: nil)
     }
 
     /// 同一个地址换另一种协议（http ↔ https）。换了之后要不要真去试由调用方决定。
@@ -452,6 +492,33 @@ final class PlaylistRelay {
         _ = sem.wait(timeout: .now() + 9)
         if out.status == 0, out.error == nil { out.error = "超时" }
         return out
+    }
+
+    /// Cloudflare 免费版官方支持的非标准 HTTP 端口里，实测只有 2082 能取到源站
+    /// （8080 / 8880 / 2052 / 2086 / 2095 全是 521，CF 边缘取不到源站）。
+    private static let cfAltPorts: [Int] = [2082]
+
+    /// 换端口重试：同一个域名、同一条路径，只把端口换成 CF 支持的备用端口。
+    ///
+    /// 比换 IP 干净得多 —— 域名不变，Host / SNI / 证书全对，不会撞「证书不匹配」。
+    /// 只在原地址走默认端口（80）时才试，免得在备用端口上再套一层。
+    private func fetchViaAltPort(_ u: URL) -> (FetchResult, Int)? {
+        guard (u.scheme ?? "").lowercased() == "http" else { return nil }
+        let cur = u.port
+        guard cur == nil || cur == 80 else { return nil }
+        for p in Self.cfAltPorts {
+            guard let alt = Self.variant(u, scheme: "http", port: p) else { continue }
+            var req = URLRequest(url: alt)
+            req.timeoutInterval = 6
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let r = fetch(alt, using: req)
+            if (200..<400).contains(r.status), !r.body.isEmpty {
+                return (r, p)
+            }
+        }
+        return nil
     }
 
     /// CF Anycast 入口 IP 池。只用于「原地址怎么都打不通」的兜底。
