@@ -508,14 +508,19 @@ final class LiveStore: ObservableObject {
                 return
             } else if !deadNow.isEmpty {
                 if !probeSet.isEmpty, probeSet.count == urls.count {
-                    // 这一台全是没实测过的源，而且刚才探活明确都不通：
-                    // 别再拿它去撞一整个首帧预算的黑屏，直接说清楚让用户点别的台。
-                    status = "这台暂无可用线路 · 换一个台"
-                    Diag.shared.add("\(ch.name)：全为未实测源且探活不通，直接提示不空等")
-                    return
+                    // 以前这里直接 return「全为未实测源且探活不通，直接提示不空等」。
+                    // 事后证明这个判定太狠：探活本身走 URLSession，域名源会被 ATS 拦
+                    // （plist 里 NSAllowsArbitraryLoads 被子键顶掉，见 1.9.5 修复），
+                    // 于是整批其实拉得动的台被「根本没试」就判死 —— 用户日志里
+                    // Passion XXX / 21 Sextury / Pierre Woodman / Vivid TV Europe /
+                    // Pink Club TV / Blacked Raw / Balkan Erotic 全停在这一行。
+                    // 现在只提示、照样真拉：单条源打不通时内核自己 0.6 秒就跳下一条，
+                    // 多花的那点时间远比「没试就说不通」值得。
+                    Diag.shared.add("\(ch.name)：探活全无结论（不判死，按原序真拉）")
+                } else {
+                    // 其余情况：探活这一刻网络/并发抖了，不能把整台判死，按原序真拉
+                    Diag.shared.add("\(ch.name)：探活全部无结论，按原序真拉")
                 }
-                // 其余情况：探活这一刻网络/并发抖了，不能把整台判死，按原序真拉
-                Diag.shared.add("\(ch.name)：探活全部无结论，按原序真拉")
             }
         }
 

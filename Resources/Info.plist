@@ -53,12 +53,29 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<!-- 绝对不能和下面两个子键写在一起：iOS 10+ 规定，只要出现
+		     NSAllowsArbitraryLoadsForMedia / NSAllowsArbitraryLoadsInWebContent，
+		     NSAllowsArbitraryLoads 的值就被整条忽略 → 明文 http 的「域名」源全被 ATS 拦死
+		     （裸 IP 的源不受 ATS 管，所以以前只有域名源成片失败，看着像源站坏了）。 -->
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
-		<key>NSAllowsArbitraryLoadsForMedia</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
-		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>tstvs.com</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+			<key>zaka.live</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于播放局域网内的直播源</string>

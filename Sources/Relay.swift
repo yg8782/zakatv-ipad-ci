@@ -277,12 +277,17 @@ final class PlaylistRelay {
             res = fetch(u, using: r)
         }
 
+        // 509 = 源站自己的带宽配额用尽（日志 19:44:01 那条 HTTP error 509），
+        // 403 = 源站已经把这台客户端拒了。这两种换端口、换 CF 入口都没用
+        // （同一台机器、同一个出口配额），白等 9 秒还不如直接失败让内核跳下一条源。
+        let hardRefused = (res.status == 509 || res.status == 403)
+
         // 上游没给东西（连不上 / 5xx / 空 body）就换另一种协议再试一次。
         //
         // 为什么必须这样：欧美那批源站的域名挂在 Cloudflare 后面，
         // 实测同一台机器 http 走 80 会被边缘回 502（国内尤其常见），而 https 443 直接 302 正常。
         // 以前只认原地址、一次失败就当源坏了，整区点开全是 502。
-        if !(200..<400).contains(res.status) || res.body.isEmpty {
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
             if let alt = Self.otherScheme(u) {
                 let altRes = fetch(alt, using: nil)
                 if (200..<400).contains(altRes.status) && !altRes.body.isEmpty {
@@ -303,7 +308,7 @@ final class PlaylistRelay {
         // 就出在这两条上。CF 官方支持 HTTP 走 2082，而 2082 基本没人干扰。
         // 实测 2k.tstvs.com:2082 连打三次：清单 200 / 520 字节，分片直连源站 4.37MB / 1.75 秒，
         // 再换 4 个频道也全部有清单。同段其他端口(8080/8880/2052/2086/2095)回 521，不收录。
-        if !(200..<400).contains(res.status) || res.body.isEmpty {
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
             if let (alt, usedPort) = fetchViaAltPort(u) {
                 Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
                 Diag.shared.addThrottled("换端口才通 · \(u.host ?? "") → :\(usedPort)（该主机以后直接走它）",
@@ -316,7 +321,7 @@ final class PlaylistRelay {
         // CF 是 Anycast 网络：同一个域名换成池里任意一个入口 IP、Host 头仍带原域名，
         // 命中的就是另一台 CF 边缘节点。国内最常见的正是「某一个节点抽风，边缘直接回 502」，
         // 而源站本身是好的（实测同一条地址换 IP 就 302 正常、分片 200）。
-        if !(200..<400).contains(res.status) || res.body.isEmpty {
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
             if let alt = fetchViaCFEntry(u) {
                 Diag.shared.addThrottled("换 CF 入口才通 · \(u.host ?? "") → \(alt.finalURL.host ?? "")",
                                          key: "relay.cf.\(id)", seconds: 120)
@@ -329,6 +334,10 @@ final class PlaylistRelay {
         if status == 0 || status >= 400 {
             Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
                                      key: "relay.fail.\(id)", seconds: 60)
+        }
+        if status == 509 {
+            Diag.shared.addThrottled("源站带宽配额已用尽（509）· \(u.host ?? "") · 换下一条源，等它自己恢复",
+                                     key: "relay.509.\(u.host ?? "")", seconds: 300)
         }
 
         // 有些源站回 gzip / deflate，URLSession 不一定会替我们解
