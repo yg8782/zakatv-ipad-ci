@@ -252,7 +252,7 @@ final class HeadProbe {
             let master = sawMaster
             let lag = usable ? Self.liveLagSeconds(in: text) : nil
             let ended = usable ? Self.isEndedPlaylist(text) : false
-            let firstSeg = usable ? Self.firstSegmentURL(in: text, base: req.url) : nil
+            let firstSeg = usable ? HeadProbe.firstSegmentURL(in: text, base: req.url) : nil
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
