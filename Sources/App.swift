@@ -645,6 +645,7 @@ struct PlayerPane: View {
 
 struct SettingsSheet: View {
     @ObservedObject var store: LiveStore
+    @ObservedObject private var sc = SelfCheckModel.shared
     @Environment(\.dismiss) private var dismiss
     @State private var diag = ""
     @State private var pass = Prefs.adultPass
@@ -741,6 +742,27 @@ struct SettingsSheet: View {
                     Button("清空源记忆") {
                         Fast.shared.wipe()
                         refreshFast()
+                    }
+                }
+
+                Section("严格自检（每个区的根因）") {
+                    Text("把每个区每台台的首源都真测一遍（跟随 302、清单相对地址按最终地址补全、分片真去拉），最后按区列出「为什么不能看」。测完把报告整段复制发我，不用你再描述现象。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button(sc.running ? "自检中…（可关掉这页，跑完回来还在）" : "开始全区自检") {
+                        sc.start(store: store)
+                    }
+                    .disabled(sc.running)
+                    if !sc.progress.isEmpty {
+                        Text(sc.progress).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    if !sc.report.isEmpty {
+                        Button("复制自检报告") {
+                            UIPasteboard.general.string = sc.report
+                        }
+                        Text(sc.report)
+                            .font(.system(size: 9, design: .monospaced))
+                            .textSelection(.enabled)
                     }
                 }
 
