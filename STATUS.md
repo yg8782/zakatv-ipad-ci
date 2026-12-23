@@ -66,3 +66,77 @@
 - 辽宁 8 台仍是组播代理（丢包，8~15fps），做不到满帧
 - 台湾 28 个空台（4gtv 403 / LiTV 锁海外 IP）
 - 央视 `120.238.84.45:9901` 那批起播的 PPS/hwaccel 报错（画面能出，但开头会抖）
+
+---
+
+## 2026-12-23 20:2x · 1.9.6(47) · 欧美区整片黑的代码级根因 + 音画失步真因
+
+### A. 欧美区「都播不出来」的完整链条（三层，逐层揭开）
+
+用户 1.9.4(45) 日志里 Playboy 那一段就是模板：
+```
+19:38:08  Playboy：探 2 条 → 0 条有数据 / 1 条慢待试 / 1 条不通直接跳
+19:38:08  Playboy：1 条候选线路
+19:38:08  起播 http://31.43.191.125:8080/live/restream/restream/158684.m3u8
+19:38:12  第 1 条没出画面（超时）→ 所有候选都不通
+```
+
+1. **第一层（根子）**：`Info.plist` 里 `NSAllowsArbitraryLoads` 被
+   `NSAllowsArbitraryLoadsForMedia` / `...InWebContent` 两个子键顶掉（iOS 10+ 规则），
+   明文 http 的**域名**源全被 ATS 拦。裸 IP 源不受 ATS 管 —— 所以只有域名源成片失败，
+   看着像源站坏了。1.9.5(46) 已修（包内 plist 已核验：子键不存在、加了 NSExceptionDomains）。
+2. **第二层（今晚新发现，比第一层更致命）**：`HeadProbe.didCompleteWithError` 把
+   `.appTransportSecurityRequiresSecureConnection` 和 `.secureConnectionFailed`
+   都归进 `finish(.dead)`。这两个都不是「源站死了」，是自己这边没谈成。
+   于是 2k.tstvs.com 在**探活阶段**就被踢出候选 → 每台只剩 31.43/88.212 那两台限频源
+   → 整片全黑。**已改判 `.unknown`（不判死、排后、起播真拉）**。
+3. **第三层**：31.43.191.125 的 158684（Playboy）/ 158558（Evil Angel）实测回 **403**，
+   面板频道表里两台都在 —— 是它自己这两路上游挂了，不是编号拼错。
+   88.212.7.11 限频极严：十几条连打整站 502，冷却 60~75 秒自恢复（封客户端 IP）。
+
+### B. 音画失步的真因（不是解码器，是跳片）
+```
+19:51:26 http: Operation timed out
+19:51:26 hls: Failed to open segment 5 / Segment 5 ... failed too many times, skipping
+19:51:27 mpegts: Packet corrupt (dts = 8231351302)
+19:51:27 ad: Invalid audio PTS: 24.992000 -> 29.960000
+19:51:27 Audio/Video desynchronisation detected!
+```
+锁死在一整片 4.968 秒上：24.992 → 29.960 正好差 4.968。
+**实测**：央视 `120.238.84.45:9901` 一片 = **5,485,088 字节 / 14.96 秒**才拉完
+（片长只有 5 秒，需 8.6 Mbps，本机出口只有 ~2.9 Mbps）。
+旧配置 `network-timeout=10` 必然超时；ffmpeg hls 的 `seg_max_retry` 默认 **0**，
+对这一片直接放弃 → 丢整片 → 音轨硬接 → 永久错位 + 缺参考帧花屏。
+
+### C. 1.9.6(47) 的改动
+1. `Relay`：分片改走 `/sg/<id>/<源站序号>`（以前一律 302 直连）
+   - 命中内存缓存直接回（12 片 / 80MB）
+   - 未命中用与清单同一套兜底链（协议记忆 → 换协议 → 换备用端口 2082）
+   - **403/509 不重试**，立刻退 302（否则会把敏感源打成整站 502）
+   - 取不到才 302 退回直连 —— 最坏等于旧行为
+   - 序号→地址映射独立于滚动窗口保存（留 60 个），刚被挤出窗口的片也能救
+   - 源清单含 `EXT-X-BYTERANGE` 时不代理（字节区间语义会被整片取回破坏）
+2. `Player`：`seg_max_retry=3` / `network-timeout=10→20` / `stream-buffer-size 2→8MiB`
+3. `Player`：音画错位时整台重开重对齐 —— 判据是「硬时间戳跳变 + 随后 60 秒内持续失步」，
+   连跳 3 次触发，最多 2 次。（单靠 `Invalid audio PTS` 计数永远触发不了：日志里只出现 1 次）
+4. `HeadProbe`：ATS/TLS 失败从 `.dead` 改判 `.unknown`
+5. CI：`build-ipa` / `build-ipa14` 去掉 push 触发（ARM/14 池抢不到机，只拖慢 intel）
+
+### D. 端到端验证（不是只看状态码）
+用与 Swift 完全相同的改写规则起本地复刻代理，ffmpeg 真解码：
+```
+250 帧 / 9.96 秒（25fps 满帧）/ 1920x1080 HEVC + AAC
+分片偶发失败时 ffmpeg 自己重试补齐
+```
+结论：ffmpeg 完全接受 `/sg/<seq>` 这种无扩展名分片 URL，代理返回 `video/mp2t` 能正常解码。
+
+### E. 仍未解决
+- 31.43.191.125 / 88.212.7.11 的限频是源站行为，App 只能降低请求频率
+- 欧美 11 台仍只有 2k 一条源，配额打满（509）时无源可跳
+- 辽宁 8 台仍是组播代理（丢包），做不到满帧
+
+### F. 下轮注意
+- 装 47 后先看 Playboy 日志：应出现「起播 http://2k.tstvs.com:2082/...」且
+  **不再**有「N 条不通直接跳」把 2k 剔掉
+- 若仍有 `Segment ... skipping` → 说明这片是真拉不下来，看有没有「分片取不到，退回直连」
+- push 一次只跑 intel 一条通道，别再造 3 个并发构建
