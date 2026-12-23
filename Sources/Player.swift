@@ -519,12 +519,29 @@ final class MPVEngine: ObservableObject {
                 // 这批 /rtp/ 源实测 10 秒只解出 78 帧（应 250 帧），TS 包本身是残的。
                 // discardcorrupt：坏包直接丢，别喂给解码器 —— 宁可偶尔跳一下，也不要满屏绿块。
                 self.setProp("demuxer-lavf-o", "fflags=+discardcorrupt")
+                // 实测这批组播代理推的流在丢包：8 秒只解出 2~6 帧，满屏
+                // `co located POCs unavailable` / `intra4x4 mode -1` / `bytestream -7`。
+                // 解码器碰到坏宏块会反复重试整帧，越重试越卡 —— 用户看到的就是
+                // 「花屏 + 播两秒顿一下」，换个代理也一样（是回传丢包，不是这一台的事）。
+                // skiploopfilter=all：跳过去块滤波。本来就糊的流看不出差别，
+                //   但省掉大量逐帧运算，卡顿明显减轻。
+                // vd-lavc-fast：允许跳过非关键参考帧直接出画，代价是偶尔糊一小块，
+                //   收益是不再整帧卡住等参考 —— 残流上这是唯一划得来的取舍（软解，不占硬件）。
+                self.setProp("vd-lavc-skiploopfilter", "all")
+                self.setProp("vd-lavc-fast", "yes")
+                // 软解多给几路线程：坏帧不会堵住整条解码队列
+                self.setProp("vd-lavc-threads", "4")
             } else {
                 // 这里**绝对不能**写 "auto"：mpv 只认具体格式名（flv/mpegts/hls…），
                 // "auto" 不是合法格式名，内核会报 `lavf: Unknown lavf format auto`
                 // 紧接着 `Failed to recognize file format` —— 所有台全灭。
                 // 上一台如果是裸流（设了 mpegts），换普通台必须清回空串，否则 mpegts 残留在 flv 上。
                 self.setProp("demuxer-lavf-format", "")
+                // 上一台是组播裸流时设过宽容解码，换到普通台必须清回去 ——
+                // 属性是全局的，不清就会让正常高清台也跳过去块滤波（画面糊一层）。
+                self.setProp("vd-lavc-skiploopfilter", "default")
+                self.setProp("vd-lavc-fast", "no")
+                self.setProp("vd-lavc-threads", "0")
                 // 起播位置默认是 -3（倒数第 3 片 = 45 秒前），那是为了短清单兜底。
                 // 中继现在给 12 片连续窗口，不需要再多留 —— 改 -1（1 片前），延迟直接少 30 秒。
                 self.setProp("demuxer-lavf-o", "live_start_index=-1")
