@@ -136,6 +136,49 @@ final class PlaylistRelay {
     private var failAt: [String: Date] = [:]
     private static let failHoldSec: Double = 20
 
+    /// 清单缓存的两档有效期：`freshSec` 内直接用；
+    /// `staleSec` 内**先回旧的再后台更新**（回的时候内核一秒都不等）。
+    private static let freshSec: Double = 1.6
+    private static let staleSec: Double = 25
+    /// 正在后台更新的隧道 id，防同一个 id 叠一堆请求打上游
+    private var refreshing: Set<String> = []
+    /// 下一次请求这个 id 时必须绕过缓存去上游（后台刷新用）
+    private var forceFresh: Set<String> = []
+
+    /// 后台把这条清单更新回缓存。走本机隧道自己再请求一次，逻辑跟正常刷新完全一样，
+    /// 免得把 serve() 里那一整套（换协议 / 换端口 / 换 CF 入口）复制一遍。
+    private func kickRefresh(_ id: String) {
+        lock.lock()
+        if refreshing.contains(id) {
+            lock.unlock()
+            return
+        }
+        let p = port
+        if p == 0 {
+            lock.unlock()
+            return
+        }
+        refreshing.insert(id)
+        lock.unlock()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.forceFresh.insert(id)
+            self.lock.unlock()
+            guard let u = URL(string: "http://127.0.0.1:\(p)/pl/\(id)?fresh=1") else { return }
+            var rq = URLRequest(url: u)
+            rq.timeoutInterval = 8
+            rq.cachePolicy = .reloadIgnoringLocalCacheData
+            let t = self.session.dataTask(with: rq) { [weak self] _, _, _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.refreshing.remove(id)
+                self.lock.unlock()
+            }
+            t.resume()
+        }
+    }
+
     /// 记下「这条地址刚判死」。key 用原始源地址（不是隧道 id），起播那边拿的是原始地址。
     private func markFail(_ url: String) {
         lock.lock()
@@ -339,16 +382,39 @@ final class PlaylistRelay {
         // 每次都同步打上游的话，片与片之间就多出一次往返。
         // 但不能给到 1 秒以上（实测片长 4 秒的源会被拖出片边界停顿）：
         // 播到片尾时播放器连刷两三次，缓存太长会让后几次都拿到旧清单、以为没新片。
+        // **陈旧也先回，后台再去拿新的**（stale-while-revalidate）。
+        //
+        // 为什么非这么改：直播每过几秒就要重读一次清单，每次都同步打上游的话，
+        // 内核这一下**必须等我们**（实测央视新源清单要 1.79 秒、欧美那批 0.3~0.4 秒）。
+        // 等到这份清单，缓冲已经薄下去一截，mpv 就 `paused-for-cache` 停一下再追上来 ——
+        // 用户说的「所有区所有台播着就卡顿一下、然后自己好」正是这个。
+        // 现在：手上有 25 秒内的旧清单就先给它，让画面一直往前跑；新的由后台补回缓存，
+        // 下次它来要就是新的了。直播清单旧一两秒无所谓（窗口里还有好几片）。
         lock.lock()
         let hit = cache[id]
+        let force = forceFresh.remove(id) != nil
         lock.unlock()
-        if let hit, Date().timeIntervalSince(hit.at) < 0.4 {
+        if !force, let hit {
+            let age = Date().timeIntervalSince(hit.at)
             if let to = hit.redirect {
-                replyRedirect(fd, to)
-            } else {
+                if age < 0.4 {
+                    replyRedirect(fd, to)
+                    return
+                }
+            } else if hit.status == 200, !hit.body.isEmpty {
+                if age < Self.freshSec {
+                    reply(fd, hit.status, hit.type, hit.body)
+                    return
+                }
+                if age < Self.staleSec {
+                    reply(fd, hit.status, hit.type, hit.body)
+                    kickRefresh(id)
+                    return
+                }
+            } else if age < 0.4 {
                 reply(fd, hit.status, hit.type, hit.body)
+                return
             }
-            return
         }
 
         // ① 协议优先：这个主机以前被证实「只有另一种协议能通」就直接走它，不再白等一轮失败。

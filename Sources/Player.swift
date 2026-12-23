@@ -264,7 +264,11 @@ final class MPVEngine: ObservableObject {
         mpv_set_option_string(h, "demuxer-readahead-secs", "15")
         mpv_set_option_string(h, "demuxer-seekable-cache", "yes")
         mpv_set_option_string(h, "cache-pause-initial", "yes")
-        mpv_set_option_string(h, "cache-pause-wait", "2")
+        // 缓冲掉下去时内核会先停一下等数据。**等多久很要命**：以前给 2 秒，
+        // 网络抖一下它就停 2 秒再走 —— 用户体感就是「播着卡顿一下、然后自己好了」，
+        // 而且所有区所有台都一样（这是播放器通用路径，跟源无关）。
+        // 压到 0.5 秒：够它攒回一点缓冲，又不会明显停顿。
+        mpv_set_option_string(h, "cache-pause-wait", "0.5")
 
         // **这条是「播十秒重播同一段」的根治**。
         // ffmpeg 的 hls 解复用默认从「清单倒数第 3 片」起播（live_start_index=-3）。
