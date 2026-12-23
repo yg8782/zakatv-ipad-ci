@@ -107,26 +107,47 @@ enum Net {
     actor HostGate {
         static let shared = HostGate()
         private var busy: Set<String> = []
+        /// 每台机器上一次请求结束的时刻
+        private var lastDone: [String: Date] = [:]
+
+        /// 同一台机器两次探测之间至少留这么久。
+        ///
+        /// 实测（2026-12-23）：成人区那两台直连源站 88.212.7.11 / 31.43.191.125:8080
+        /// **不只限并发，还限频率**——慢慢一条一条测，清单 0.35 秒 200、分片 2 秒 4.8MB 全正常；
+        /// 连着密集打十几条，它就开始回 502 / 403，整台机器一起瘫。
+        /// 停手 60~75 秒，什么都不用改，全部自己恢复。
+        ///
+        /// 所以「同时只放一个」还不够，两次之间必须留间隔，否则串行地连发照样把它打死。
+        /// 用户日志里那片 502 就是这么来的：进区预热对本区 26 台按候选顺序连打，
+        /// 同一台机器上 7 个台、每台 3 条源 = 二十来次连发。
+        private let gap: Double = 0.5
 
         func acquire(_ key: String, maxWait: Double) async -> Bool {
-            if !busy.contains(key) {
-                busy.insert(key)
-                return true
-            }
-            var waited = 0.0
-            while waited < maxWait {
-                try? await Task.sleep(nanoseconds: 40_000_000)
-                if Task.isCancelled { return false }
-                waited += 0.04
+            let deadline = Date().addingTimeInterval(maxWait)
+            while true {
                 if !busy.contains(key) {
+                    if let last = lastDone[key] {
+                        let need = gap - Date().timeIntervalSince(last)
+                        if need > 0 {
+                            if Date().addingTimeInterval(need) > deadline { return false }
+                            try? await Task.sleep(nanoseconds: UInt64(need * 1_000_000_000))
+                            if Task.isCancelled { return false }
+                            continue
+                        }
+                    }
                     busy.insert(key)
                     return true
                 }
+                if Task.isCancelled { return false }
+                if Date() >= deadline { return false }
+                try? await Task.sleep(nanoseconds: 40_000_000)
             }
-            return false
         }
 
-        func release(_ key: String) { busy.remove(key) }
+        func release(_ key: String) {
+            busy.remove(key)
+            lastDone[key] = Date()
+        }
     }
 
     /// 只判生死、最少次，好几次回调只算一次
