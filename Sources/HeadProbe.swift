@@ -354,10 +354,18 @@ final class HeadProbe {
             }
             switch error.code {
             case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
-                 .unsupportedURL, .badURL, .secureConnectionFailed,
-                 .appTransportSecurityRequiresSecureConnection, .httpTooManyRedirects,
+                 .unsupportedURL, .badURL, .httpTooManyRedirects,
                  .redirectToNonExistentLocation, .userAuthenticationRequired:
                 finish(.dead)
+            case .appTransportSecurityRequiresSecureConnection, .secureConnectionFailed:
+                // **这两个不是源死了，是我们自己这边没谈成。**
+                // ATS 策略拦明文（plist 配错时整批域名源全军覆没）、TLS 协商失败
+                // （证书名对不上 / CDN 前置），源站本身可能完全正常。
+                // 以前把它们判成 dead，后果是：2k.tstvs.com 在探活阶段就被踢出候选，
+                // 欧美区每台只剩下 31.43.191.125 / 88.212.7.11 那两台限频源 → 整片全黑。
+                // 用户日志里 Playboy「探 2 条 → 1 条不通直接跳 / 1 条候选线路」就是这个。
+                // 改成「不确定」：不判死、排到后面，起播时真去拉一次再定。
+                finish(.unknown)
             case .timedOut, .networkConnectionLost, .notConnectedToInternet:
                 // 这三样都可能只是这一下慢/网络抖，别当死源
                 finish(.unknown)
