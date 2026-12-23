@@ -530,10 +530,11 @@ struct PlayerPane: View {
             if store.current != nil { chromeHidden = true }
         }
         .onChange(of: store.current?.id) { _ in
-            guard store.current != nil else { return }
-            // 点开台 → 收列表、进全屏、回到铺满（每个台打开都是铺满整屏）
+            guard let cur = store.current else { return }
+            // 点开台 → 收列表、进全屏
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
-            fill = Prefs.fill
+            // 这个台自己选过的铺满/完整优先；没选过就按全局默认
+            fill = Prefs.fillFor(cur.id) ?? Prefs.fill
             fillTip = nil
             engine.setFill(fill)
             chromeHidden = true
@@ -604,6 +605,7 @@ struct PlayerPane: View {
     private func toggleFill() {
         fill.toggle()
         Prefs.fill = fill
+        if let id = store.current?.id { Prefs.setFillFor(id, fill) }
         engine.setFill(fill)
         fillTipToken += 1
         let token = fillTipToken

@@ -128,6 +128,19 @@ enum Prefs {
         set { d.set(newValue, forKey: "video.fill2") }
     }
 
+    /// 每个台单独记住「铺满 / 完整」。
+    /// 4:3 的老 SD 台铺满才不留两侧黑边，16:9 的台又不想被裁，
+    /// 一个全局开关管不了所有台 —— 所以按台存，双击改了只影响这个台。
+    static func fillFor(_ id: String) -> Bool? {
+        let m = d.dictionary(forKey: "video.fill.byChannel") as? [String: Bool]
+        return m?[id]
+    }
+    static func setFillFor(_ id: String, _ v: Bool) {
+        var m = (d.dictionary(forKey: "video.fill.byChannel") as? [String: Bool]) ?? [:]
+        m[id] = v
+        d.set(m, forKey: "video.fill.byChannel")
+    }
+
     static var lastChannel: String {
         get { d.string(forKey: "last.channel") ?? "" }
         set { d.set(newValue, forKey: "last.channel") }
