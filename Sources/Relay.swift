@@ -318,6 +318,20 @@ final class PlaylistRelay {
         }
 
         let fixed = rewrite(text, base: finalURL, id: id)
+        // 空清单：源站偶尔就吐一个 8 字节的 `#EXTM3U` 头，里面一片都没有。
+        // 辽宁那台北方广电中转就是这样（实测 8 条里 7 条好、1 条空）。
+        // 以前这种会原样交给内核，内核报 Empty playlist 之后要干等一整个首帧预算
+        // 才被判超时换源 —— 用户看到的就是「辽宁点开黑等 5 秒」。这里直接回错，马上跳下一条。
+        let segCount = fixed.components(separatedBy: "\n").reduce(0) { acc, line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
+        }
+        if segCount == 0 {
+            Diag.shared.addThrottled("空清单立刻判不通 · \(finalURL.host ?? "")",
+                                     key: "relay.empty.\(id)", seconds: 5)
+            reply(fd, 502, "text/plain", Data("empty playlist".utf8))
+            return
+        }
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
                                 key: "relay.\(id)", seconds: 5)
         let payload = Data(fixed.utf8)

@@ -178,6 +178,16 @@ final class LiveStore: ObservableObject {
     private func heatOne(_ ch: ChannelDTO) async -> Bool {
         guard Fast.shared.verified(ch.id) == nil else { return true }
 
+        // 同一台机器此刻正在播，就别去抢它的连接配额。
+        // 成人区那两台直连源站一台挂 7 个台，面板只给 1~2 路 ——
+        // 预热探同一台的时候中继去拉清单，就是 502 / 分片被掐（2026-12-23 日志实测）。
+        if let cur = current,
+           let playing = cur.sources.compactMap({ $0.url }).first,
+           let mine = ch.sources.compactMap({ $0.url }).first,
+           Net.hostKey(playing) == Net.hostKey(mine) {
+            return false
+        }
+
         // 网关台（成人线 11|N、台湾线 3|N）：预热的正确做法是「提前把网关解析好」，
         // 不是拿那个动态入口去做 HTTP 探活 —— 入口回的是 302，一探就是「明确死」，
         // 整台进黑名单，起播时候选被过滤空 →「没有可用地址」。
@@ -227,6 +237,11 @@ final class LiveStore: ObservableObject {
     func play(_ ch: ChannelDTO) {
         // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
         Diag.shared.add("点开 \(ch.name)")
+        // 用户点开了，预热立刻收手：把源站的连接配额整条让给这一条。
+        // 成人区那两台源站一台挂 7 个台、只给 1~2 路；预热还在后台探同一台的话，
+        // 中继去拉清单就会被挤成 502 / 分片被掐，用户看到的就是「点开黑等一轮」。
+        heatTask?.cancel()
+        heatTask = nil
         current = ch
         Prefs.lastChannel = ch.id
         retryRound = 0
