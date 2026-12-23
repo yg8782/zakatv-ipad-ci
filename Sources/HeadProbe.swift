@@ -33,6 +33,15 @@ final class HeadProbe {
         var window: Double?
         /// 多码率主清单：里面只有分支，没有片，谈不上薄厚
         var isMaster: Bool = false
+        /// 清单里最后一个直播时间点（EXT-X-PROGRAM-DATE-TIME + 段长）离「现在」差多少秒。
+        /// 节点活着、清单也在回，但窗口停在几分钟前 —— 播起来就是同一段反复重播。
+        var liveLag: Double? = nil
+
+        /// 落后一分多钟 = 这个节点这会儿不给新内容，换别的源
+        var isStale: Bool {
+            guard let l = liveLag else { return false }
+            return l > 60
+        }
 
         /// 薄 = 窗口撑不到 6 秒（播放器刷一次列表就整段过期），或只有 1 片。
         /// 主清单永远不算薄 —— 上一版把 master.m3u8 数成 0 片就会把它误排到最后。
@@ -71,6 +80,59 @@ final class HeadProbe {
         let out = await One(url: req, timeout: timeout, countSegments: true).start()
         if owned { await Net.HostGate.shared.release(key) }
         return out
+    }
+
+    /// 量这条源这一刻真能拉多快（KB/s）。
+    ///
+    /// 为什么要量：同一台常有 1080p 高码率和低码率两条都「连得上」，
+    /// 联通/移动的 CDN 差一条就差好几倍速度。只看连不连得上会挑中一条跑不动的，
+    /// 播起来就是「缓冲几秒、卡一下、又倒回同一段」。挑源必须按真实速度排。
+    /// 代价很小：只拉清单里倒数第二片的前 120KB、最多 1.2 秒，几条并行跑。
+    func speed(_ urlString: String, cap: Double = 1.2, bytes: Int = 120_000) async -> Double? {
+        guard let base = URL(string: urlString) else { return nil }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 2.5
+        cfg.timeoutIntervalForResource = 4.0
+        cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        let s = URLSession(configuration: cfg)
+        defer { s.finishTasksAndInvalidate() }
+
+        var mreq = URLRequest(url: base)
+        mreq.timeoutInterval = 2.5
+        mreq.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        guard let (pl, _) = try? await s.data(for: mreq), pl.count > 40, pl.count < 400_000 else { return nil }
+        let text = String(decoding: pl, as: UTF8.self)
+        guard text.hasPrefix("#EXTM3U"), !text.contains("#EXT-X-STREAM-INF") else { return nil }
+
+        var segs: [String] = []
+        for raw in text.split(separator: "\n") {
+            let t = raw.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty || t.hasPrefix("#") { continue }
+            segs.append(t)
+        }
+        guard !segs.isEmpty else { return nil }
+        // 倒数第二片：最后一片常常还没写完，量它会得到一个假的低速度
+        let pick = segs.count >= 2 ? segs[segs.count - 2] : segs[segs.count - 1]
+        guard let segURL = URL(string: pick, relativeTo: base) else { return nil }
+
+        var req = URLRequest(url: segURL)
+        req.timeoutInterval = cap + 1.5
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        let t0 = Date()
+        guard let (stream, _) = try? await s.bytes(for: req) else { return nil }
+        var got = 0
+        do {
+            for try await b in stream {
+                got += 1
+                if got >= bytes { break }
+                if got % 4096 == 0, Date().timeIntervalSince(t0) >= cap { break }
+            }
+        } catch {
+            // 断了就按已经吃到的算：这里只求速度量级，不追求完整下载
+        }
+        let dt = max(0.08, Date().timeIntervalSince(t0))
+        guard got > 4000 else { return nil }
+        return Double(got) / 1024.0 / dt
     }
 
     private final class One: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
@@ -125,10 +187,12 @@ final class HeadProbe {
             let segs = segments ?? (usable ? seg : nil)
             let win = usable ? winAcc : nil
             let master = sawMaster
+            let lag = usable ? Self.liveLagSeconds(in: text) : nil
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
-            c?.resume(returning: Scan(verdict: v, segments: segs, window: win, isMaster: master))
+            c?.resume(returning: Scan(verdict: v, segments: segs, window: win,
+                                      isMaster: master, liveLag: lag))
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
@@ -231,6 +295,32 @@ final class HeadProbe {
             default:
                 finish(.unknown)
             }
+        }
+
+        /// 清单里最新那一段的「直播时间点」比现在落后多少秒。
+        ///
+        /// 用途：CDN 节点还活着、清单也回 200，但窗口停住不动（自身卡在几分钟前）。
+        /// 播放器播到窗口末尾就只能在原地打转 —— 用户看到的是「播十秒又看到同一画面」。
+        /// 有 EXT-X-PROGRAM-DATE-TIME 才算；没有的源一律当不落后（不能凭这个拒源）。
+        private static func liveLagSeconds(in s: String) -> Double? {
+            let marker = "#EXT-X-PROGRAM-DATE-TIME:"
+            guard let r = s.range(of: marker, options: .backwards) else { return nil }
+            let rest = s[r.upperBound...]
+            guard let lineEnd = rest.firstIndex(where: { $0 == "\n" || $0 == "\r" }) else { return nil }
+            let stamp = String(rest[..<lineEnd]).trimmingCharacters(in: .whitespaces)
+            let fmt = ISO8601DateFormatter()
+            fmt.formatOptions = [.withInternetDateTime]
+            var date = fmt.date(from: stamp)
+            if date == nil {
+                let f2 = ISO8601DateFormatter()
+                f2.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                date = f2.date(from: stamp)
+            }
+            guard let start = date else { return nil }
+            // 这段时间点之后还有几段、共多长
+            let after = String(s[r.upperBound...])
+            let tail = windowSeconds(in: after)
+            return Date().timeIntervalSince(start) - tail
         }
 
         private static func countSegments(in s: String) -> Int {

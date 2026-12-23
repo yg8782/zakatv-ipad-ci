@@ -34,10 +34,19 @@ final class Fast {
         var seg: Int
     }
 
+    /// 这条源上次量到的下载速度（KB/s）。
+    /// 挑「最优源」不能只看连不连得上 —— 连得上但只有 300KB/s 的 1080p 源，
+    /// 播起来就是缓冲、卡住、倒回同一段。速度记住，换源时直接按它排。
+    private struct Speed: Codable {
+        var at: Double
+        var kbps: Double
+    }
+
     private let d = UserDefaults.standard
     private let kOK = "fast.ok.v1"
     private let kBad = "fast.bad.v1"
     private let kThin = "fast.thin.v1"
+    private let kSpeed = "fast.speed.v1"
 
     private let okTTL: Double = 20 * 60
     private let badTTL: Double = 25 * 60
@@ -45,10 +54,13 @@ final class Fast {
     private let badQTTL: Double = 8 * 60
     /// 薄清单是源站推流窗口短，短时间不会变厚；但换 key 会换源，20 分钟重测一次
     private let thinTTL: Double = 20 * 60
+    /// 速度随时段变（晚高峰掉一半），15 分钟重测一次
+    private let speedTTL: Double = 15 * 60
 
     private var ok: [String: Ok] = [:]
     private var bad: [String: Bad] = [:]
     private var thin: [String: Thin] = [:]
+    private var speed: [String: Speed] = [:]
 
     private init() {
         load()
@@ -70,26 +82,32 @@ final class Fast {
            let m = try? JSONDecoder().decode([String: Thin].self, from: data) {
             thin = m
         }
+        if let data = d.data(forKey: kSpeed),
+           let m = try? JSONDecoder().decode([String: Speed].self, from: data) {
+            speed = m
+        }
     }
 
     private func save() {
         if let data = try? JSONEncoder().encode(ok) { d.set(data, forKey: kOK) }
         if let data = try? JSONEncoder().encode(bad) { d.set(data, forKey: kBad) }
         if let data = try? JSONEncoder().encode(thin) { d.set(data, forKey: kThin) }
+        if let data = try? JSONEncoder().encode(speed) { d.set(data, forKey: kSpeed) }
     }
 
     /// 过期就丢，别把旧 key 的地址当命根子
     private func prune() {
         let now = Date().timeIntervalSince1970
-        let before = ok.count + bad.count + thin.count
+        let before = ok.count + bad.count + thin.count + speed.count
         ok = ok.filter { now - $0.value.at < okTTL }
         thin = thin.filter { now - $0.value.at < thinTTL }
+        speed = speed.filter { now - $0.value.at < speedTTL }
         bad = bad.filter {
             guard !Net.isDynamic($0.key) else { return false }
             let ttl = ($0.value.kind == "quality") ? badQTTL : badTTL
             return now - $0.value.at < ttl
         }
-        if ok.count + bad.count + thin.count != before { save() }
+        if ok.count + bad.count + thin.count + speed.count != before { save() }
     }
 
     // MARK: 能播
@@ -143,6 +161,18 @@ final class Fast {
         save()
     }
 
+    func rememberSpeed(_ url: String, kbps: Double) {
+        guard kbps > 0, kbps < 200_000 else { return }
+        speed[url] = Speed(at: Date().timeIntervalSince1970, kbps: kbps)
+        save()
+    }
+
+    /// 上次量到的速度；没量过返回 nil
+    func speedOf(_ url: String) -> Double? {
+        prune()
+        return speed[url]?.kbps
+    }
+
     func clearThin(_ url: String) {
         guard thin[url] != nil else { return }
         thin[url] = nil
@@ -179,6 +209,8 @@ final class Fast {
     func wipe() {
         ok.removeAll()
         bad.removeAll()
+        thin.removeAll()
+        speed.removeAll()
         save()
     }
 }

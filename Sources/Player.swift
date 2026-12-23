@@ -103,6 +103,10 @@ final class MPVEngine: ObservableObject {
     /// 以前只判「尺寸为 0」和「解码报坏帧」，这种源一条都识别不出来 ——
     /// 用户看到的就是「画面像张照片、声音在走」，或者「反复播同一个画面」。
     @Published var vfFps: Double = 0
+    /// 播放位置往回退了 1 秒以上的次数。
+    /// 直播里「播十秒又倒回刚才那段」= 源给的清单窗口不动 / 内核原地重连，
+    /// 光看帧率看不出来（帧是满的），只能靠位置回退次数判。
+    @Published var rewinds: Int = 0
     @Published var paused: Bool = false
 
     private var mpv: OpaquePointer?
@@ -121,6 +125,8 @@ final class MPVEngine: ObservableObject {
     private var pendingURL: String?
     private var failSeq = 0
     private var uiURL = ""
+    /// 现在真正加载的地址（给「换源」算「下一条是哪条」用）
+    var currentURL: String { uiURL }
     /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
@@ -389,12 +395,17 @@ final class MPVEngine: ObservableObject {
                 // path 只用来判断「这是不是这一代」，绝不能拿它挡进度计时：
                 // 源站 302 到 CDN、或内核对地址做了归一化时 path 永远对不上，
                 // 那样 lastProgress 会永远冻住 → 10 秒后被判断流 → 原地重连 → 退回重播。
-                if pos > 0,
-                   self.lastPos < 0
-                    || pos > self.lastPos + 0.04
-                    || pos < self.lastPos - 1.0 {
-                    self.lastPos = pos
-                    self.lastProgress = Date()
+                if pos > 0 {
+                    // 位置后退 = 又开始重播前面那段，计一次
+                    if self.lastPos > 0, pos < self.lastPos - 1.0 {
+                        self.rewinds += 1
+                    }
+                    if self.lastPos < 0
+                        || pos > self.lastPos + 0.04
+                        || pos < self.lastPos - 1.0 {
+                        self.lastPos = pos
+                        self.lastProgress = Date()
+                    }
                 }
                 if sameFile {
                     if self.reconfigPending { self.frameReady = true; self.reconfigPending = false }
@@ -469,6 +480,7 @@ final class MPVEngine: ObservableObject {
         edgeChecked = false
         lastProgress = Date()
         lastPos = -1
+        rewinds = 0
         softReconnects = 0
         staleListHits = 0
         eofReloads = 0

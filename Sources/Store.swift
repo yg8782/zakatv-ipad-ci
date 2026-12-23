@@ -43,6 +43,14 @@ final class LiveStore: ObservableObject {
     private var retryRound = 0
     /// 点「换源」时跳过前面几条，直接从下一条开始
     private var skipSources = 0
+    /// 「换源」轮到的位置：记的是**这台清单自己的源顺序**里的下标。
+    /// 以前记的是「起播队列的下标+1」，而队列每次起播都重排、正在播的那条又被顶到第一个，
+    /// 于是每按一次都只在第 1、2 条之间来回跳，第 3 条以后永远轮不到。
+    private var srcCursor: [String: Int] = [:]
+    /// 这一次起播是用户按「换源」触发的
+    private var switching = false
+    /// 现在真正在播的那个地址（换源要从它后面那条开始）
+    private var playingURL = ""
     private var refreshing = false
     /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
     private var gwDropped = false
@@ -223,6 +231,7 @@ final class LiveStore: ObservableObject {
         Prefs.lastChannel = ch.id
         retryRound = 0
         skipSources = 0
+        switching = false
         gwDropped = false
         playGen += 1
         let gen = playGen
@@ -231,13 +240,20 @@ final class LiveStore: ObservableObject {
     }
 
     /// 换源：不换台，只切到本台的下一路源（用户按了就立刻换，不合口味再按）
+    ///
+    /// 走的是「这台清单自己的源顺序」，不是起播队列的下标 —— 队列每次都按探活/测速重排，
+    /// 拿它当游标就会一直在前两条之间打转（用户反馈的「一点换源永远是第 1、2 条反复走」）。
     func switchSource() {
         guard let ch = current else { return }
-        guard sourceCount > 1 else {
+        let order = Self.canonicalOrder(ch)
+        guard order.count > 1 else {
             status = "这台只有一条线路，换不了"
             return
         }
-        skipSources = sourceIndex + 1
+        // 从「正在播的这条」在清单里的位置往后走一格
+        let cur = order.firstIndex(of: playingURL) ?? order.firstIndex(of: engine.currentURL) ?? -1
+        srcCursor[ch.id] = (cur + 1) % order.count
+        switching = true
         playGen += 1
         let gen = playGen
         playTask?.cancel()
@@ -326,6 +342,7 @@ final class LiveStore: ObservableObject {
             // 实测 CCTV-1 那条清单 301 字节 / 3 片，播十秒就整段过期，
             // 内核跳片后时间戳从 9.98 跳到 19.99 → 画面一顿、声音对不上。
             var thick: [Int] = []
+            var staleIdx: [Int] = []
             var thinIdx: [Int] = []
             var slow: [Int] = []
             for (i, r) in scans {
@@ -334,6 +351,11 @@ final class LiveStore: ObservableObject {
                     if r.isThin {
                         Fast.shared.markThin(head[i], segments: r.segments ?? 0)
                         thinIdx.append(i)
+                    } else if r.isStale {
+                        // 节点活着、清单也在回，但窗口停在一两分钟前 ——
+                        // 播起来就是同一段反复重播（「播一会儿又回到刚才那一画面」）。
+                        // 排到厚源之后、薄源之前：别的都能用时不选它。
+                        staleIdx.append(i)
                     } else {
                         thick.append(i)
                     }
@@ -345,16 +367,48 @@ final class LiveStore: ObservableObject {
                     deadNow.insert(head[i])
                 }
             }
-            thick.sort()
+            // 同一档里按「这一刻真能拉多快」排：
+            // 联通/移动的 CDN 常有高码率、低码率两条都连得上，差一条就是几倍速度。
+            // 只看连不连得上会挑中一条跑不动的 1080p —— 播起来就是缓冲、卡一下、倒回同一段。
+            // 只量前 4 条厚的，每条最多 1.2 秒、120KB，几条并行，总体还是 1~2 秒。
+            var rates: [Int: Double] = [:]
+            if thick.count > 1 {
+                let probeIdx = Array(thick.prefix(4))
+                let measured = await withTaskGroup(of: (Int, Double?).self) { grp -> [(Int, Double?)] in
+                    for i in probeIdx {
+                        grp.addTask { (i, await HeadProbe.shared.speed(head[i], cap: 1.2, bytes: 120_000)) }
+                    }
+                    var out: [(Int, Double?)] = []
+                    for await v in grp { out.append(v) }
+                    return out
+                }
+                if gen != playGen { return }
+                for (i, r) in measured {
+                    if let r = r, r > 20 {
+                        Fast.shared.rememberSpeed(head[i], kbps: r)
+                        rates[i] = r
+                    }
+                }
+            }
+            for i in thick where rates[i] == nil {
+                if let s = Fast.shared.speedOf(head[i]) { rates[i] = s }
+            }
+            thick.sort { a, b in
+                let ra = rates[a] ?? 0, rb = rates[b] ?? 0
+                if abs(ra - rb) > 1 { return ra > rb }
+                return a < b
+            }
+            staleIdx.sort()
             thinIdx.sort()
             slow.sort()
-            let pick = (thick + thinIdx + slow).map { head[$0] }
+            let pick = (thick + staleIdx + thinIdx + slow).map { head[$0] }
             if !pick.isEmpty {
                 let rest = urls.filter { !pick.contains($0) && !deadNow.contains($0) }
                 urls = pick + rest
-                var msg = "\(ch.name)：探 \(head.count) 条 → \(thick.count + thinIdx.count) 条有数据"
+                var msg = "\(ch.name)：探 \(head.count) 条 → \(thick.count + thinIdx.count + staleIdx.count) 条有数据"
                 if !slow.isEmpty { msg += " / \(slow.count) 条慢待试" }
                 if !deadNow.isEmpty { msg += " / \(deadNow.count) 条不通直接跳" }
+                if !staleIdx.isEmpty { msg += "（\(staleIdx.count) 条清单落后排后）" }
                 if !thinIdx.isEmpty { msg += "（\(thinIdx.count) 条清单太薄排后）" }
                 Diag.shared.add(msg)
             } else if !deadNow.isEmpty {
@@ -370,13 +424,31 @@ final class LiveStore: ObservableObject {
             }
         }
 
-        // 「换源」：把列表转一下，从下一条开始试
-        if skipSources > 0 {
-            let k = skipSources % urls.count
-            skipSources = 0
-            if k > 0 { urls = Array(urls[k...]) + Array(urls[..<k]) }
+        // 界面上的「第 x/y 条」永远按这台清单自己的顺序算（起播队列会被重排，拿它显得来回跳）
+        let canon = Self.canonicalOrder(ch)
+        sourceCount = max(canon.count, 1)
+
+        // 「换源」：把这台清单里「下一条」提到最前，从它开始试。
+        // 游标是清单里的位置，按一次往后走一格 —— 5 条源就是 1→2→3→4→5→1，不会再卡在前两条。
+        if switching {
+            switching = false
+            if canon.count > 1 {
+                var cursor = (srcCursor[ch.id] ?? 0) % canon.count
+                var want: String?
+                for _ in 0..<canon.count {
+                    let cand = canon[cursor]
+                    if !deadNow.contains(cand) { want = cand; break }
+                    cursor = (cursor + 1) % canon.count
+                }
+                if let want = want {
+                    urls.removeAll { $0 == want }
+                    urls.insert(want, at: 0)
+                    srcCursor[ch.id] = cursor
+                    Diag.shared.add("\(ch.name)：换源 → 清单第 \(cursor + 1)/\(canon.count) 条")
+                }
+            }
         }
-        sourceCount = urls.count
+        skipSources = 0
         Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
 
         for (i, url) in urls.enumerated() {
@@ -384,6 +456,9 @@ final class LiveStore: ObservableObject {
             while attempt < 2 {
                 if gen != playGen || Task.isCancelled { return }
                 attempt += 1
+                // 界面显示「第几条」按清单顺序算（起播队列会被探活/测速重排，用它的下标会来回跳）
+                sourceIndex = canon.firstIndex(of: url) ?? i
+                let pos = sourceIndex + 1
                 // 裸流先 TCP 快探一次端口（0.6 秒）：家宽那批死地址是直接连不上，
                 // 端口不通立刻换下一条，不交给内核干等（以前每条死源白等 4 秒）
                 if Net.isRaw(url) {
@@ -391,14 +466,13 @@ final class LiveStore: ObservableObject {
                     if gen != playGen { return }
                     if !open {
                         Fast.shared.markBad(ch.id, url)
-                        status = "第 \(i + 1)/\(urls.count) 条端口不通 · 换下一条"
-                        Diag.shared.add("\(ch.name)：裸流端口不通（第 \(i + 1)/\(urls.count) 条）→ 换下一条")
+                        status = "第 \(pos)/\(sourceCount) 条端口不通 · 换下一条"
+                        Diag.shared.add("\(ch.name)：裸流端口不通（第 \(pos)/\(sourceCount) 条）→ 换下一条")
                         break
                     }
                 }
                 if gen != playGen { return }
-                sourceIndex = i
-                status = "第 \(i + 1)/\(urls.count) 条 · 第 \(attempt) 次连接"
+                status = "第 \(pos)/\(sourceCount) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
                 // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
                 // 大批能播的台就是这么被判死的（快探仍在，明确死源 1 秒内就跳）
@@ -440,12 +514,13 @@ final class LiveStore: ObservableObject {
                         Fast.shared.markBad(ch.id, url)
                     }
                     if gen != playGen { return }
-                    Diag.shared.add("\(ch.name)：第 \(i + 1) 条没出画面（\(r.dead ? "明确不通" : "超时")），自动跳下一条")
+                    Diag.shared.add("\(ch.name)：第 \(pos) 条没出画面（\(r.dead ? "明确不通" : "超时")），自动跳下一条")
                     break
                 }
                 Fast.shared.remember(ch.id, url)
-                status = "播放中 · 第 \(i + 1)/\(urls.count) 条"
-                Diag.shared.add("\(ch.name)：出画面 ✔（第 \(i + 1)/\(urls.count) 条）")
+                playingURL = url
+                status = "播放中 · 第 \(pos)/\(sourceCount) 条"
+                Diag.shared.add("\(ch.name)：出画面 ✔（第 \(pos)/\(sourceCount) 条）")
                 let st = await monitor(gen)
                 if gen != playGen { return }
                 if st == .alive { return }
@@ -455,11 +530,23 @@ final class LiveStore: ObservableObject {
                     Fast.shared.markBad(ch.id, url, kind: "quality")
                     if i + 1 < urls.count {
                         status = "这条画面花 · 自动换下一条"
-                        Diag.shared.add("\(ch.name)：第 \(i + 1)/\(urls.count) 条花屏 → 换下一条")
+                        Diag.shared.add("\(ch.name)：第 \(pos)/\(sourceCount) 条花屏 → 换下一条")
                         break
                     }
                     status = "播放中 · 这台线路都偏花"
                     Diag.shared.add("\(ch.name)：全部线路都有花屏，留在最后一条继续播")
+                    return
+                }
+                if st == .looping {
+                    // 画面在原地重播：这条源的清单不往前走，留着只会一直重播同一段
+                    Fast.shared.markBad(ch.id, url, kind: "loop")
+                    if i + 1 < urls.count {
+                        status = "这条源画面在原地重播 · 自动换下一条"
+                        Diag.shared.add("\(ch.name)：第 \(pos)/\(sourceCount) 条位置反复回跳（清单不往前走）→ 换下一条")
+                        break
+                    }
+                    status = "播放中 · 这台源都在原地重播"
+                    Diag.shared.add("\(ch.name)：全部源都原地重播，留在最后一条继续播")
                     return
                 }
                 Fast.shared.markBad(ch.id, url)
@@ -576,6 +663,8 @@ final class LiveStore: ObservableObject {
         case dropped
         /// 有画面但一直在花（解码层持续报坏帧）
         case badQuality
+        /// 帧是满的、进度也在动，但位置反复往回跳 —— 源那段清单没往前走，播来播去同一段
+        case looping
     }
 
     private func monitor(_ gen: Int) async -> LiveState {
@@ -597,6 +686,10 @@ final class LiveStore: ObservableObject {
                 if blank > 5 { return .dropped }
             } else {
                 blank = 0
+                // 位置往回退了 1 秒以上、已经 2 次：源给的清单窗口原地不动，
+                // 内核只能在同一段里打转（用户看到的就是「播一会儿又回到刚才那一画面」）。
+                // 这类源帧率是满的、进度也在走，上面几条全都判不出来，必须单独判。
+                if engine.rewinds >= 2 { return .looping }
                 // **缓冲中不算卡死**。内核 paused-for-cache 说明它在等下一片数据，
                 // 播放位置本来就不往前走。以前这里一刀切「10 秒没进展就判断流」，
                 // 央视那批一片 5.4MB 的源一缓冲就中招 —— 判断流 → 原地重连 →
@@ -698,6 +791,19 @@ final class LiveStore: ObservableObject {
     /// · 不为解析把用户挂住：以前最多等 1.2 秒，成人线实测网关 0.9~8.9 秒，等于白等；
     /// · 候选永远不该为空：只要这台有网关号，就一定有一条入口可试。
     /// 辽宁这批裸流全是坏的（10 秒只解出 78 帧 / 该 250 帧），清单已按实测质量重排；花屏的排最后。
+    /// 这台清单自己的源顺序（去重、去掉空地址、网关入口垫在最后）。
+    /// 界面上的「第 x/y 条」和「换源」的先后都按它算 —— 不受起播时的探活/测速重排影响。
+    private static func canonicalOrder(_ ch: ChannelDTO) -> [String] {
+        var out: [String] = []
+        var seen = Set<String>()
+        for s in ch.sources {
+            guard let u = s.url, !u.isEmpty else { continue }
+            if seen.insert(u).inserted { out.append(u) }
+        }
+        if let gw = ch.gw, !gw.isEmpty, seen.insert(gw).inserted { out.append(gw) }
+        return out
+    }
+
     private func candidates(_ ch: ChannelDTO) async -> [String] {
         var out: [String] = []
         var seen = Set<String>()
