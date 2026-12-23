@@ -259,7 +259,22 @@ final class PlaylistRelay {
             return
         }
 
-        var res = fetch(u, using: r)
+        // ① 协议优先：这个主机以前被证实「只有另一种协议能通」就直接走它，不再白等一轮失败。
+        //
+        // 病根在明文 80：欧美那批源全在 Cloudflare 后面、地址又都是 http://，
+        // 国内运营商对 80 干扰极重，CF 边缘直接回 502（用户日志里整区 502 就是它）；
+        // 同一条地址换 443 走 TLS 就 302 正常。记下来之后该主机所有台直接 443 起播。
+        var res: FetchResult
+        if let want = Self.memoGet(u), let preferred = Self.schemeVariant(u, to: want) {
+            res = fetch(preferred, using: nil)
+            if !(200..<400).contains(res.status) || res.body.isEmpty {
+                // 记忆过期（源站换了 / 网络变了）：清掉，退回原协议重来
+                Self.memoClear(u)
+                res = fetch(u, using: r)
+            }
+        } else {
+            res = fetch(u, using: r)
+        }
 
         // 上游没给东西（连不上 / 5xx / 空 body）就换另一种协议再试一次。
         //
@@ -270,7 +285,9 @@ final class PlaylistRelay {
             if let alt = Self.otherScheme(u) {
                 let altRes = fetch(alt, using: nil)
                 if (200..<400).contains(altRes.status) && !altRes.body.isEmpty {
-                    Diag.shared.addThrottled("上游改走 \(alt.scheme ?? "?") 才通 · \(u.host ?? "")",
+                    // 记下来：这个主机以后直接走这条协议，不再先撞一次 502
+                    Self.memoSet(u, alt.scheme ?? "")
+                    Diag.shared.addThrottled("上游改走 \(alt.scheme ?? "?") 才通 · \(u.host ?? "")（该主机以后直接走它）",
                                              key: "relay.alt.\(id)", seconds: 120)
                     res = altRes
                 } else if res.status == 0 {
@@ -344,6 +361,53 @@ final class PlaylistRelay {
         }
         lock.unlock()
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
+    }
+
+    // MARK: - 协议记忆（治欧美区整片 502）
+
+    /// 每个主机「哪个协议能通」的记忆，落 UserDefaults，重启 App 不丢。
+    ///
+    /// 为什么需要它：欧美那批源全挂在 Cloudflare 后面，地址又都是 `http://`。
+    /// 国内运营商对明文 80 的干扰极重，CF 边缘直接回 502；同一条地址换 443 走 TLS
+    /// 就 302 正常（本机实测 12 个 CF 边缘 IP 走 443 全部 302、清单 200）。
+    /// 以前只有「点开失败才换 https」这一层，等于每次点开都先白等一轮 8 秒失败。
+    /// 记住之后，该主机所有台直接走能通的那条协议。
+    private static var schemeMemo: [String: String] = {
+        (UserDefaults.standard.dictionary(forKey: "zakatv.schemeMemo") as? [String: String]) ?? [:]
+    }()
+    private static let schemeMemoLock = NSLock()
+
+    private static func memoKey(_ u: URL) -> String {
+        (u.host ?? "").lowercased() + ":" + (u.port.map(String.init) ?? "")
+    }
+
+    private static func memoGet(_ u: URL) -> String? {
+        schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
+        return schemeMemo[memoKey(u)]
+    }
+
+    private static func memoSet(_ u: URL, _ scheme: String) {
+        let s = scheme.lowercased()
+        guard s == "http" || s == "https" else { return }
+        schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
+        schemeMemo[memoKey(u)] = s
+        // 别让它无限长（主机数量有限，200 条足够覆盖所有区）
+        if schemeMemo.count > 200 { schemeMemo.removeAll() }
+        UserDefaults.standard.set(schemeMemo, forKey: "zakatv.schemeMemo")
+    }
+
+    private static func memoClear(_ u: URL) {
+        schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
+        guard schemeMemo.removeValue(forKey: memoKey(u)) != nil else { return }
+        UserDefaults.standard.set(schemeMemo, forKey: "zakatv.schemeMemo")
+    }
+
+    /// 换成指定协议的同一个地址；已经是这个协议就返回 nil。
+    private static func schemeVariant(_ u: URL, to scheme: String) -> URL? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
+        guard (c.scheme ?? "").lowercased() != scheme.lowercased() else { return nil }
+        c.scheme = scheme
+        return c.url
     }
 
     /// 同一个地址换另一种协议（http ↔ https）。换了之后要不要真去试由调用方决定。
