@@ -325,9 +325,10 @@ final class LiveStore: ObservableObject {
         // 每次都要白等这两秒才起播。已验证的台直接开，省掉整轮。
         // 其余台也只探前 6 条、1.2 秒封顶（探活只用来提前排除明确不通的，不下生死结论）。
         let hasVerified = Fast.shared.verified(ch.id) != nil
-        // 只有一条源，但它从没被测过 → 也要先花 1.2 秒探一次
-        let headUnproven = probeSet.contains(urls[0])
-        if urls.count > 1 || headUnproven, !Net.isRaw(urls[0]), !hasVerified {
+        // 单条源也要扫一遍。以前单源且没标「待测」就跳过这轮、直接交给内核 ——
+        // 而点播池（播十秒就停那批）恰恰多是单源台，于是每次都完美绕过检查，
+        // 用户看到的就是「点开播十秒定住」。扫描代价只有几百毫秒，比让他等十秒划算。
+        if !Net.isRaw(urls[0]), !hasVerified {
             let head = Array(urls.prefix(6))
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
@@ -345,10 +346,21 @@ final class LiveStore: ObservableObject {
             var staleIdx: [Int] = []
             var thinIdx: [Int] = []
             var slow: [Int] = []
+            // 点播/已收尾清单：播完清单里那几片就停，接着原地重播同一段。
+            // 这类源**一律不进起播队列** —— 让它播的代价是：白等一个首帧预算 + 播十秒卡住 +
+            // 再判死换下一条，6 条候选就是两分钟。用户点开看到的全是这个。
+            var endedIdx: [Int] = []
             for (i, r) in scans {
                 switch r.verdict {
                 case .alive:
-                    if r.isThin {
+                    if r.isEnded {
+                        endedIdx.append(i)
+                        Fast.shared.markThin(head[i], segments: r.segments ?? 0)
+                        // 点播清单要当「这条源不能用来直播」记下来：只标薄的话，
+                        // 它照样会排队、照样会被 remember 成「已验证线路」，
+                        // 下次点这个台就跳过检查直接播 → 又回到播十秒定住。
+                        Fast.shared.markBad(ch.id, head[i], kind: "vod")
+                    } else if r.isThin {
                         Fast.shared.markThin(head[i], segments: r.segments ?? 0)
                         thinIdx.append(i)
                     } else if r.isStale {
@@ -405,15 +417,25 @@ final class LiveStore: ObservableObject {
             thinIdx.sort()
             slow.sort()
             let pick = (thick + staleIdx + thinIdx + slow).map { head[$0] }
+            // 点播清单和不通过的源都从本轮队列里剔掉（以前只剔 deadNow，
+            // 点播源留在 rest 里，排在好源后面照样会被轮到 → 又卡十秒）
+            let skipNow = deadNow.union(Set(endedIdx.map { head[$0] }))
             if !pick.isEmpty {
-                let rest = urls.filter { !pick.contains($0) && !deadNow.contains($0) }
+                let rest = urls.filter { !pick.contains($0) && !skipNow.contains($0) }
                 urls = pick + rest
                 var msg = "\(ch.name)：探 \(head.count) 条 → \(thick.count + thinIdx.count + staleIdx.count) 条有数据"
                 if !slow.isEmpty { msg += " / \(slow.count) 条慢待试" }
                 if !deadNow.isEmpty { msg += " / \(deadNow.count) 条不通直接跳" }
+                if !endedIdx.isEmpty { msg += " / \(endedIdx.count) 条点播清单已跳过" }
                 if !staleIdx.isEmpty { msg += "（\(staleIdx.count) 条清单落后排后）" }
                 if !thinIdx.isEmpty { msg += "（\(thinIdx.count) 条清单太薄排后）" }
                 Diag.shared.add(msg)
+            } else if !endedIdx.isEmpty, deadNow.isEmpty {
+                // 整台候选全是点播清单：播它必然「播十秒卡住 + 原地重播」。
+                // 与其让用户盯黑屏等两分钟再看到一张定住的画面，不如立刻说清楚。
+                status = "这台源已停更 · 点「换源」或换台"
+                Diag.shared.add("\(ch.name)：\(endedIdx.count) 条候选全是点播清单（播完即停），直接提示不空等")
+                return
             } else if !deadNow.isEmpty {
                 if !probeSet.isEmpty, probeSet.count == urls.count {
                     // 这一台全是没实测过的源，而且刚才探活明确都不通：

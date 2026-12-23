@@ -37,6 +37,14 @@ final class HeadProbe {
         /// 节点活着、清单也在回，但窗口停在几分钟前 —— 播起来就是同一段反复重播。
         var liveLag: Double? = nil
 
+        /// 点播/已收尾清单：带 `#EXT-X-ENDLIST` 或 `#EXT-X-PLAYLIST-TYPE:VOD`。
+        ///
+        /// 这类源最坑人：探活是 200、片数也够、首帧也能出画面 —— 播完清单里那几片就到头，
+        /// 内核停在最后一帧干等（或原地重播同一段），观感就是「播十秒卡住 / 反复播同一画面」。
+        /// 一条源要白等一整个首帧预算再播十几秒才暴露，6 条候选串起来正好是用户说的「切台等两分钟」。
+        /// 所以必须在起播前就认出来，不让它进播放队列。
+        var isEnded: Bool = false
+
         /// 落后一分多钟 = 这个节点这会儿不给新内容，换别的源
         var isStale: Bool {
             guard let l = liveLag else { return false }
@@ -188,11 +196,12 @@ final class HeadProbe {
             let win = usable ? winAcc : nil
             let master = sawMaster
             let lag = usable ? Self.liveLagSeconds(in: text) : nil
+            let ended = usable ? Self.isEndedPlaylist(text) : false
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
             c?.resume(returning: Scan(verdict: v, segments: segs, window: win,
-                                      isMaster: master, liveLag: lag))
+                                      isMaster: master, liveLag: lag, isEnded: ended))
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
@@ -255,8 +264,11 @@ final class HeadProbe {
                 } else {
                     seg = Self.countSegments(in: text)
                     winAcc = Self.windowSeconds(in: text)
-                    // 已经能确定它不薄（片够多或窗口够长），就不必再读完整份
-                    if seg >= 6 || winAcc >= 12 { decided = (.alive, seg) }
+                    // 已经能确定它是「厚直播清单」就不必读完整份（窗口 90 秒以上、或 20 片以上）。
+                    // 阈值为什么定这么高：`#EXT-X-ENDLIST` 写在清单**末尾**，一看到 6 片就收工
+                    // 会漏判点播清单 —— 那种源探活看着完美，播几十秒照样停在那儿。
+                    // 清单本身只有几十 KB，读完整份的代价远小于放一条残源进去。
+                    if seg >= 20 || winAcc >= 90 { decided = (.alive, seg) }
                     else if text.utf8.count > 256 * 1024 { decided = (.alive, seg) }
                 }
             } else {
@@ -295,6 +307,21 @@ final class HeadProbe {
             default:
                 finish(.unknown)
             }
+        }
+
+        /// 这份媒体清单是不是「已经收尾的点播清单」。
+        ///
+        /// 判据只有两样，都是 HLS 规范里的硬标记：
+        ///  · `#EXT-X-ENDLIST` —— 清单结束，后面不会再有新片（直播流不会写这个）
+        ///  · `#EXT-X-PLAYLIST-TYPE:VOD` —— 点播清单
+        ///
+        /// 实测踩过的那批免费池源（4gtv 免费池、`220.135.64.124:5050` 那类）就是这种：
+        /// 清单里写死 segment_000/001 两片，播完就没了 —— 用户看到的「播十秒必卡住」
+        /// 「切台要等两分钟」全是它。没有这两个标记的一律当直播源，不凭片数瞎判。
+        private static func isEndedPlaylist(_ s: String) -> Bool {
+            if s.contains("#EXT-X-ENDLIST") { return true }
+            if s.contains("#EXT-X-PLAYLIST-TYPE:VOD") { return true }
+            return false
         }
 
         /// 清单里最新那一段的「直播时间点」比现在落后多少秒。
