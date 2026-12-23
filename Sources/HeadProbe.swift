@@ -45,6 +45,15 @@ final class HeadProbe {
         /// 所以必须在起播前就认出来，不让它进播放队列。
         var isEnded: Bool = false
 
+        /// 清单里第一个分片的**绝对地址**。
+        ///
+        /// 为什么要把这个带出来：有一类源「清单能拉到、分片在另一个域名上」——
+        /// 北方广电官方那套就是，清单在 120.76.248.139，分片在 httplive.slave.bfgd.com.cn。
+        /// 以前探活只验清单（200 就判活），起播后播放器去拉分片拉不到 → 黑屏干等一整轮
+        /// 才换源。用户说的「辽宁广电那个源点不到、点了就黑」就是这一段。
+        /// 现在只要分片换了域名，就顺手验一下分片，验不过的不往第一位放。
+        var firstSegment: String? = nil
+
         /// 落后一分多钟 = 这个节点这会儿不给新内容，换别的源
         var isStale: Bool {
             guard let l = liveLag else { return false }
@@ -87,7 +96,53 @@ final class HeadProbe {
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         let out = await One(url: req, timeout: timeout, countSegments: true).start()
         if owned { await Net.HostGate.shared.release(key) }
+
+        // 分片换到别的域名时，顺手验一下分片能不能拉到。
+        // 北方广电那套（清单 120.76.248.139 / 分片 httplive.slave.bfgd.com.cn）就是这类：
+        // 只验清单会判「活」，起播后播放器去拉分片拉不到，用户看到的是黑屏干等一轮。
+        // 验不过只降级成「不确定」（排后面），不判死、不拉黑 —— 分片慢不等于没有。
+        if out.verdict == .alive, let fs = out.firstSegment, let su = URL(string: fs),
+           let sh = su.host, sh != URL(string: urlString)?.host {
+            let ok = await Self.probeFirstByte(su, timeout: 1.0)
+            if !ok {
+                var r = out
+                r.verdict = .unknown
+                return r
+            }
+        }
         return out
+    }
+
+    /// 清单里第一个分片的绝对地址
+    private static func firstSegmentURL(in s: String, base: URL?) -> String? {
+        for raw in s.split(separator: "\n") {
+            let t = raw.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty || t.hasPrefix("#") { continue }
+            if let b = base, let u = URL(string: t, relativeTo: b) {
+                return u.absoluteURL.absoluteString
+            }
+            return t
+        }
+        return nil
+    }
+
+    /// 只取第一个字节，判断分片这条链路通不通
+    private static func probeFirstByte(_ u: URL, timeout: Double) async -> Bool {
+        var r = URLRequest(url: u)
+        r.timeoutInterval = timeout
+        r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = timeout + 0.5
+        cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        let s = URLSession(configuration: cfg)
+        defer { s.finishTasksAndInvalidate() }
+        guard let (stream, resp) = try? await s.bytes(for: r) else { return false }
+        if let h = resp as? HTTPURLResponse, !(200...299).contains(h.statusCode) { return false }
+        do {
+            for try await _ in stream { return true }
+        } catch { return false }
+        return false
     }
 
     /// 量这条源这一刻真能拉多快（KB/s）。
@@ -197,11 +252,13 @@ final class HeadProbe {
             let master = sawMaster
             let lag = usable ? Self.liveLagSeconds(in: text) : nil
             let ended = usable ? Self.isEndedPlaylist(text) : false
+            let firstSeg = usable ? Self.firstSegmentURL(in: text, base: req.url) : nil
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
             c?.resume(returning: Scan(verdict: v, segments: segs, window: win,
-                                      isMaster: master, liveLag: lag, isEnded: ended))
+                                      isMaster: master, liveLag: lag, isEnded: ended,
+                                      firstSegment: firstSeg))
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,

@@ -477,11 +477,21 @@ final class PlaylistRelay {
             st.durations.append(i < durs.count && !durs[i].isEmpty ? durs[i] : "#EXTINF:6,")
         }
 
-        // 按「时间」裁窗口：45 秒封顶、至少留 6 片。
-        // 片长 4~5 秒 → 9~11 片；片长 10 秒 → 6 片。
-        // 窗口短了，播放器回退时撞到「源站已删的过期片」的机会就少。
+        // 按「源站这次清单实际保留几片」裁窗口（2026-12-23 再修）。
+        //
+        // 上一版按固定 45 秒 / 最少 4 片裁，对 10 秒一片的源就是只留 4 片 = 40 秒。
+        // 实测后果：播放器（hls-live-edge=2）落后 20 秒起播，只要卡顿/解码慢超过 20 秒，
+        // 它正在播的那片就被窗口挤出去 → 内核报错重连 → 回到「当前窗口倒数第 2 片」，
+        // 而那一片正是刚播过的内容 → 用户看到的「播十秒反复同一画面」。
+        //
+        // 现在两头都不写死：
+        //   · 上界 = 源站清单片数（源站只留 5 片就别给 8 片，否则下发的是已被删的 404 死链）
+        //   · 下界 3 片、最多 8 片（8 片×10 秒=80 秒缓冲，足够吸收卡顿，也不会把延迟拉大，
+        //     起播位置由 live-edge 决定，跟窗口长度无关）
+        let srcKept = max(segs.count, 1)
+        let windowCap = min(8, max(3, srcKept))
         var total = st.durations.reduce(0.0) { $0 + durOf($1) }
-        while st.segs.count > Self.windowMinSegs, total > Self.windowMaxSec {
+        while st.segs.count > windowCap, st.segs.count > 2 {
             total -= durOf(st.durations[0])
             st.segs.removeFirst(1)
             st.seqs.removeFirst(1)
