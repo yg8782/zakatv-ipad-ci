@@ -96,6 +96,13 @@ final class MPVEngine: ObservableObject {
     /// 出画面了但解码一直在报坏帧 —— 用户看到的就是「一片马赛克/绿块」。按这个换源。
     @Published var badQuality: Bool = false
     @Published var ready: Bool = false
+    /// 内核实际解出来的帧率（estimated-vf-fps）。
+    ///
+    /// 为什么要这个：有的源「有画面、有声音、播放位置也在走」，但码流本身只给
+    /// 2 帧/秒（本轮自检实测到 8 秒只解出 10~16 帧、画面 8 秒完全不动的那种残流）。
+    /// 以前只判「尺寸为 0」和「解码报坏帧」，这种源一条都识别不出来 ——
+    /// 用户看到的就是「画面像张照片、声音在走」，或者「反复播同一个画面」。
+    @Published var vfFps: Double = 0
     @Published var paused: Bool = false
 
     private var mpv: OpaquePointer?
@@ -359,6 +366,9 @@ final class MPVEngine: ObservableObject {
             // cache-buffering-state 是百分数，给自检页看「这条源下不动」还是「真冻住」。
             let bufPct = Int(self.getInt(h, "cache-buffering-state"))
             let waiting = self.getInt(h, "paused-for-cache") != 0
+            // 实际解码帧率：直播正常 25/30。残流（8 秒只 10~16 帧）会掉到 2 以下，
+            // 画面看着就是冻住的。老内核没这个属性时读 0，上层按「不知道」处理。
+            let fps = self.getDouble(h, "estimated-vf-fps")
             // 内核自己报的「当前装载的文件」。`loadfile` 是异步的：下发之后到真正切流之间，
             // time-pos / dwidth 读到的**全是上一条流的**。不核对这一点，
             // 换台瞬间就会拿上一台的分辨率和进度当这一台用 ——
@@ -368,6 +378,7 @@ final class MPVEngine: ObservableObject {
             DispatchQueue.main.async {
                 self.bufferPercent = max(0, min(100, bufPct))
                 self.buffering = waiting
+                self.vfFps = fps
                 // path 对不上 = 内核还没切到这一代（或者根本没有 path 属性，老内核按可用处理）
                 // 注意：内核报的 path 是我们真正下发的地址 —— 需要中继改写的源
                 // （台湾那批相对地址）下发的是 `http://127.0.0.1:port/pl/<id>`，不是原始地址。
@@ -475,6 +486,7 @@ final class MPVEngine: ObservableObject {
         qualityJudged = true
         qualityFrom = Date.distantPast
         badQuality = false
+        vfFps = 0
 
         guard mpv != nil else {
             // 内核还在起：以前这里直接 return，loadfile 就丢了，

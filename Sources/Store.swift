@@ -582,6 +582,8 @@ final class LiveStore: ObservableObject {
         var blank = 0.0
         var bufferedWait = 0.0
         var qualityFlagged = false
+        // 低帧率（残流）累计：出画后连续 8 秒帧率 < 4fps 就判这条源画面是冻的
+        var lowFps = 0.0
         while gen == playGen && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if gen != playGen || Task.isCancelled { return .alive }
@@ -606,6 +608,19 @@ final class LiveStore: ObservableObject {
                     continue
                 }
                 bufferedWait = 0
+                // 「一张照片在走声音」的那种残流：解码帧率塌到 4 以下并持续 8 秒。
+                // 本轮全量自检真抓到这类源（8 秒只解出 10~16 帧、画面 8 秒完全不动）。
+                // 以前只判黑屏和解码报坏帧，这种源会一直挂着播，用户看到的就是「画面不动 / 反复同一幅」。
+                if engine.vfFps > 0, engine.vfFps < 4 {
+                    lowFps += 0.5
+                    if lowFps > 8, !qualityFlagged {
+                        qualityFlagged = true
+                        Diag.shared.add("这条流帧率只有 \(String(format: "%.1f", engine.vfFps))fps，画面等同冻住 → 换源")
+                        return .badQuality
+                    }
+                } else if !engine.buffering {
+                    lowFps = 0
+                }
                 if Date().timeIntervalSince(engine.lastProgress) > 20 { return .dropped }
                 if engine.badQuality && !qualityFlagged {
                     qualityFlagged = true
