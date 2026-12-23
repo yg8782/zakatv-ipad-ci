@@ -191,6 +191,15 @@ final class PlaylistRelay {
         lock.unlock()
     }
 
+    /// 按隧道 id 记「这条源刚判死」（分片全取不到时用）。
+    private func markFailId(_ id: String) {
+        lock.lock()
+        let url = upstream[id]
+        lock.unlock()
+        guard let url else { return }
+        markFail(url)
+    }
+
     /// 这条地址是不是刚刚被判死（20 秒内）。起播等待据此立刻跳下一条，不再干等首帧预算。
     func recentlyFailed(_ url: String) -> Bool {
         lock.lock()
@@ -620,6 +629,10 @@ final class PlaylistRelay {
             // 退回老行为：302 让内核自己去试。**绝不会比不代理更差。**
             Diag.shared.addThrottled("分片取不到，退回直连 · \(u.host ?? "") · \(res.error ?? "HTTP \(res.status)")",
                                      key: "seg.fail.\(id).\(seqNo)", seconds: 20)
+            // 「清单能拉到、分片 502/404」这类源，光看清单是判不出来的：
+            // 辽宁那 8 台的 bfgd 清单一拉就有 3 片，片全回 502。
+            // 记下这条源刚判死，起播那边就能立刻跳，不用等满首帧预算。
+            markFailId(id)
             replyRedirect(fd, u.absoluteString)
             return
         }
