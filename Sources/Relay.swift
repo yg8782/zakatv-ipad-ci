@@ -457,6 +457,18 @@ final class PlaylistRelay {
 
         var res = fetchSegment(u)
 
+        // 403 / 509 是源站**明确拒绝**（没权限 / 带宽配额用尽），不是这一跳抽风。
+        // 同一个出口 IP 换协议、换端口、换边缘节点全都一样被拒，重试只会在那儿多打几下，
+        // 把本来只封几十秒的源直接打成「整站 502」（欧美那两台 88.212.7.11 / 31.43.191.125
+        // 就是这么被打死的）。这种情况立刻退回 302，交给内核自己决定。
+        let hardRefused = (res.status == 403 || res.status == 509)
+        if hardRefused {
+            Diag.shared.addThrottled("分片被源站拒绝（\(res.status)），不重试 · \(u.host ?? "")",
+                                     key: "seg.refuse.\(id)", seconds: 30)
+            replyRedirect(fd, u.absoluteString)
+            return
+        }
+
         // ① 换协议（http ↔ https）：国内对明文 80 干扰最重
         if !(200..<400).contains(res.status) || res.body.isEmpty, let alt = Self.otherScheme(u) {
             let r2 = fetchSegment(alt)
