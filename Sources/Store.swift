@@ -329,7 +329,19 @@ final class LiveStore: ObservableObject {
         // 而点播池（播十秒就停那批）恰恰多是单源台，于是每次都完美绕过检查，
         // 用户看到的就是「点开播十秒定住」。扫描代价只有几百毫秒，比让他等十秒划算。
         if !Net.isRaw(urls[0]), !hasVerified {
-            let head = Array(urls.prefix(6))
+            // **同一台主机最多只探 2 条**：台湾/成人那些源大半挂同一块面板，
+            // 而面板本身限连接数（实测只给 1~2 路）。以前一次性并发探 6 条 +
+            // 再并发测速 4 条 = 同一块面板瞬间吃十个连接，直接被回 403，
+            // 整区点开全黑 —— 用户看到的「台湾区一个都播不了」有一半是这个。
+            var head: [String] = []
+            var perHost: [String: Int] = [:]
+            for u in urls.prefix(12) {
+                let h = URL(string: u)?.host ?? u
+                if perHost[h, default: 0] >= 2 { continue }
+                perHost[h, default: 0] += 1
+                head.append(u)
+                if head.count >= 6 { break }
+            }
             let scans = await withTaskGroup(of: (Int, HeadProbe.Scan).self) { grp -> [(Int, HeadProbe.Scan)] in
                 for (i, u) in head.enumerated() {
                     grp.addTask { (i, await HeadProbe.shared.scan(u, timeout: 1.2, gateWait: 0.35)) }
@@ -394,7 +406,17 @@ final class LiveStore: ObservableObject {
                 // 「切台自动跳最优源」打开时：起播前就量一下（最多 0.6 秒，几条并行跑）。
                 // 用户要的就是「一点开直接是那台最快的那条」，宁可多等这半秒，
                 // 也不要先播一条慢源、卡一下再换 —— 那一段正是「等半天才出画面」。
-                let cans = thick.prefix(4).map { head[$0] }
+                // 测速同样按主机去重：同一块面板量两次就是多占一个连接（面板限连接，会回 403）
+                var cans: [String] = []
+                var speedHost: [String: Int] = [:]
+                for i in thick {
+                    let u = head[i]
+                    let h = URL(string: u)?.host ?? u
+                    if speedHost[h, default: 0] >= 1 { continue }
+                    speedHost[h, default: 0] += 1
+                    cans.append(u)
+                    if cans.count >= 4 { break }
+                }
                 let measured = await withTaskGroup(of: (String, Double?).self) { grp -> [(String, Double?)] in
                     for u in cans {
                         grp.addTask { (u, await HeadProbe.shared.speed(u, cap: 0.6, bytes: 70_000)) }
@@ -412,7 +434,17 @@ final class LiveStore: ObservableObject {
                 }
             } else if thick.count > 1 {
                 // 关闭时严格按清单顺序；这里只把速度记到后台，供下次排序参考
-                let cans = thick.prefix(4).map { head[$0] }
+                // 测速同样按主机去重：同一块面板量两次就是多占一个连接（面板限连接，会回 403）
+                var cans: [String] = []
+                var speedHost: [String: Int] = [:]
+                for i in thick {
+                    let u = head[i]
+                    let h = URL(string: u)?.host ?? u
+                    if speedHost[h, default: 0] >= 1 { continue }
+                    speedHost[h, default: 0] += 1
+                    cans.append(u)
+                    if cans.count >= 4 { break }
+                }
                 Task.detached(priority: .utility) {
                     let measured = await withTaskGroup(of: (String, Double?).self) { grp -> [(String, Double?)] in
                         for u in cans {
