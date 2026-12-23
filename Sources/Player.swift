@@ -185,6 +185,8 @@ final class MPVEngine: ObservableObject {
     /// 这时候**继续播是没救的**，只能把这条流整台重开、重新对齐时间轴。
     private var avJumpHits = 0
     private var lastAvJumpAt = Date.distantPast
+    /// 最近一次「时间戳真的跳了」的时刻。失步消息要挂在它后面才算数。
+    private var lastHardJumpAt = Date.distantPast
     private var avRealigns = 0
     /// 内核是否正在为缓冲停机（`paused-for-cache`）。
     ///
@@ -689,11 +691,21 @@ final class MPVEngine: ObservableObject {
                                 || s.contains("Reset playback due to audio timestamp reset") {
                                 self.noteStalePlaylist()
                             }
-                            // 音轨时间戳被硬接（跳片的下游后果）→ 准备重新对齐，见 avJumpHits
+                            // 音轨时间戳被硬接（跳片的下游后果）→ 准备重新对齐，见 avJumpHits。
+                            //
+                            // 分清两类，否则永远修不到点子上：
+                            // · hard：时间戳真的跳了（`Invalid audio PTS` / `audio timestamp reset`）。
+                            //   用户日志里只出现 1 次 —— 单靠它计数永远到不了阈值。
+                            // · 症状：`Audio/Video desynchronisation detected` 之后每 2~3 秒刷一条，
+                            //   这才是「已经错位、正在持续错」的直接证据。
+                            // 只有「近期发生过 hard 跳变 + 随后持续失步」才动手重开，
+                            // 免得把单纯的卡顿（CPU 慢也会报失步）也当成时间轴错乱。
                             if s.contains("Invalid audio PTS")
                                 || s.contains("Reset playback due to audio timestamp reset")
                                 || s.contains("Invalid video timestamp") {
-                                self.noteAvJump()
+                                self.noteAvJump(hard: true)
+                            } else if s.contains("Audio/Video desynchronisation") {
+                                self.noteAvJump(hard: false)
                             }
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘
@@ -796,8 +808,15 @@ final class MPVEngine: ObservableObject {
     ///
     /// 判据取「30 秒内连跳 3 次」：偶发一次（源抖一下）内核自己扛得住，不动它，
     /// 免得为了一个小抖动整台重开、画面闪一下。
-    private func noteAvJump() {
+    private func noteAvJump(hard: Bool) {
         let now = Date()
+        if hard {
+            // 记下「真跳过时间戳」的时刻；60 秒内出现的失步才能算到它头上
+            lastHardJumpAt = now
+        } else {
+            // 纯失步消息：只有最近 60 秒真的跳变过才计分，否则是卡顿/CPU 慢，不动
+            guard now.timeIntervalSince(lastHardJumpAt) < 60 else { return }
+        }
         if now.timeIntervalSince(lastAvJumpAt) > 30 { avJumpHits = 0 }
         lastAvJumpAt = now
         avJumpHits += 1
