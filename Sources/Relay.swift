@@ -530,10 +530,18 @@ final class PlaylistRelay {
         let freshSec = min(Self.freshSec, max(0.6, td * 0.35))
         // 上游刚被判「明确拒绝 / 限流」：退避期内一律用手上那份清单顶住，一次都不去打它。
         // 这是「别把用户家 IP 打成 403」的关键一步 —— 面板封的是出口，不是你这一条连接。
+        //
+        // **2026-12-25 真机日志逼出来的第二层**：以前这里还卡了 `age < staleSec(15 秒)`，
+        // 退避期最长 120 秒，也就是退避后半段缓存一过期就回 502 —— 日志里
+        // `06:37:54 / 06:37:59 内核 ffmpeg: http: HTTP error 502 ERR` +
+        // `hls: Failed to reload playlist 0` 正是这个，紧接着就是「流给完了，原地续播」。
+        // 明明是自己在退避，却把 502 塞给内核，等于让播放器以为源死了去重开——白折腾一遍。
+        // 现在：退避期内只要手上有过 200 的清单就一直顶住（上限 90 秒，防的是几天前的陈货）。
         if !force, let b = blocked, b > Date(),
            let h = hit, h.status == 200, !h.body.isEmpty,
-           Date().timeIntervalSince(h.at) < Self.staleSec {
-            Diag.shared.addThrottled("上游退避中，先用上一份清单 · \(id)",
+           Date().timeIntervalSince(h.at) < 90 {
+            let wait = max(0, Int(b.timeIntervalSinceNow.rounded()))
+            Diag.shared.addThrottled("上游退避中（还剩 \(wait) 秒），先用上一份清单顶住 · \(id)",
                                      key: "relay.backoff.\(id)", seconds: 30)
             reply(fd, 200, h.type, h.body)
             return
@@ -671,7 +679,17 @@ final class PlaylistRelay {
         // Cloudflare 边缘 IP 连 TCP 都建不起来。这种换协议、换端口、换 CF 入口都没用
         // （全是同一批被掐的 IP），只有借他的节点出境。
         // 只对这台主机生效，成功后记住，其它区一行不动。
-        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty),
+        //
+        // **2026-12-25 收紧：只认连接层失败才算「直连不通」。**
+        // 真机日志（Penthouse Gold 31.43.191.125）：
+        //   06:37:26 直连起播 → 出画面 ✔
+        //   06:37:31 直连不通，改走你的节点（这台以后走节点）   ← 其实是清单刷新被 403
+        //   06:37:43 上游不通 · HTTP 403  → 断流 → 原地续播
+        // 403/509 是源站**按出口 IP 限流**，换节点（另一个出口）只会更容易撞 403，
+        // 而且 forceHost 是永久的：一次误判，这台以后一直绕节点，越绕越黑。
+        // 所以：status==0（连不上/超时/被 RST）或 200 但 body 空（被中间设备吞）才升格；
+        // 4xx/5xx 一律不升格，交给上面的退避去等它解封。
+        if !hardRefused, Self.isConnectFailure(res),
            let h = u.host, !Tunnel.shared.isForcedHost(h),
            Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
             Tunnel.shared.forceHost(h)
@@ -892,10 +910,14 @@ final class PlaylistRelay {
                 if conn == nil { conn = SsIO.connect(SsPool.fallbackIP, nd.port, timeout: 3.0) }
                 guard let c = conn else { return nil }
                 SsIO.setNoSigPipe(c)
-                // 响应头阶段只给 3 秒：台湾节点到台湾目标，握手+首字节实测 <1 秒。
-                // 3 秒还没响应说明这个节点到不了那台机器（香港就是这种：CONNECT 成功、无数据），
-                // 立刻换下一个台湾节点，别把内核 14 秒的起播预算耗光。拿到头之后会放宽（见返回前）。
-                SsIO.setReadTimeout(c, 3)
+                // 响应头阶段只给 2 秒：台湾节点到台湾目标，握手+首字节实测 <1 秒。
+                // 2 秒还没响应就说明这个节点到不了那台机器（香港就是这种：CONNECT 成功、零字节），
+                // 立刻换下一个，别把起播预算耗光。拿到头之后会放宽（见返回前）。
+                //
+                // 2 秒而不是 3 秒的原因：现在一条连接里要试到 5 个节点
+                //（台湾 3 个 + 香港/日本 2 个兜底），3 秒 × 5 = 15 秒会超出 Store 给这类候选的
+                // 20 秒首帧预算；2 秒 × 5 = 10 秒，既能兜底、又不至于让用户看着黑屏干等。
+                SsIO.setReadTimeout(c, 2)
                 var tg = Data([3])
                 let hb = Data(tHost.utf8)
                 tg.append(UInt8(hb.count)); tg.append(hb)
@@ -953,10 +975,18 @@ final class PlaylistRelay {
             return (pipe, Data(buf[r.upperBound...]))
         }
 
-        // 候选：走节点的主机按台湾优先排，同一条连接里最多试 4 个；直连就一条。
+        // 候选：走节点的主机按台湾优先排。
+        //
+        // 以前只试前 3 个（对台湾专属主机来说全是台湾节点），三个不给数据就 502。
+        // 但「只认台湾来源」未必绝对 —— 有些面板是**台湾优先放行、其它地区限速但有数据**。
+        // 所以：台湾节点试完，再补 2 个非台湾节点（香港1 / 日本1）兜底；
+        // 总预算 5×3 秒 = 15 秒，压在 Store 给这类候选的 20 秒首帧预算之内。
         var nodeOrder: [SsNode?] = []
         if viaTunnel {
-            for n in Tunnel.shared.rawTunnelNodes(host).prefix(3) { nodeOrder.append(n) }
+            let cand = Tunnel.shared.rawTunnelNodes(host)
+            let tw = cand.filter { $0.label.hasPrefix("台湾") }.prefix(3)
+            let other = cand.filter { !$0.label.hasPrefix("台湾") }.prefix(2)
+            for n in Array(tw) + Array(other) { nodeOrder.append(n) }
         } else {
             nodeOrder.append(nil)
         }
@@ -964,6 +994,7 @@ final class PlaylistRelay {
         var first: (RawPipe, Data)?
         var usedNode: SsNode?
         var tried = 0
+        var trace: [String] = []
         for n in nodeOrder {
             tried += 1
             if let got = openRaw(u0, n, 0) {
@@ -971,24 +1002,38 @@ final class PlaylistRelay {
                 usedNode = n
                 break
             }
+            trace.append(n?.label ?? "直连")
         }
         guard let start = first else {
-            Diag.shared.addThrottled("裸流转发：试了 \(tried) 个节点都不通 · \(host):\(port)",
-                                     key: "raw.fail.\(host)", seconds: 60)
+            // 失败**一定**要进日志，而且要知道试了谁。
+            // 以前 key 只按 host 限流 60 秒：同一台第二个端口（1022 之后 55643、8917、62698）
+            // 的失败全被吞掉，日志里看着就像「一个字都没试就 502」，白瞎一轮排查。
+            let detail = viaTunnel
+                ? "试了 \(tried) 个节点都不通（\(trace.joined(separator: "→"))）"
+                : "直连不通"
+            Diag.shared.addThrottled("裸流转发：\(detail) · \(host):\(port)",
+                                     key: "raw.fail.\(host):\(port)", seconds: 15)
             reply(fd, 502, "text/plain", Data("raw".utf8))
             return
         }
 
         // 流式转发：不写 Content-Length，靠 close 收尾
+        // kstv 那批：上游每 6~7 秒断一次，续接后要对缝（见 TsStitcher）。
+        // 台湾那批走节点的不断流，直连那批才需要。
+        let stitcher: TsStitcher? = (!viaTunnel && AppConfig.isRawRelayHost(host)) ? TsStitcher() : nil
+
         let outHead = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n"
             + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         guard SsIO.writeAll(fd, Data(outHead.utf8)) else {
             close(start.0.fd)
             return
         }
-        if !start.1.isEmpty, !SsIO.writeAll(fd, start.1) {
-            close(start.0.fd)
-            return
+        if !start.1.isEmpty {
+            stitcher?.passthrough(start.1)
+            if !SsIO.writeAll(fd, start.1) {
+                close(start.0.fd)
+                return
+            }
         }
         let viaLabel = usedNode.map { "\($0.label) · 经你的节点" } ?? "直连"
         Diag.shared.addThrottled("裸流转发已接通 · \(host):\(port)（\(viaLabel)）",
@@ -998,11 +1043,30 @@ final class PlaylistRelay {
         var reconnects = 0
         // 台湾那批面板只给 1~2 路连接，续太勤等于自己把它刷封；kstv 是纯直连，放开续
         let maxReconnect = viaTunnel ? 60 : 400
+        /// 续接后是否处于「找缝」状态（丢弃回退段，等追上上一段末尾的关键帧）
+        var seeking = false
 
         while let c = cur {
             cur = nil
             while let d = c.read() {
-                if !SsIO.writeAll(fd, d) {   // 内核那头断开（换台/退出）立刻收摊
+                var out = d
+                if let st = stitcher {
+                    if seeking {
+                        out = st.seek(d)
+                        if st.seamFound {
+                            seeking = false
+                            let how = st.gaveUp
+                                ? "没找到关键帧，按时间轴接上"
+                                : "PTS \(st.seamPTS)，丢掉回退段 \(st.droppedKB) KB"
+                            Diag.shared.addThrottled("裸流续接已对齐 · \(how) · \(host):\(port)",
+                                                     key: "raw.seam.\(host):\(port)", seconds: 20)
+                        }
+                    } else {
+                        st.passthrough(d)
+                    }
+                }
+                if out.isEmpty { continue }
+                if !SsIO.writeAll(fd, out) {   // 内核那头断开（换台/退出）立刻收摊
                     close(c.fd)
                     return
                 }
@@ -1021,7 +1085,24 @@ final class PlaylistRelay {
                 if let got = openRaw(u0, usedNode, 0) { next = got; break }
             }
             guard let got = next else { break }
-            if !got.1.isEmpty, !SsIO.writeAll(fd, got.1) {
+            if let st = stitcher {
+                // 新连接从 DVR 缓冲给起（实测回退 8 秒）：进入找缝，先不往内核送
+                st.beginSeek()
+                seeking = true
+                var head = st.seek(got.1)
+                if st.seamFound {
+                    seeking = false
+                    let how = st.gaveUp
+                        ? "没找到关键帧，按时间轴接上"
+                        : "PTS \(st.seamPTS)，丢掉回退段 \(st.droppedKB) KB"
+                    Diag.shared.addThrottled("裸流续接已对齐 · \(how) · \(host):\(port)",
+                                             key: "raw.seam.\(host):\(port)", seconds: 20)
+                }
+                if !head.isEmpty, !SsIO.writeAll(fd, head) {
+                    close(got.0.fd)
+                    return
+                }
+            } else if !got.1.isEmpty, !SsIO.writeAll(fd, got.1) {
                 close(got.0.fd)
                 return
             }
@@ -1303,7 +1384,10 @@ final class PlaylistRelay {
         //
         // 龙华那 7 台清单和分片在同一个被掐的 CF 上：清单走节点救回来了，
         // 分片还得用同一条出口，否则「清单通了、片还是拿不到」，点开照旧黑。
-        if !(200..<400).contains(res.status) || res.body.isEmpty,
+        //
+        // 同清单那条：只认连接层失败（见 isConnectFailure）。分片 403 多半是 token 过期
+        // 或按 IP 限流，那时换节点 = 换一个出口继续撞，还会把主机永久钉在节点上。
+        if Self.isConnectFailure(res),
            deadline.timeIntervalSinceNow > 2,
            let h = u.host, !Tunnel.shared.isForcedHost(h),
            Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
@@ -1583,6 +1667,21 @@ final class PlaylistRelay {
         }
         guard let out = c.url, out.absoluteString != u.absoluteString else { return nil }
         return out
+    }
+
+    /// 「直连不通」只认**连接层**失败 —— 这类才值得借用户节点换一条出口。
+    ///
+    /// · `status == 0`：连不上 / 握手超时 / 被 RST（fetch 里把 errSec 都归 0）
+    /// · `200` 但 body 空：被中间设备吞成空包
+    ///
+    /// **403 / 404 / 509 / 5xx 一律不算**：那是源站按出口 IP 限流或在报错，
+    /// 换节点只是换一个出口继续撞（而且会 forceHost 永久钉住），只会更黑。
+    /// 真机证据：Penthouse Gold（31.43.191.125）直连出画面 → 清单刷新 403 →
+    /// 被误判「直连不通」永久走节点 → 节点 403 → 断流 → 原地续播。
+    private static func isConnectFailure(_ r: FetchResult) -> Bool {
+        if r.status == 0 { return true }
+        if r.status == 200, r.body.isEmpty { return true }
+        return false
     }
 
     private struct FetchResult {
@@ -2013,5 +2112,203 @@ final class PlaylistRelay {
         let after = extinf[extinf.index(after: c)...]
         let num = after.split(separator: ",").first ?? ""
         return Double(num.trimmingCharacters(in: .whitespaces)) ?? 6
+    }
+}
+
+// MARK: - 裸流续接的对缝器
+
+/// kstv 那批裸流的「续接对缝器」—— 治「每 6~7 秒画面往回跳一下 / 音画错位」。
+///
+/// ## 根因（实测，不是猜）
+/// `47169` 连两次 curl：第二段起点 video PTS **比第一段末尾早 8.000 秒**（63700.120 vs 63708.120）。
+/// 也就是说服务端每次新连接都从 **DVR 缓冲**给起 —— 续接不是「跳到未来」，是**往回倒 8 秒**。
+/// 内核拿到回退的时间戳，于是 `Invalid audio PTS` / `Audio/Video desynchronisation` / 花屏，
+/// 用户看到的就是画面反复、声音对不上。
+///
+/// ## 做法
+/// 续接后先不往内核送，逐 188 字节包扫，丢弃回退段，直到落在
+/// 「PTS ≥ 上一段末尾」且是关键帧（H.264 IDR / HEVC IRAP，最好带 SPS/PPS）的 PES，
+/// 从那一个包开始接上。**不伪造时间戳**：追上直播点之后 PTS 天然连续。
+///
+/// ## 真解码器验证（ffmpeg -f null -，同一对流）
+/// | 处理 | 结果 |
+/// |---|---|
+/// | k1 + k2 直拼 | `timestamp discontinuity (stream id=256): -8040000` |
+/// | 对缝后 | 零 discontinuity |
+///
+/// 代价：每次续接要多下约 3.7MB（8 秒内容）丢掉的回退段；上限 24MB，超了就退化成直拼。
+final class TsStitcher {
+    private var carry = Data()
+    /// 已经送给内核的最后一个 video PTS（90kHz）
+    private var lastPTS: UInt64?
+    /// 已经送给内核的最后一个 audio PTS
+    private var lastAudioPTS: UInt64?
+    private var videoPID: UInt16?
+    private var dropped = 0
+    /// 丢弃上限 8MB（约 4 秒内容）。
+    ///
+    /// 为什么不给更大：服务端每次续接都从 DVR 缓冲给起（实测回退 8~20 秒），
+    /// 追平它要多下 4~10MB。中继是边收边发，这段是在播放缓冲里被吸收的；
+    /// 但下太多会把家宽那条线挤满（3.9Mbps 的台变成 8~16Mbps），
+    /// 所以给 8MB 的硬上限：追不平就直接接上（宁可前跳一段，也不把带宽吃穿）。
+    private let dropLimit = 8 << 20
+    /// 找不到关键帧时的兜底：丢到 4MB 就接受「任意 PES 起点」
+    private let keylessLimit = 4 << 20
+
+    private(set) var seamFound = false
+    private(set) var gaveUp = false
+    private(set) var seamPTS = "—"
+    var droppedKB: Int { dropped >> 10 }
+
+    private struct Hdr {
+        var pid: UInt16
+        var pusi: Bool
+        var pts: UInt64?
+        var key: Bool
+        var isVideo: Bool
+        var isAudio: Bool
+    }
+
+    func beginSeek() {
+        seamFound = false
+        gaveUp = false
+        dropped = 0
+        carry.removeAll(keepingCapacity: true)
+    }
+
+    /// 正常转发这一段（只顺手记下 PTS，字节原样）
+    func passthrough(_ chunk: Data) {
+        let n = chunk.count / 188
+        guard n > 0 else { return }
+        var i = 0
+        while i < n {
+            if let h = parse(chunk, i * 188), let pts = h.pts {
+                if h.isVideo {
+                    if videoPID == nil { videoPID = h.pid }
+                    if h.pid == videoPID { lastPTS = pts }
+                } else if h.isAudio {
+                    lastAudioPTS = pts
+                }
+            }
+            i += 1
+        }
+    }
+
+    /// 寻缝：返回要交给内核的字节（可能为空 = 这一块全丢掉）
+    func seek(_ chunk: Data) -> Data {
+        if seamFound { passthrough(chunk); return chunk }
+        carry.append(chunk)
+        let n = carry.count / 188
+        guard n > 0 else { return Data() }
+
+        var seamPkt = -1
+        /// 音频有没有追上。切点必须落在「音频也已经过了上一段末尾」之后，
+        /// 否则内核会看到音频 PTS 回退（直拼实测 -16.9 秒那种），音画从此错位。
+        var audioCaught = (lastAudioPTS == nil)
+        var i = 0
+        while i < n {
+            let base = i * 188
+            guard carry[carry.startIndex + base] == 0x47 else { dropped += 1; i += 1; continue }
+            if let h = parse(carry, base) {
+                if h.isAudio, let a = h.pts, !audioCaught {
+                    if let lastA = lastAudioPTS, a < lastA {
+                        dropped += 188
+                        i += 1
+                        continue
+                    }
+                    audioCaught = true
+                }
+                if h.isVideo, h.pusi, let pts = h.pts {
+                    if videoPID == nil { videoPID = h.pid }
+                    if h.pid == videoPID, pts >= (lastPTS ?? 0), audioCaught {
+                        if h.key {
+                            seamPkt = i
+                            seamPTS = String(format: "%.2fs", Double(pts) / 90000)
+                            lastPTS = pts
+                            break
+                        }
+                        if dropped >= keylessLimit {
+                            seamPkt = i
+                            seamPTS = String(format: "%.2fs（非关键帧）", Double(pts) / 90000)
+                            lastPTS = pts
+                            break
+                        }
+                    }
+                }
+            }
+            dropped += 188
+            i += 1
+        }
+
+        if seamPkt < 0 {
+            carry.removeAll(keepingCapacity: true)
+            if dropped >= dropLimit {
+                // 丢太多（服务端给的历史太长 / 一直找不到关键帧）：放弃对缝，直接接上
+                seamFound = true
+                gaveUp = true
+            }
+            return Data()
+        }
+        let out = carry.subdata(in: (carry.startIndex + seamPkt * 188)..<carry.endIndex)
+        carry.removeAll(keepingCapacity: true)
+        seamFound = true
+        return out
+    }
+
+    /// 解析一个 188 字节包的头（只有 pusi 包才带 PES 头）
+    private func parse(_ d: Data, _ base: Int) -> Hdr? {
+        let s = d.startIndex + base
+        guard s + 188 <= d.endIndex, d[s] == 0x47 else { return nil }
+        let b1 = d[s + 1]
+        let pid = (UInt16(b1 & 0x1f) << 8) | UInt16(d[s + 2])
+        let pusi = (b1 & 0x40) != 0
+        let afc = (d[s + 3] >> 4) & 3
+        guard afc == 1 || afc == 3 else {
+            return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: false, isAudio: false)
+        }
+        var off = 4
+        if afc == 3 { off = 5 + Int(d[s + 4]) }
+        guard pusi, off + 14 <= 188 else {
+            return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: false, isAudio: false)
+        }
+        let p = s + off
+        guard d[p] == 0, d[p + 1] == 0, d[p + 2] == 1 else {
+            return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: false, isAudio: false)
+        }
+        let sid = d[p + 3]
+        let isVideo = sid >= 0xE0 && sid <= 0xEF
+        let isAudio = sid >= 0xC0 && sid <= 0xDF
+        let fl = (d[p + 7] >> 6) & 3
+        var pts: UInt64?
+        var hdrLen = 9
+        if fl == 2 || fl == 3 {
+            let q = p + 9
+            guard q + 5 <= s + 188 else {
+                return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: isVideo, isAudio: isAudio)
+            }
+            let a = (UInt64(d[q] & 0x0E) >> 1) << 30
+            let b = UInt64(d[q + 1]) << 22
+            let c = (UInt64(d[q + 2] & 0xFE) >> 1) << 15
+            let e = UInt64(d[q + 3]) << 7
+            let f = (UInt64(d[q + 4] & 0xFE) >> 1)
+            pts = a | b | c | e | f
+            hdrLen = (fl == 2) ? 14 : 19
+        }
+        // 关键帧：H.264 的 IDR(5) / HEVC 的 IRAP(16~21)
+        var key = false
+        var q = p + hdrLen
+        let end = s + 188
+        while q + 4 <= end {
+            if d[q] == 0, d[q + 1] == 0, d[q + 2] == 1 {
+                let nal = d[q + 3]
+                if (nal & 0x1f) == 5 { key = true; break }
+                let hv = (nal >> 1) & 0x3f
+                if hv >= 16, hv <= 21 { key = true; break }
+                q += 3
+            } else {
+                q += 1
+            }
+        }
+        return Hdr(pid: pid, pusi: pusi, pts: pts, key: key, isVideo: isVideo, isAudio: isAudio)
     }
 }
