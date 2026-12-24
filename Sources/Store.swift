@@ -351,6 +351,18 @@ final class LiveStore: ObservableObject {
     func switchSource() {
         guard let ch = current else { return }
         let order = Self.canonicalOrder(ch)
+        // YouTube 台在清单里只剩那条会过期的直链，过滤掉之后次序只剩一个解析入口。
+        // 这时「换源」对用户意味着「这条直链不行，给我换一条」—— 那就强制重签一次。
+        // 以前这里直接回「只有一条线路，换不了」，等于把一条能自救的路堵死了。
+        if order.count <= 1, let gw = ch.gw, GwResolver.isYouTube(gw) {
+            GwResolver.shared.drop(gw)
+            status = "换源中…（重新签直链）"
+            playGen += 1
+            let gen = playGen
+            playTask?.cancel()
+            playTask = Task { await run(ch, gen) }
+            return
+        }
         guard order.count > 1 else {
             status = "这台只有一条线路，换不了"
             return
@@ -650,10 +662,20 @@ final class LiveStore: ObservableObject {
                     cursor = (cursor + 1) % canon.count
                 }
                 if let want = want {
-                    urls.removeAll { $0 == want }
-                    urls.insert(want, at: 0)
-                    srcCursor[ch.id] = cursor
-                    Diag.shared.add("\(ch.name)：换源 → 清单第 \(cursor + 1)/\(canon.count) 条")
+                    // 换到的是网关入口（`yt|…`）而不是 http 地址：它是「问一次才给当前有效直链」的查询串，
+                    // 直接塞进候选里，内核只会拿到一串非 URL 的字符。这里先现签一次再用。
+                    var target = want
+                    if !want.hasPrefix("http://"), !want.hasPrefix("https://") {
+                        target = (await GwResolver.shared.resolveWithin(want, seconds: 3)) ?? ""
+                    }
+                    if !target.isEmpty {
+                        urls.removeAll { $0 == target }
+                        urls.insert(target, at: 0)
+                        srcCursor[ch.id] = cursor
+                        Diag.shared.add("\(ch.name)：换源 → 清单第 \(cursor + 1)/\(canon.count) 条")
+                    } else {
+                        Diag.shared.add("\(ch.name)：换源目标是解析入口且此刻签不出直链，保持在当前源")
+                    }
                 }
             }
         }
@@ -1097,6 +1119,15 @@ final class LiveStore: ObservableObject {
         var seen = Set<String>()
         for s in ch.sources {
             guard let u = s.url, !u.isEmpty else { continue }
+            // **2026-12-25 · 真机日志实锤的「一按换源就断流」**
+            //
+            // 清单里 YouTube 那批写死的直链是「刷清单那一刻」的快照，自带 `/expire/` 到期时间。
+            // 起播路径（candidates）早就会跳过它们，可**换源这条路径用的是 canonicalOrder，
+            // 完全没过滤** —— 于是用户按一下「换源」，游标正好落到那条几小时前就过期的地址上，
+            // 中继拉它拿 403 → 502，日志里就是：
+            //   换源 → 清单第 1/2 条 → 起播 …/expire/1798129331/…（16:22 就过期了）→ 内核 502 → 断流
+            // 这条现在直接不进换源序列；YouTube 台的真实地址由网关现签补进来。
+            if let left = GwResolver.linkRemaining(u), left < 300 { continue }
             if seen.insert(u).inserted { out.append(u) }
         }
         if let gw = ch.gw, !gw.isEmpty, seen.insert(gw).inserted { out.append(gw) }
