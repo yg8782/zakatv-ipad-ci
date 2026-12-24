@@ -136,6 +136,72 @@ final class GwResolver {
         lock.unlock()
     }
 
+    /// 进区时一次性把整批 YouTube 直链签回来。
+    ///
+    /// 逐台点开各问一次，每次 0.4~1.0 秒；服务端的批量接口一次就回全部
+    /// （实测 12 台 0.78 秒 / 16.9KB）。进区先签一遍，之后点哪台都是缓存命中，
+    /// 起播路径上不再有「等一次解析」这一环 —— 这是「秒切」的第一步。
+    func warm(_ gws: [String]) {
+        var need: [String] = []
+        for gw in gws where Self.isYouTube(gw) && !gw.isEmpty {
+            if cached(gw) == nil { need.append(gw) }
+        }
+        guard !need.isEmpty, let url = Self.bulkURL() else { return }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let self, let data,
+                  let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let items = obj["items"] as? [[String: Any]] else { return }
+            var byKey: [String: String] = [:]
+            for it in items {
+                guard let k = it["key"] as? String, let b = it["base"] as? String,
+                      !k.isEmpty, b.hasPrefix("http") else { continue }
+                byKey[k] = b
+            }
+            guard !byKey.isEmpty else { return }
+
+            var hit = 0
+            self.lock.lock()
+            for gw in need {
+                guard let k = Self.keyOf(gw), let b = byKey[k] else { continue }
+                // 快过期的不要：拿它起播只会先黑一段再重新签
+                if let left = Self.linkRemaining(b), left < 300 { continue }
+                self.cache[gw] = (b, Date())
+                hit += 1
+            }
+            self.lock.unlock()
+
+            if hit > 0 {
+                Diag.shared.addThrottled("预签 YouTube \(hit) 台 · 点开即用",
+                                         key: "ytwarm", seconds: 60)
+            }
+        }.resume()
+    }
+
+    /// `yt|yt_tvbs%22&fields=base` → `yt_tvbs`（批量接口里的 key）
+    static func keyOf(_ gw: String) -> String? {
+        var g = gw
+        if let i = g.range(of: "yt|") { g = String(g[i.upperBound...]) }
+        if let r = g.range(of: "%22") { g = String(g[..<r.lowerBound]) }
+        if let a = g.firstIndex(of: "&") { g = String(g[..<a]) }
+        g = g.trimmingCharacters(in: .whitespaces)
+        return g.isEmpty ? nil : g
+    }
+
+    /// 批量入口：把单条查询的 `?filter=key=%22` 换成 `?perPage=50&fields=key,base`。
+    static func bulkURL() -> URL? {
+        let b = AppConfig.gwYt
+        guard !b.isEmpty, let q = b.firstIndex(of: "?") else { return nil }
+        let head = String(b[..<q])
+        guard head.contains("yt_chan") else { return nil }
+        return URL(string: head + "?perPage=50&fields=key,base")
+    }
+
     /// 最多等 seconds 秒的解析：切换台时不为了网关把用户挂在「正在找线路」上。
     func resolveWithin(_ gw: String, seconds: Double) async -> String? {
         if let c = cached(gw) { return c }

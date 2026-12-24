@@ -241,3 +241,59 @@ YouTube 频道 (/live)
 - relay 容器的 node 装在 `/app/vendor`，重建容器后需重新下载（约 30 秒，代码已自动处理）。
 - 每台 15 分钟一轮是因为频道可能断流/换场；直链寿命 6 小时，间隔再拉长也行，但断流恢复会变慢。
 - 平台若把 relay 判崩溃暂停，YouTube 区会在 6 小时后逐渐全黑 —— 症状是「先是某几台，后全黑」。
+
+## 2026-12-24 17:4x · 1.10.11 (62)：按真机日志修三处（不是调参，是根因）
+
+用户装的 1.10.10 (61) 贴了整段 YouTube 区 + 成人区日志（17:37~17:41）。逐行拆出三条真问题：
+
+### ① 解析接口自己被当成播放源（最要命）
+日志实证：
+```
+17:40:00.346  寰宇财经：2 条候选线路
+17:40:00.346  起播 https://…/api/collections/yt_chan/records?filter=key=%22yt_ghtv2%22&fields=base&s=3
+17:40:00.767  寰宇财经：出画面 ✔（第 1/2 条）
+17:40:10.810  断了一下，原地重连（第 1 次）
+17:40:12.292  内核 cplayer: Failed to recognize file format.
+```
+中视新闻同样：起播这条 → 等满 5 秒超时 → 才跳真直链。
+
+链条：中继 `if !looksPlaylist { replyRedirect(finalURL) }` 把 JSON 接口 302 回原地址 →
+内核跟 302 直连拉回一坨 JSON → 界面上闪过一帧 → `Store` 判「出画面」→
+`Fast.remember()` 把**解析接口地址**写进「已验证线路」（UserDefaults，TTL 20 分钟）→
+之后每次点开这台都先起播这条必断的地址，先把重播机会烧掉。
+
+改法（三层，缺一层都会回来）：
+- `GwResolver.isGatewayEndpoint(url)`：`/api/collections/yt_chan` 或 `fields=base+filter=key` 或 gwYt 前缀。
+  只挡 YouTube 解析库；台湾线 `live.php?id=` 那条长线 302 兜底是设计如此，不挡。
+- `Fast.verified()` 看见就地清掉（老版本写进去的脏记录升级后自动消失）；`remember()` 不记。
+- `Store.candidates` 的 `push()` 过滤；`Relay.needsRelay` 认出来就不进中继。
+- `Relay` 非清单响应：如果最终地址是解析接口 → 502 + `markFailId`（起播立刻跳下一条），
+  绝不 302 让内核去拉 JSON。
+
+### ② YouTube 台整轮探活 = 纯白等 1.6~2.7 秒
+12 台每台都是「探 3 条 → 0 条有数据 / 3 条慢待试」：
+家宽到 `googlevideo` 直连必超时（只能走节点），解析接口那条又只回 JSON——
+探活 100% 无结论，白等完再起播。`Store.run` 对 `GwResolver.isYouTube(ch.gw)` 的台整轮跳过探活。
+真机量到的浪费：TVBS 1.63s、东森 2.11s、台视 2.74s、中视 1.61s。
+
+### ③ 薄清单源（华视那类）「清单持续过期 + 音画错位整台重开」
+```
+17:39:18.548  内核 ad: Invalid audio PTS: 3.00 -> 5.00
+17:39:20.507  内核 ffmpeg/demuxer: hls: skipping 1 segments ahead, expired from playlists
+17:39:22.420  音画时间轴已错位，整台重开重新对齐（第 1 次）
+17:39:33.574  清单持续过期（源给不出连续窗口）
+```
+华视那条清单只有 278 字节（1~2 片，`playlist_type/LIVE`，源站删得快）。
+中继原来 `windowCap = min(8, max(3, srcKept))` —— 源回 2 片就只给 2~3 片，
+每轮刷新等于整个窗口换掉，内核手上那份一秒前就作废 → 跳片 → 音画崩 → 整台重开（20 秒内 4 次）。
+
+改：`srcKept <= 3` 时窗口留 6 片。这些源的分片本来就在 `segBody` 缓存 30 秒，老片从本机供，
+内核要的那片永远在窗口里。厚源照旧 `min(8, max(3, srcKept))`，不动。
+
+### 顺带实测（没改）
+Brazzers 首源 `193.239.187.102` 用户那边报 `PES packet size mismatch` / `Packet corrupt`：
+我这边同一地址 10 秒 250 帧零错误；2k 的 629192/629226/629184 各 240~250 帧零错误；88.212 我这边连不上。
+→ 是他家到 193.239 的偶发丢包，不是死源，不动排序。
+
+### 验收
+CI：`build-ipa.yml` + `build-intel.yml` 双池跑 head `436be1e`。

@@ -97,6 +97,16 @@ final class PlaylistRelay {
     private static let segKeepBytes = 40 * 1024 * 1024
     private static let segTotalBytes = 64 * 1024 * 1024
 
+    /// 分片在内存里留多久（秒）。以前按「片数」留 6 片 —— 对 1 秒一片的源只有 6 秒。
+    ///
+    /// 2026-12-24 实测：YouTube 的华视（yt_cts）源站是 `TARGETDURATION:1`、只回 3 片，
+    /// 而播放器要 30 秒预读（cache-secs）。窗口和缓存都只给 6 秒，播放器追过去的片
+    /// 早被裁掉 → 404 → 跳片 → `expired from playlists` → 音画错位 → 整台重开。
+    /// 所以缓存按时间留：90 秒足够盖住 30 秒预读 + 一次重连回退。
+    private static let segKeepSec = 90.0
+    /// 片数硬顶（防 1 秒一片的源攒出几百片把内存撑爆）
+    private static let segKeepMaxCount = 150
+
     /// 正在后台抢的那几片（`id#seq`）。同一片只抢一次，别让重试把它堆成雪崩。
     private var prefetching: Set<String> = []
     private static let prefetchQueue = DispatchQueue(label: "zaka.relay.prefetch",
@@ -648,7 +658,7 @@ final class PlaylistRelay {
     /// 这样最坏也就是回到「直连源站」的老行为，不会把起播拖死。
     private func serveSegment(_ fd: Int32, id: String, seqNo: Int) {
         lock.lock()
-        if let c = segBody[id]?[seqNo], Date().timeIntervalSince(c.at) < 30 {
+        if let c = segBody[id]?[seqNo], Date().timeIntervalSince(c.at) < Self.segKeepSec {
             let body = c.body
             lock.unlock()
             reply(fd, 200, "video/mp2t", body)
@@ -758,15 +768,10 @@ final class PlaylistRelay {
         lock.lock()
         var m = segBody[id] ?? [:]
         m[seqNo] = SegBody(at: Date(), body: res.body)
-        // 只留最近的片：按序号留 6 片，单台总字节超 40MB 就淘汰最旧的
-        if m.count > Self.segKeepCount {
-            let keep = m.keys.sorted().suffix(Self.segKeepCount)
-            let keepSet = Set(keep)
-            m = m.filter { keepSet.contains($0.key) }
-        }
-        var totalBytes = m.values.reduce(0) { $0 + $1.body.count }
+        // 按**时间**留片，不再按片数（片数对 1 秒一片的源等于只留 6 秒，见 segKeepSec）
+        var totalBytes = Self.trimChannel(&m, keepSeq: seqNo)
         if totalBytes > Self.segKeepBytes {
-            for k in m.keys.sorted() where totalBytes > Self.segKeepBytes {
+            for k in m.keys.sorted() where totalBytes > Self.segKeepBytes && k != seqNo {
                 totalBytes -= (m[k]?.body.count ?? 0)
                 m.removeValue(forKey: k)
             }
@@ -800,14 +805,23 @@ final class PlaylistRelay {
     /// 2. 抢失败**不判死源**（markFailId 不在这条路上），预取是加分项，不该影响选源。
     /// 3. 全程后台线程 + 同一片去重，绝不阻塞内核的请求。
     private func prefetchNext(id: String, after seq: Int) {
+        // 2026-12-24：一次抢**两片**。YouTube 那批一片 5 秒 / 2.5~3.6MB，
+        // 跨境抖一下就是 1~2 秒，只备一片顶不住；而 1 秒一片的薄源（华视）
+        // 每轮只来一片新的，不提前多抢几片就跟不上滚动窗口。
+        prefetch(id: id, seq: seq + 1)
+        prefetch(id: id, seq: seq + 2)
+    }
+
+    private func prefetch(id: String, seq: Int) {
+        guard seq > 0 else { return }
         lock.lock()
-        guard let nextStr = segURL[id]?[seq + 1], let nextURL = URL(string: nextStr) else {
+        guard let nextStr = segURL[id]?[seq], let nextURL = URL(string: nextStr) else {
             lock.unlock(); return
         }
-        if let c = segBody[id]?[seq + 1], Date().timeIntervalSince(c.at) < 30 {
+        if let c = segBody[id]?[seq], Date().timeIntervalSince(c.at) < 30 {
             lock.unlock(); return
         }
-        let key = "\(id)#\(seq + 1)"
+        let key = "\(id)#\(seq)"
         // 同时在飞的预取封顶 8 条：多台同时切台时不至于把本地网络打满。
         guard !prefetching.contains(key), prefetching.count < 8 else { lock.unlock(); return }
         prefetching.insert(key)
@@ -831,14 +845,30 @@ final class PlaylistRelay {
 
             self.lock.lock()
             self.prefetching.remove(key)
-            if let body = got, self.segURL[id]?[seq + 1] != nil {
+            if let body = got, self.segURL[id]?[seq] != nil {
                 var m = self.segBody[id] ?? [:]
-                m[seq + 1] = SegBody(at: Date(), body: body)
+                m[seq] = SegBody(at: Date(), body: body)
+                Self.trimChannel(&m, keepSeq: seq)
                 self.segBody[id] = m
                 Self.trimSegmentCache(&self.segBody)
             }
             self.lock.unlock()
         }
+    }
+
+    /// 单台分片缓存按**时间**裁，返回剩下的总字节。必须在持有 lock 时调用。
+    @discardableResult
+    private static func trimChannel(_ m: inout [Int: SegBody], keepSeq: Int) -> Int {
+        let cutoff = Date().addingTimeInterval(-segKeepSec)
+        if m.count > 8 {
+            m = m.filter { $0.value.at >= cutoff || $0.key == keepSeq }
+        }
+        if m.count > segKeepMaxCount {
+            var keep = Set(m.keys.sorted().suffix(segKeepMaxCount))
+            keep.insert(keepSeq)
+            m = m.filter { keep.contains($0.key) }
+        }
+        return m.values.reduce(0) { $0 + $1.body.count }
     }
 
     /// 跨台合计的分片缓存封顶（必须在持有 lock 时调用）。
@@ -1268,15 +1298,21 @@ final class PlaylistRelay {
         //   · 下界 3 片、最多 8 片（8 片×10 秒=80 秒缓冲，足够吸收卡顿，也不会把延迟拉大，
         //     起播位置由 live-edge 决定，跟窗口长度无关）
         let srcKept = max(segs.count, 1)
-        // 薄源（源站这一轮只回 1~3 片）单独一档，跟得上就靠本机缓存兜。
+        // 2026-12-24 改成**按秒**定窗口，不再按片数。
         //
-        // 以前这里一刀切 `min(8, max(3, srcKept))`：源回 2 片就只给 2~3 片窗口，
-        // 每轮刷新等于把整个窗口换掉，内核手上那份一秒前就作废 →
-        // `hls: skipping 1 segments ahead, expired from playlists` 反复出现 →
-        // 音画错位 → `音画时间轴已错位，整台重开重新对齐`（真机日志里华视 20 秒内连跳 4 次）。
-        // 这类源的片我们本来就有缓存（segBody 留 30 秒），窗口留 6 片：
-        // 内核要的那片永远在窗口里，老的从本机缓存供，不再因为源站删片而崩时间轴。
-        let windowCap = srcKept <= 3 ? 6 : min(8, max(3, srcKept))
+        // 用户这台真机日志里华视（yt_cts）播十几秒就断、20 秒内「整台重开」4 次。
+        // 查源站：它 `TARGETDURATION:1`、每片 1 秒、这一轮只回 3 片。
+        // 旧逻辑给 6 片窗口 = 只有 6 秒，而播放器要 30 秒预读（cache-secs）——
+        // 它追着的片一转眼就被挤出窗口 → `expired from playlists` → 跳片 → 音画错位。
+        //
+        // 现在窗口 = 38 秒（播放器 30 秒预读 + 一次重连回退的余量），
+        // 片长 1 秒就是 38 片、5 秒就是 8 片、10 秒就是 4 片。
+        // 源站删掉的老片由本机分片缓存（segKeepSec 90 秒）继续供，不会变成 404。
+        let avgSeg = st.durations.isEmpty
+            ? 6.0
+            : st.durations.map { durOf($0) }.reduce(0, +) / Double(st.durations.count)
+        var windowCap = Int((38.0 / max(avgSeg, 0.5)).rounded(.up))
+        windowCap = min(max(windowCap, 4), Self.segKeepMaxCount)
         var total = st.durations.reduce(0.0) { $0 + durOf($1) }
         while st.segs.count > windowCap, st.segs.count > 2 {
             total -= durOf(st.durations[0])
@@ -1285,9 +1321,9 @@ final class PlaylistRelay {
             st.durations.removeFirst(1)
             st.mediaSeq += 1
         }
-        // 序号单调递增，只留最大的 60 个就足够回退好几片
-        if segMap.count > 60, let maxSeq = segMap.keys.max() {
-            for k in segMap.keys where k <= maxSeq - 60 { segMap.removeValue(forKey: k) }
+        // 序号单调递增，留够回退用的
+        if segMap.count > Self.segKeepMaxCount, let maxSeq = segMap.keys.max() {
+            for k in segMap.keys where k <= maxSeq - Self.segKeepMaxCount { segMap.removeValue(forKey: k) }
         }
         segURL[id] = segMap
         let snap = st
@@ -1318,6 +1354,10 @@ final class PlaylistRelay {
                 out.append("http://127.0.0.1:\(port)/sg/\(id)/\(snap.seqs[i])")
             }
         }
+        // 窗口刚建立就把播放器要起播的那两片抢下来：hls-live-edge=2，它从倒数第 2 片开始。
+        // 提前备好，起播就不用再等一次「现拉一片」（跨境 1~2 秒）。这是「秒切」的第二步。
+        if let last = snap.seqs.last { prefetchNext(id: id, after: last - 2) }
+
         return out.joined(separator: "\n") + "\n"
     }
 

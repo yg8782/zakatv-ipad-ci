@@ -134,7 +134,18 @@ final class LiveStore: ObservableObject {
     func selectGroup(_ id: String) {
         groupId = id
         Prefs.lastGroup = id
-        if let g = groups.first(where: { $0.id == id }) { preheat(g) }
+        if let g = groups.first(where: { $0.id == id }) {
+            warmYouTube(g)
+            preheat(g)
+        }
+    }
+
+    /// YouTube 那批：进区就一次性把 12 条直链签回来（服务端批量接口 0.8 秒）。
+    /// 之后点哪台都是缓存命中，起播路径上不用再等一次解析。
+    private func warmYouTube(_ g: GroupDTO) {
+        let gws = g.channels.compactMap { $0.gw }.filter { GwResolver.isYouTube($0) }
+        guard !gws.isEmpty else { return }
+        GwResolver.shared.warm(gws)
     }
 
     // MARK: 线上清单同步
@@ -287,6 +298,11 @@ final class LiveStore: ObservableObject {
         Prefs.lastChannel = ch.id
         retryRound = 0
         skipSources = 0
+        // 万一进区那一刻批量预签还没回来（或者缓存在别处过期了），这里再补一次，
+        // 免得这一下又退回「点开等解析」。单台也可以走同一个批量接口，回的是全表。
+        if let gw = ch.gw, GwResolver.isYouTube(gw), GwResolver.shared.cached(gw) == nil {
+            GwResolver.shared.warm([gw])
+        }
         switching = false
         gwDropped = false
         playGen += 1
