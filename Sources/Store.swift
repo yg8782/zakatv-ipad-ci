@@ -33,6 +33,10 @@ final class LiveStore: ObservableObject {
     @Published var adultUnlocked = false
     /// 正在播第几条源 / 这台共几条（播放器上「换源」按钮要显示）
     @Published var sourceIndex = 0
+    /// 包里内置清单的版本（设置页要显示：装到旧包/包装错了一眼就看出来）
+    @Published var builtinVersion: Int = 0
+    /// 当前用的这份清单是不是线上拉回来的（false = 只用了包内那份）
+    @Published var playlistIsRemote: Bool = false
     @Published var sourceCount = 0
 
     let engine = MPVEngine()
@@ -62,6 +66,8 @@ final class LiveStore: ObservableObject {
     init() {
         let builtin = SourceRepo.builtin()
         let cached = SourceRepo.remoteCached(builtinVersion: builtin.version)
+        builtinVersion = builtin.version
+        playlistIsRemote = (cached != nil)
         playlist = cached ?? builtin
         groupId = Prefs.lastGroup
         favorites = Prefs.favorites
@@ -146,7 +152,8 @@ final class LiveStore: ObservableObject {
         }
         Prefs.remoteChecked = Date()
         guard let r = await SourceRepo.fetchRemote() else {
-            return "没取到线上清单（网络或站点问题，稍后再点一次）"
+            let why = SourceRepo.lastRemoteStatus
+            return why.isEmpty ? "没取到线上清单（稍后再点一次）" : "没取到线上清单 · \(why)"
         }
         let total = r.groups.reduce(0) { $0 + $1.channels.count }
         guard r.version > playlist.version else {
@@ -154,6 +161,7 @@ final class LiveStore: ObservableObject {
         }
         let before = playlist.version
         playlist = r
+        playlistIsRemote = true
         Diag.shared.add("线上清单已切到 v\(r.version) · \(r.groups.count) 组 / \(total) 台")
         // 当前区在新清单里还在就重新预热，新加的分组/新换的源立刻生效
         if let g = groups.first(where: { $0.id == groupId }) { preheat(g) }

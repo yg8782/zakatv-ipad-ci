@@ -51,10 +51,23 @@ jobs:
       - name: 取清单与配置（不进代码库）
         run: |
           set -e
-          curl -fsSL -o Resources/sources.json https://zakatv-src.web.zaka.live/sources.json
-          curl -fsSL -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json
-          echo "清单: $(wc -c < Resources/sources.json) 字节"
-          python3 -c "import json;d=json.load(open('Resources/sources.json'));print('清单 v',d['version'],'台数',sum(len(g['channels']) for g in d['groups']))"
+          # 清单以线上为准，但拉不到时必须用仓库里那份（仓库里那份要跟着线上走），
+          # 绝不能拉失败就打出个只有老分区的包 —— 上一版就是这么让用户看不到新分区的。
+          if curl -fsSL --retry 3 --retry-delay 2 --max-time 60 -o /tmp/sources_remote.json https://zakatv-src.web.zaka.live/sources.json; then
+            python3 -c "import json;d=json.load(open('/tmp/sources_remote.json'));print('线上清单 v',d['version'],'台数',sum(len(g['channels']) for g in d['groups']))"
+            cp /tmp/sources_remote.json Resources/sources.json
+          else
+            echo "线上清单拉取失败，使用仓库内的 Resources/sources.json"
+          fi
+          curl -fsSL --retry 3 --retry-delay 2 --max-time 60 -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json || true
+          echo "打包用清单: $(wc -c < Resources/sources.json) 字节"
+          python3 -c "import json;d=json.load(open('Resources/sources.json'));print('清单 v',d['version'],'分组',len(d['groups']),'台数',sum(len(g['channels']) for g in d['groups']))"
+
+      - name: 把关：清单必须含全部分区
+        run: |
+          set -e
+          # 分区少于 8 或台数少于 160 就不出包（scripts/check_playlist.py 里判）
+          python3 scripts/check_playlist.py Resources/sources.json
 
       - name: 生成 Xcode 工程
         run: |
@@ -125,6 +138,8 @@ jobs:
           ls -lh ZakaTV.ipa
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" || true
+          # 最后一道：核对真正打进 .app 的那份清单
+          python3 scripts/check_playlist.py "$APP/sources.json"
 
       - name: 上传成品
         continue-on-error: true

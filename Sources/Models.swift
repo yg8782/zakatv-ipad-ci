@@ -81,26 +81,46 @@ enum SourceRepo {
     /// 1. `cachePolicy = .reloadIgnoringLocalCacheData`——以前走 URLSession 共享缓存，
     ///    线上发了 v97、本机还拿旧响应（甚至直接命中缓存不联网），于是新分区永远不出现。
     /// 2. 失败重试一次——家宽偶发抖一下，不该让整版新清单作废。
+    /// 线上清单地址，按顺序试。第二个是明文 http 兜底：CF 的 TLS 在部分家宽
+    /// 会同歇性握手失败，明文那条走的是同站点另一条通道（ATS 已给 zaka.live 开例外）。
+    static let remoteURLs: [String] = [
+        "https://zakatv-src.web.zaka.live/sources.json",
+        "http://zakatv-src.web.zaka.live/sources.json",
+    ]
+
+    /// 最近一次线上同步的结果（设置页直接显示——只写「没取到」，用户和我都看不出卡在哪）
+    static var lastRemoteStatus: String {
+        get { UserDefaults.standard.string(forKey: "remote.status") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "remote.status") }
+    }
+
     static func fetchRemote(retries: Int = 1) async -> PlaylistDTO? {
-        guard let url = URL(string: "https://zakatv-src.web.zaka.live/sources.json") else { return nil }
         var lastErr = "未知"
         for attempt in 0...max(0, retries) {
-            var req = URLRequest(url: url)
-            req.timeoutInterval = 15
-            req.cachePolicy = .reloadIgnoringLocalCacheData
-            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
-            do {
-                let (data, resp) = try await URLSession.shared.data(for: req)
-                guard let http = resp as? HTTPURLResponse else { lastErr = "无响应"; continue }
-                guard http.statusCode == 200 else { lastErr = "HTTP \(http.statusCode)"; continue }
-                guard let p = decode(data) else { lastErr = "清单解析失败 \(data.count) 字节"; continue }
-                try? data.write(to: remoteCacheURL)
-                return p
-            } catch {
-                lastErr = error.localizedDescription
+            for addr in remoteURLs {
+                guard let url = URL(string: addr) else { continue }
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 15
+                req.cachePolicy = .reloadIgnoringLocalCacheData
+                req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+                let scheme = url.scheme ?? "?"
+                do {
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    guard let http = resp as? HTTPURLResponse else { lastErr = "\(scheme) 无响应"; continue }
+                    guard http.statusCode == 200 else { lastErr = "\(scheme) HTTP \(http.statusCode)"; continue }
+                    guard let p = decode(data) else { lastErr = "\(scheme) 解析失败 \(data.count) 字节"; continue }
+                    try? data.write(to: remoteCacheURL)
+                    let total = p.groups.reduce(0) { $0 + $1.channels.count }
+                    lastRemoteStatus = "线上清单 v\(p.version) · \(p.groups.count) 区 / \(total) 台 · 取到 \(data.count) 字节"
+                    Diag.shared.add("线上清单取到 v\(p.version) · \(p.groups.count) 组 / \(total) 台 · \(data.count) 字节 · \(scheme.uppercased())")
+                    return p
+                } catch {
+                    lastErr = "\(scheme) \(error.localizedDescription)"
+                }
             }
             if attempt < retries { try? await Task.sleep(nanoseconds: 800_000_000) }
         }
+        lastRemoteStatus = "线上没取到 · \(lastErr)"
         Diag.shared.add("线上清单没取到 · \(lastErr)")
         return nil
     }

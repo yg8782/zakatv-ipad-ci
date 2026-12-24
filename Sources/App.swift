@@ -133,7 +133,7 @@ struct Sidebar: View {
                 Text("ZakaTV").font(.system(size: 21, weight: .heavy))
                 Text("iPad · 直播盒子").font(.system(size: 10)).foregroundColor(.gray)
                 // 把清单版本摆在脸上：以后「改了我看不到」一眼就能定位是没拉到新清单
-                Text("清单 v\(store.playlist.version) · \(store.groups.count) 个区")
+                Text("清单 v\(store.playlist.version) · \(store.groups.count) 个区 · \(store.playlistIsRemote ? "线上" : "自带")")
                     .font(.system(size: 9))
                     .foregroundColor(.init(white: 0.55))
             }
@@ -689,6 +689,20 @@ struct SettingsSheet: View {
                         Text("分组 / 台数")
                         Spacer()
                         Text("\(store.groups.count) / \(store.channels.count)").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("包里自带版本")
+                        Spacer()
+                        Text("v\(store.builtinVersion)").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("这份清单来自")
+                        Spacer()
+                        Text(store.playlistIsRemote ? "线上" : "包里自带").foregroundColor(.secondary)
+                    }
+                    if !SourceRepo.lastRemoteStatus.isEmpty {
+                        Text("上次联网结果：\(SourceRepo.lastRemoteStatus)")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
                     }
                     if !remoteMsg.isEmpty {
                         Text(remoteMsg).font(.system(size: 12)).foregroundColor(.secondary)

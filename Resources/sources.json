@@ -1,8 +1,8 @@
 {
- "version": 94,
+ "version": 97,
  "v": 93,
- "updated": "2026-12-23 22:32",
- "note": "v94: 辽宁区每台删除首位不可播源(dassby 跨境 HLS 跟不上/超时)；辽宁卫视 cmsrict 降至第二位，首位改为实测可播的组播转发裸流",
+ "updated": "2026-12-24 10:40",
+ "note": "v97: 新开「台湾新闻 · YouTube」区（12 台，全部解析出直播直链并实测分片 200）。这批源走 YouTube 直播，直链约 6 小时过期；本版为验证版，通了就做自动刷新。",
  "groups": [
   {
    "id": "taiwan",
@@ -110,13 +110,6 @@
        "unicom": false,
        "label": "实测",
        "ms": 4200
-      },
-      {
-       "url": "http://50.7.38.210:8072/ctiasia_twn/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 4200
       }
      ]
     },
@@ -203,19 +196,6 @@
      ]
     },
     {
-     "id": "tw_tvbsjing",
-     "name": "TVBS精彩",
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/jingtianintl_twn/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 2570
-      }
-     ]
-    },
-    {
      "id": "tw_tvbshuan",
      "name": "TVBS歡樂台",
      "sources": [
@@ -225,19 +205,6 @@
        "unicom": false,
        "label": "实测",
        "ms": 2580
-      }
-     ]
-    },
-    {
-     "id": "tw_elta",
-     "name": "爱尔达综合",
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/eltadrama_twn/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测·LiTV中继(备)",
-       "ms": 2570
       }
      ]
     },
@@ -446,19 +413,6 @@
      ]
     },
     {
-     "id": "tw_setdr",
-     "name": "三立戏剧",
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/sanlixiju_twn/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 2620
-      }
-     ]
-    },
-    {
      "id": "tw_ustvnews",
      "name": "非凡新闻",
      "sources": [
@@ -619,6 +573,338 @@
        "unicom": false,
        "label": "实测",
        "ms": 3100
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "台湾新闻",
+   "channels": [
+    {
+     "id": "tw_tvbs",
+     "name": "TVBS新闻",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4027/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 5500
+      },
+      {
+       "url": "http://50.7.38.210:8072/tvbs_n/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3600
+      }
+     ]
+    },
+    {
+     "id": "tw_ebcnews",
+     "name": "东森新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvnews/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_cti",
+     "name": "中天新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ctinews/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2570
+      }
+     ]
+    },
+    {
+     "id": "tw_ftvnews",
+     "name": "民视新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ftvnew_taiwan/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3700
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4012/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4400
+      }
+     ]
+    },
+    {
+     "id": "tw_setnews",
+     "name": "三立iNEWS",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/sanliinews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4200
+      }
+     ]
+    },
+    {
+     "id": "tw_ttvnews2",
+     "name": "台视新闻",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4013/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 7700
+      },
+      {
+       "url": "http://50.7.38.210:8072/ttvnews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 4100
+      }
+     ]
+    },
+    {
+     "id": "tw_ctv",
+     "name": "中视新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/zhongshinews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2530
+      }
+     ]
+    },
+    {
+     "id": "tw_cts",
+     "name": "华视",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ctshd_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_6",
+     "name": "寰宇新闻台",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_ustvnews",
+     "name": "非凡新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/feifannews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2550
+      }
+     ]
+    },
+    {
+     "id": "tw_ebcmoney",
+     "name": "东森财经",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvcaijing_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "taiwan_yt",
+   "name": "台湾新闻 · YouTube",
+   "channels": [
+    {
+     "id": "yt_tvbs",
+     "name": "tvbs_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100619/ei/K4Isa6ucI4aNvcAPkqqekAg/ip/5.102.124.52/id/aJoKlS906Kg.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-oji3b5-5n.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCiyB0RDX55pDFX7LKzFO6Sgr9igFLBqSItW7-YjFpnyvMfMl5m9L5wZmv6X5YHWDi0uuA/spc/YQWzZav53FKNkzUfigOTfUL6CsOT9aQKzyT7JiLv5tc0G1spFy4lvo0n3WW4/vprv/1/ns/IC4--FobrF3BhrHJjUQ-5zAb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079028,/mh/vT/mm/44/mn/sn-oji3b5-5n/ms/lva/mv/m/mvi/5/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/A2X1_CuDTi8gow/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgR3rHNr_aNItuORcveFcPcfxHuhpEUkl2FW-6k9iATtQCIQCq0ekaEUyPYv7aKWPzbU5hUeAMSvsXnZ8jMeLIRSieQQ%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgethiBWo9hyf_Olv6RnhtYRdBcLX6eK7TVLJUbauH1H0CIQCzFQA1tN6f6htz5eddI2xn0v4Yx-EfdPLqo5psge0k1A%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ebc",
+     "name": "tw_ebc_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100619/ei/K4Isa9HLOJDU1d8PwvnFwAM/ip/5.102.124.52/id/V1p33hqPrUk.78/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-oji3bc-5m.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCiquM8fAWpn1m9jlokNc-WTCM3MS27J7uSoyjdz8U6rsST2Tqk58orsbv6Ch0BNr1bwDw/spc/nfZ8ZlVuinIIpsmwkVMqf4sSufTEMEYt-du7BmO1d-_fTEmI58Ci_nDnU8W1/vprv/1/ns/qptYICVj60AOkKGB6_q_1y4b/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079027,/mh/56/mm/44/mn/sn-oji3bc-5m/ms/lva/mv/m/mvi/5/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/4KnUAkcbqov29Q/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAN_JISscWypm_guj9ViupHAilEezwZB-yrixnGPg9kbEAiA7zmnOAIpcJk_qGnZorifJuY7vag_zc3potoDtgtiyOg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAJTOpj4Md2VsjkWMwZIMOU0hnAi8psRj4O_FMMeeuOZKAiEAjFAzAltwgWt9Tdvg-kB1oafkNhiLD5W4O2_ZFbZx97M%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ebcmoney",
+     "name": "tw_ebcmoney_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100619/ei/K4Isa5CwJbbnpskP-smUqAw/ip/5.102.124.52/id/1I2iq41Akmo.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-i3belnl7.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCjtkXnAXYRfIpxhQo7NzYPM8MB7_bmLF-X5CiveOQiMZ6fR_5bJufkWIKtzjs3E16WtEw/spc/nfZ8ZuuuueclaaHBDJ4QUbJngflikX2NzoMkKKiwvGiUA1fYy25hcl6xBg7P/vprv/1/ns/rPqYQiOJOtQeollHS0NMlT0b/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079027,/mh/CJ/mm/44/mn/sn-i3belnl7/ms/lva/mv/m/mvi/2/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/HLn-b7LeLHH5-Q/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgcBCqqhrzQ0crANo7FGd02vPvjaWsgaey_eGshjZ7h40CIBClmEEjReV1m4N5EE7wz7y4au8gqgAnHm_YRwFtROw2/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAJWoHd4D1paOSBWwady1O8Ifeuwby4fveclJuzn_3ZFpAiEA4hy6nTJnGJMRueQWt-qMKfqcRi9t1xbr8roKrtVS5OU%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_cti",
+     "name": "tw_cti_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100627/ei/M4Isa4S_M-SKvcAP0oCcsQ4/ip/5.102.124.52/id/vr3XyVCR4T0.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-i3b7knld.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCixNlehW-EEufzqGLyT2nxh-KQpX5of9Nlgga9m7QnL396R0FNiXSG9uWVuOU0dZZLVPg/spc/nfZ8ZqLpk_w-JsCsMercITZN-qArC2NDoF2w4YTrXR4SDTFJiK6Vq4_9LR1z/vprv/1/ns/TN88w-XX_d8mZV4tdW1jXJ0b/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079034,/mh/40/mm/44/mn/sn-i3b7knld/ms/lva/mv/m/mvi/5/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/HHbG1yDID6Wkjw/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgYjA9S-kwdctQveQ4_kfQXIJOJOX8neNFKQ8g_7UciK0CIQDsy1l6HNThOvm7nIk_HzBr4BBilJVYB1M_3P3yUP16Zg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgVnuAfkk13jto9nn1dhoYReJTcXT9t0SlMgNl4-rQO3UCIE2STkAsGDQ404PVkBJKi-WT1Q73YXM-sYMQf4-Np7yf/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ftv",
+     "name": "tw_ftv_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100628/ei/NIIsa8PsF6qx2roPl92ikQ8/ip/5.102.124.52/id/ylYJSBUgaMA.8/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-oji3bc-5m.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyCjjR8mF4AId5-qisZxAGer6EYLob-OjDr7pHKy1t9coIP3PMrok3MCj_CrlM31DPa0dMw/spc/nfZ8ZknIxSSA0pbqmAeeLrTG5A3axUa4vKzUMnmvYmLjWDOE_8LT1uQQGnoc/vprv/1/ns/idANl9q1i1nnuJEm34EwGF4b/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079035,/mh/iR/mm/44/mn/sn-oji3bc-5m/ms/lva/mv/m/mvi/3/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/o0cqjqEqFfGXWQ/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgeI7SzHfm0kB9u11lxNU9xJcBFI4dPac7SiMM9c_jKegCIQDhWz9UuzTJsZDuXX7Eeq3fAU6nBW7wjM6AQ4NfRF___A%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAOfe-IZcZQNSxopBiSI6lYWXO0nvQCNdA59YYLOyxS-9AiBK4UM6p6Npr5_sA695FeOpp7gdPIkF4t7qNgjsxguUOw%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ttv",
+     "name": "tw_ttv_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100629/ei/NYIsa-j3N8jrvcAPwNmvqQg/ip/5.102.124.52/id/9iRAqBMakXY.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-oji3b5-cc.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyCiu8Qatz0ezGYNFgX7QzmmuLeyzvb2GrRySagZNzVCyMrLyFUTGORbaVTDqhUfIEkyg0A/spc/nfZ8ZjOA0hgvySaFnBlIg2AwXmZ1ulmI-0vvMyh1YdVeXiSAtY5ZXwlA1SaL/vprv/1/ns/za6v6hkGGy7WvKFPTtVuE_gb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079037,/mh/Tn/mm/44/mn/sn-oji3b5-cc/ms/lva/mv/m/mvi/2/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/Tj10gUihzijR1A/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAPab-lwZnCciWcuRRPBBDiyMCnR5xuCxQd8eDB_GOt04AiA_B6Qj1fjnTxBu42jbUcTKB3qgj6DXu8d-x3X_XUMcGg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAMcq5kOyaajLVJn_ie6cohMe9xDf_PtesOBaZL1aDWXHAiEA91La7nwCRYBQHdYi0ViVotSRCynqOLkt5KY4l3BqzIY%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ctv",
+     "name": "tw_ctv_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100635/ei/O4Isa4_ZCJq12roPlJ_nsAU/ip/5.102.124.52/id/TCnaIE_SAtM.9/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-oji3bc-5j.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyCjwuQm5hEOMXwS6LAJ8ulPnCZPbpQ_yPdH0YDkeS0uCvNYF2e_5kkn65x-SE5Ri_0OXeQ/spc/nfZ8ZrL6zJJ6dicOVqZ1hBbkp6b9Z55rzgXdRXabSwCW8i_Cp0-4pKwHH2uJ/vprv/1/ns/x9LbBLKekl9yOdnYRTEahYEb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079042,/mh/eb/mm/44/mn/sn-oji3bc-5j/ms/lva/mv/m/mvi/5/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/27WpLfIlKHTg7w/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgUGvsGUjcM3W9oULY-e9DCVmlSK2mxt0g265YKkStWuQCIQDbPAdDPjFUSUQSmb9euc5bGhylZdw8ww_-bJMORTK7KA%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAOEAaUP4XsWrKD0fxTLZLBSJtVhUumVFYqf0KEtN6WRuAiEAxc1EWr_CZ7m0qFVvVH--B65WJ25xAi_RcL5U7rxedcQ%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_cts",
+     "name": "tw_cts_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100637/ei/PYIsa87eEqmUvcAPyKitkA4/ip/5.102.124.52/id/wM0g8EoUZ_E.6/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-oji3b5-58.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyCiZSmomPpELDuYbI7Epg-LCinhqBZv3VJbJGYR2dg22tWSfYxrG9NULNALzZXJTp1oHzQ/spc/nfZ8ZrtWE5Q4ZJoCqdyd0hv0FAwqeKl9fThs-ESyLffNFNkYe7fw7QmAfLYk/vprv/1/ns/ms8iVjBvleRYsqd7xEftXtkb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079043,/mh/93/mm/44/mn/sn-oji3b5-58/ms/lva/mv/m/mvi/5/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/jc2bi9z3HDA17w/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAIznqlNbNGl5pprTyhi_SXvqvy9nSKMdVYpHeQXyks5jAiA1ee_GYp_RksvOsGQDM_odwP2PO0ur53GljfFNjqLIuw%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgMQNEtr5mrTKM5cqjLw_aCw81ryBR55lXnQRL3uePAMECICvYwEaweXmJwJHi6aDxpgTksmMhuBQvNDHBgDQHOw-D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ghtv",
+     "name": "tw_ghtv_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100637/ei/PYIsa87vOaDy2roPkIT22Qw/ip/5.102.124.52/id/6IquAgfvYmc.6/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr4---sn-oji3b5-5n.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyCgHEh0NOz1iQbB2V16zakBhnxbpvnZ-Ubq4PlslSntBCSAUkVtVEjmL93wtBZbtlDImSA/spc/nfZ8ZulnyUgfIHnYuLh6QAcs9Uxel86Fvk5TB0GSv1qFtYuVZC_CV4bmkEi2/vprv/1/ns/FHJsFL_EOgqVGiA7LaQaF3Eb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079043,/mh/M0/mm/44/mn/sn-oji3b5-5n/ms/lva/mv/m/mvi/4/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/QiFS-Z_YY-wE4Q/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAM3_xbnaxpxJK_bnAagnUg_3K6R0SXTrgGIBcIfBP1LQAiBwwmnHRy8nmYBGTOnQ6zcEDky9Cw8Jzxbucyo7YvsJmw%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhANvVmDndE9uNdxIhfhmgVBNteDJG-r0Dh54gauQO9T7RAiAAp_A9AXcE6wklyAlvzu2TzKJQLMdZkxHWt0IqaxVavA%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ghtv2",
+     "name": "tw_ghtv2_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100643/ei/QoIsa9vvPIKb1d8Pl9Tu0Q4/ip/5.102.124.52/id/yAUQQ0DhPxI.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-oji3bc-5n.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyChVyrQhPh51s4H_UNZpTq9Js68zUQ8uTFCQoaZ1wGHDTlINBzum8_jKwy4zpj6fsn7C8w/spc/nfZ8ZlEu9U8KDEGIlr3JCQEBvJzAG3gsemifZ_vYFNKHcHeimnUxool3SkGw/vprv/1/ns/teT13TdCzJY1rjPisLLiUTQb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079049,/mh/iz/mm/44/mn/sn-oji3bc-5n/ms/lva/mv/m/mvi/5/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/mG9urC4GIivNiA/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAPHwR_9EX-6SkRcOSEu6wKfB6gvjj5_ii5PXhU5kih8MAiB14ClwTjlJLRHOhkmowHcB9DQOHnXVmphWGAn5diYoKg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgNpD4dZBvMe0by5wEBgmWwZm99Cb2hcpsdoybNMHjtQkCIA_et49MCSP0PZqF4uvDXxBRTfQRK3ZhXRtRYzEni5fs/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_ustv",
+     "name": "tw_ustv_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100644/ei/RIIsa6jNCf-dvcAPravI4QQ/ip/5.102.124.52/id/eA6Aczd3FZM.12/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-i3b7knse.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyChsJOdGPGCgfSBcPFYSdwSkrUoR2chnn4q2J1KPbGyzKN65_CNkB4m_IhcnphXIUSsmxg/spc/nfZ8ZgCMBsNgBt8-en032zJlBD6q94gUjJkQwZ4w1aXtmSXHmTtxXOA_FXLn/vprv/1/ns/6JNlgbzuLpKvRgR9qjL9c2Mb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079050,/mh/nF/mm/44/mn/sn-i3b7knse/ms/lva/mv/m/mvi/2/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/n72ZlNzHqZK0iQ/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgcU3Kftb0x6H7SXtxXWGrpeqfrBeZXOM43s5gbgLmxfkCIQCDfJddRDpTi8wMvtApFA7QX56fHZlIDlP-672bAVAWPA%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgVYxL0Q4RqTJqFj4FNXVOQ10HDF_mmg15-AsR94nftkwCIQDYU1cBfyhJS5a9G-0d5KC0BIWlfUfGgcs8c_391zEG7g%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
+      }
+     ]
+    },
+    {
+     "id": "yt_seti",
+     "name": "tw_seti_yt",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798100644/ei/RIIsa9zULq_5pt8P4KW7wAI/ip/5.102.124.52/id/pF507BLtbqU.12/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-i3b7kns6.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/ssa/1/siu/1/bui/AZIlyCj9vItlYXvMAWiIcTTItL-u1dJklxA4_jOI-tdCiBfWVksSNeEwjltJ5P9gNcadpx9Lhg/spc/nfZ8Zg94Gc-G9UAr_IDX5B39Gy3esMrXsqnJyp8BqbEZHDmCKTVST7eIHOVN/vprv/1/ns/f2oucbmMBLv_VUEI1IPI47wb/reg/0/playlist_type/DVR/initcwndbps/7437000/met/1798079050,/mh/6w/mm/44/mn/sn-i3b7kns6/ms/lva/mv/m/mvi/1/pl/27/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/ASxl7hLokFOqCg/pot/MmlOVdZ2uL1_1U4TuDctHeN629si9W3x2g4h63_d8ZHhRqVkM3rSAjtEL7RUwmk3ExIrjCmJqmT5vjbfeSdTWwGny6b0BcGaAtbz_eLHUNq3prWUbHuaWaH7_5YeDv8RFyFDedvPS66sqMQ%3D/mt/1798078603/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,ssa,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAOKocqUNiqK7dAgDiGAyvCv1vpfoRX_7WNOWezGoVzKLAiBe1WSkxXaR6QPBq-Nz9LwCPeBBbVvKDeCX7BHFOLmd6g%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhALNM6uJB_tp3FOSCQCrF9nK0WofYYDOUCi-GNX1rZFOYAiEAi6T61Tjq7GXlYeQ2go27okJX_EQmVEU67IggJsRMUOA%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实测",
+       "ms": 280
       }
      ]
     }
