@@ -914,6 +914,126 @@ final class PlaylistRelay {
     /// 关键取舍：**这里绝不长时间空等**。播放器对一片的耐心就几秒，
     /// 中继把总预算压在 ~16 秒内，超了立刻 302 让内核自己试，
     /// 这样最坏也就是回到「直连源站」的老行为，不会把起播拖死。
+    /// 分片的「边收边发」泵。
+    ///
+    /// 以前一片是 `dataTask` 整片下完 → 再一次性写给内核，也就是 **store-and-forward**：
+    /// 用户等的是「这一片在整条链路上跑完的时间」。直连时内核是边下边播的，
+    /// 一进中继就变成整片结算 —— 1080p 一片 4.8MB，跨境跑一趟好几秒，
+    /// 每十秒卡一下正是这么来的。这里改成 pass-through：上游一回响应头就把头写给内核，
+    /// 之后每收到一块就转一块。
+    private final class SegPump: NSObject, URLSessionDataDelegate {
+        let fd: Int32
+        let keepCap: Int
+        /// headSent 会被 delegate 队列写、被中继的工作线程读，得有一把锁
+        private let mtx = NSLock()
+        private var _headSent = false
+        var headSent: Bool {
+            mtx.lock(); defer { mtx.unlock() }
+            return _headSent
+        }
+        private(set) var aborted = false
+        private(set) var finishedClean = false
+        private(set) var acc = Data()
+        let headReady = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+
+        init(fd: Int32, keepCap: Int) {
+            self.fd = fd
+            self.keepCap = keepCap
+        }
+
+        func urlSession(_ s: URLSession, dataTask: URLSessionDataTask,
+                        didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard let h = response as? HTTPURLResponse else {
+                completionHandler(.cancel)
+                headReady.signal()
+                return
+            }
+            let status = h.statusCode
+            guard (200..<300).contains(status) else {
+                completionHandler(.cancel)
+                headReady.signal()
+                return
+            }
+            // 上游给了长度就照抄给内核（它收到够数就能收工，不用死等 close）；
+            // 没给（chunked / 直播无限流）就用 close 定界 —— 中继返回时一定会关 fd，
+            // 内核照样能收到 EOF。
+            var head = "HTTP/1.1 200 OK\r\n"
+            head += "Content-Type: video/mp2t\r\n"
+            if h.expectedContentLength > 0 { head += "Content-Length: \(h.expectedContentLength)\r\n" }
+            head += "Cache-Control: no-store\r\n"
+            head += "Connection: close\r\n\r\n"
+            if PlaylistRelay.sendAllBytes(fd, Data(head.utf8)) {
+                mtx.lock(); _headSent = true; mtx.unlock()
+                completionHandler(.allow)
+            } else {
+                aborted = true
+                completionHandler(.cancel)
+            }
+            headReady.signal()
+        }
+
+        func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            guard headSent, !aborted else { return }
+            if acc.count + data.count <= keepCap { acc.append(data) }
+            if !PlaylistRelay.sendAllBytes(fd, data) {
+                // 内核换台/关连接了：别再往这条死连接上灌
+                aborted = true
+                dataTask.cancel()
+            }
+        }
+
+        func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            finishedClean = (error == nil) && !aborted
+            headReady.signal()
+            done.signal()
+        }
+    }
+
+    private enum StreamOutcome {
+        case notTaken
+        /// 已接管：头和字节都喂给内核了。complete=true 时 body 是完整的一片，可以进缓存。
+        case done(Data, complete: Bool)
+    }
+
+    /// 尝试流式转发一片。`.notTaken` 表示没接管 —— 调用方接着走原来那套整片兜底链，一条不少。
+    private func streamSegment(_ fd: Int32, u: URL, deadline: Date) -> StreamOutcome {
+        let gate = hostAcquire(u)
+        defer { hostRelease(gate) }
+
+        let left = max(3, min(15, deadline.timeIntervalSinceNow))
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = left
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        var req = URLRequest(url: u)
+        req.timeoutInterval = left
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+        let pump = SegPump(fd: fd, keepCap: Self.segKeepBytes)
+        let session = URLSession(configuration: cfg, delegate: pump, delegateQueue: nil)
+        let task = session.dataTask(with: req)
+        task.resume()
+
+        // 响应头 2.5 秒内没到（连接层慢/被拒/要换线路）：立刻撒手，交回兜底链，
+        // 不让内核干等我们。注意先看 headSent —— 超时那一刻头可能刚好已经发出去了，
+        // 那时候再交回兜底，就会对同一条连接写第二个响应。
+        _ = pump.headReady.wait(timeout: .now() + 2.5)
+        if !pump.headSent {
+            task.cancel()
+            session.invalidateAndCancel()
+            return .notTaken
+        }
+        if pump.done.wait(timeout: .now() + max(1, deadline.timeIntervalSinceNow)) == .timedOut {
+            task.cancel()
+        }
+        session.finishTasksAndInvalidate()
+        return .done(pump.acc, complete: pump.finishedClean)
+    }
+
     private func serveSegment(_ fd: Int32, id: String, seqNo: Int) {
         lock.lock()
         if let c = segBody[id]?[seqNo], Date().timeIntervalSince(c.at) < Self.segKeepSec {
@@ -941,6 +1061,31 @@ final class PlaylistRelay {
         // 单次给到 15 秒不是随便定的：央视那片 5.4MB 在你家链路上实测要 15 秒上下，
         // 给短了反而把本来能下来的片掐掉、只能重下一遍。
         let deadline = Date().addingTimeInterval(16)
+
+        // 直连路径先试「边收边发」：首字节立刻进内核，不用等整片下完。
+        // 走隧道的主机不在这儿试（那批要经用户的节点，另有通路）；
+        // 刚被源站拒过的也不试，省掉 2.5 秒白等。
+        if let h = u.host, !Tunnel.shared.isForcedHost(h), !recentlyFailed(u.absoluteString),
+           case .done(let pumped, let complete) = streamSegment(fd, u: u, deadline: deadline) {
+            if complete, !pumped.isEmpty {
+                lock.lock()
+                var m = segBody[id] ?? [:]
+                m[seqNo] = SegBody(at: Date(), body: pumped)
+                var totalBytes = Self.trimChannel(&m, keepSeq: seqNo)
+                if totalBytes > Self.segKeepBytes {
+                    for k in m.keys.sorted() where totalBytes > Self.segKeepBytes && k != seqNo {
+                        totalBytes -= (m[k]?.body.count ?? 0)
+                        m.removeValue(forKey: k)
+                    }
+                }
+                segBody[id] = m
+                Self.trimSegmentCache(&segBody)
+                lock.unlock()
+            }
+            // 这一片已经在往内核走，顺手把下一片也抢下来
+            prefetchNext(id: id, after: seqNo)
+            return
+        }
 
         var res = fetchSegment(u, budget: deadline)
 
@@ -1429,15 +1574,22 @@ final class PlaylistRelay {
     }
 
     private func sendAll(_ fd: Int32, _ data: Data) {
+        _ = Self.sendAllBytes(fd, data)
+    }
+
+    /// 返回 false = 对端已经关了（这条连接不用再写了）。
+    fileprivate static func sendAllBytes(_ fd: Int32, _ data: Data) -> Bool {
+        var ok = true
         data.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             var sent = 0
             while sent < raw.count {
                 let n = send(fd, base.advanced(by: sent), raw.count - sent, 0)
-                if n <= 0 { return }
+                if n <= 0 { ok = false; return }
                 sent += n
             }
         }
+        return ok
     }
 
     // MARK: - 改写
