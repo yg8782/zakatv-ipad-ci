@@ -956,6 +956,14 @@ final class PlaylistRelay {
                 headReady.signal()
                 return
             }
+            // 有些网关会回 200 + 一张 HTML 错误页。那种东西一旦进内核就是解码报错，
+            // 不如当场撒手，交给下面的兜底链去换协议/换线路。
+            let ct = (h.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+            if ct.contains("text/html") || ct.contains("text/plain") {
+                completionHandler(.cancel)
+                headReady.signal()
+                return
+            }
             // 上游给了长度就照抄给内核（它收到够数就能收工，不用死等 close）；
             // 没给（chunked / 直播无限流）就用 close 定界 —— 中继返回时一定会关 fd，
             // 内核照样能收到 EOF。
