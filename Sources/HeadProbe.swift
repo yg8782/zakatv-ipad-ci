@@ -251,7 +251,7 @@ final class HeadProbe {
                 cfg.timeoutIntervalForRequest = timeout
                 cfg.timeoutIntervalForResource = timeout
                 cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-                cfg.zakaRoute(for: self.req)
+                cfg.zakaRoute(for: self.req.url)
                 let s = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
                 self.session = s
                 s.dataTask(with: self.req).resume()
