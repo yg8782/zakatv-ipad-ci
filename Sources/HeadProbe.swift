@@ -54,6 +54,11 @@ final class HeadProbe {
         /// 现在只要分片换了域名，就顺手验一下分片，验不过的不往第一位放。
         var firstSegment: String? = nil
 
+        /// 这一次探活拿到的 HTTP 状态码（连接层失败 / 超时是 nil）。
+        /// 用来区分「源站回 403/509 = 明确在限流」和「慢/抖」——
+        /// 前者必须退避（再打就把用户 IP 一起封进去），后者可以重试。
+        var status: Int? = nil
+
         /// 落后一分多钟 = 这个节点这会儿不给新内容，换别的源
         var isStale: Bool {
             guard let l = liveLag else { return false }
@@ -87,6 +92,11 @@ final class HeadProbe {
         // 同一台机器串行：那台辽宁组播代理一台机器上挂 31 条源，
         // 进区预热并发打过去会把彼此挤成「超时」，串行重测又全是活的。
         let key = Net.hostKey(urlString)
+        // 这台机器刚回过 403/509（在限流）：冷却期里一次都不打。
+        // 再打一次 = 把封禁续期，用户那边整区黑着好几分钟。
+        if await Net.HostGate.shared.penalized(key) {
+            return Scan(verdict: .unknown, segments: nil)
+        }
         let owned = await Net.HostGate.shared.acquire(key, maxWait: gateWait)
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
@@ -96,6 +106,13 @@ final class HeadProbe {
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         let out = await One(url: req, timeout: timeout, countSegments: true).start()
         if owned { await Net.HostGate.shared.release(key) }
+
+        // 源站明确在限流 → 记一笔冷却，本轮后面的探测（预热/起播）全都绕开这台机器
+        if let code = out.status, code == 403 || code == 509 {
+            await Net.HostGate.shared.penalize(key, base: 120)
+            Diag.shared.addThrottled("源站在限流（\(code)）· \(key) · 暂停探测，先靠已验过的线路播",
+                                     key: "probe.penalty.\(key)", seconds: 120)
+        }
 
         // 分片换到别的域名时，顺手验一下分片能不能拉到。
         // 北方广电那套（清单 120.76.248.139 / 分片 httplive.slave.bfgd.com.cn）就是这类：
@@ -244,6 +261,8 @@ final class HeadProbe {
         private var seg = 0
         private var winAcc = 0.0
         private var sawMaster = false
+        /// 看到的 HTTP 状态码（403/509 要用来退避）
+        private var httpStatus: Int?
 
         init(url: URLRequest, timeout: Double, countSegments: Bool = false) {
             self.req = url
@@ -286,12 +305,13 @@ final class HeadProbe {
             let lag = usable ? Self.liveLagSeconds(in: text) : nil
             let ended = usable ? Self.isEndedPlaylist(text) : false
             let firstSeg = usable ? HeadProbe.firstSegmentURL(in: text, base: req.url) : nil
+            let code = httpStatus
             lock.unlock()
             session?.invalidateAndCancel()
             session = nil
             c?.resume(returning: Scan(verdict: v, segments: segs, window: win,
                                       isMaster: master, liveLag: lag, isEnded: ended,
-                                      firstSegment: firstSeg))
+                                      firstSegment: firstSeg, status: code))
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
@@ -302,6 +322,9 @@ final class HeadProbe {
                 finish(.dead)
                 return
             }
+            lock.lock()
+            httpStatus = http.statusCode
+            lock.unlock()
             if (200...299).contains(http.statusCode) {
                 completionHandler(.allow)
             } else if http.statusCode == 416 {

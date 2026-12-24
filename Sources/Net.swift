@@ -79,6 +79,9 @@ enum Net {
     ///
     /// `gateWait`：这台机器正被别的探活占用时最多等多久（秒）。预热传大值、起播传小值。
     static func judge(_ url: String, httpTimeout: Double = 4.0, gateWait: Double = 1.2) async -> Verdict {
+        // 这台机器刚回过 403/509：冷却期里一次都不打（再打只会把封禁续期）。
+        // 返回「不确定」，不判死、不进黑名单 —— 解封后照常能播。
+        if await HostGate.shared.penalized(hostKey(url)) { return .unknown }
         if isRaw(url) {
             let key = hostKey(url)
             let owned = await HostGate.shared.acquire(key, maxWait: gateWait)
@@ -122,12 +125,73 @@ enum Net {
         /// 同一台机器上 7 个台、每台 3 条源 = 二十来次连发。
         private let gap: Double = 0.5
 
+        // MARK: 被判限流的主机（403 / 509）
+
+        /// **2026-12-24 夜（实测，代价很大的一条）**
+        /// 台湾成人那批面板（15.204.105.50）被刷狠之后回的 403 **不是「隔几秒就放行」**：
+        /// 实测连打三次 → 第三次 403；停手 100 秒仍 403；停手 6 分钟**还是** 403。
+        /// 也就是说面板一封就是好几分钟起步，而且这段时间里**再探一次只会把它续期**。
+        ///
+        /// 起播探活 / 进区预热如果还照常往上打，等于把「用户自己家的 IP」往黑名单里按，
+        /// 表现出来就是整区全黑、等很久自己才好。所以这台机器一旦回 403/509，
+        /// 冷却期内**一次都不再打它**，直接按「不确定」处理（不判死、不拉黑源）。
+        private var penaltyUntil: [String: Date] = [:]
+        private var penaltyCount: [String: Int] = [:]
+
+        /// 这台机器现在是不是还在「被封」的冷却期里
+        func penalized(_ key: String) -> Bool {
+            guard let until = penaltyUntil[key] else { return false }
+            if Date() < until { return true }
+            penaltyUntil.removeValue(forKey: key)
+            return false
+        }
+
+        /// 记一笔限流。越封越久：120 秒起，翻倍，封顶 600 秒。
+        func penalize(_ key: String, base: Double = 120) {
+            let n = (penaltyCount[key] ?? 0) + 1
+            penaltyCount[key] = n
+            let secs = min(base * pow(2, Double(n - 1)), 600)
+            let until = Date().addingTimeInterval(secs)
+            if let old = penaltyUntil[key], old > until { return }
+            penaltyUntil[key] = until
+            // 解封之后也别马上连发：这台机器的两次探测之间拉长到 4 秒
+            gapByHost[key] = 4.0
+        }
+
+        /// 这台机器两次探测之间至少留多久（默认 0.5 秒；被判过限流的 4 秒）
+        private var gapByHost: [String: Double] = [:]
+
+        /// 每台机器最近 60 秒被探了几次（只留时间戳）。
+        ///
+        /// 用户「切台快」的时候，每台点开都会探 2~3 条，连着切四五台就是十几次请求
+        /// 落在同一个面板上 —— 一样会把它打成 403。这个计数让探活自己降速：
+        /// 一分钟内探满 6 次，这台机器后面的探测就自动拉开到 3 秒一条。
+        private var recentHits: [String: [Date]] = [:]
+
+        // MARK: 预热预算（同一个面板同时在预热几台）
+
+        /// 一个 host 在**同一轮进区预热**里最多探几台。
+        /// 台湾成人 10 台只挂在 2 个面板上，7 台一个面板 —— 原来每台 3 条候选全探，
+        /// 十几秒里打同一个面板二十来次，正好把它打成 403（这就是整区全黑的起点）。
+        private var heatUsed: [String: Int] = [:]
+
+        func takeHeatSlot(_ key: String, limit: Int) -> Bool {
+            let n = heatUsed[key] ?? 0
+            if n >= limit { return false }
+            heatUsed[key] = n + 1
+            return true
+        }
+
+        func resetHeat() {
+            heatUsed.removeAll()
+        }
+
         func acquire(_ key: String, maxWait: Double) async -> Bool {
             let deadline = Date().addingTimeInterval(maxWait)
             while true {
                 if !busy.contains(key) {
                     if let last = lastDone[key] {
-                        let need = gap - Date().timeIntervalSince(last)
+                        let need = (gapByHost[key] ?? gap) - Date().timeIntervalSince(last)
                         if need > 0 {
                             if Date().addingTimeInterval(need) > deadline { return false }
                             try? await Task.sleep(nanoseconds: UInt64(need * 1_000_000_000))
@@ -136,6 +200,13 @@ enum Net {
                         }
                     }
                     busy.insert(key)
+                    // 记一笔「刚才探过这台机器」，用来判断要不要自己降速
+                    var arr = (recentHits[key] ?? []).filter { Date().timeIntervalSince($0) < 60 }
+                    arr.append(Date())
+                    recentHits[key] = arr
+                    if arr.count >= 6 {
+                        gapByHost[key] = max(gapByHost[key] ?? gap, 3.0)
+                    }
                     return true
                 }
                 if Task.isCancelled { return false }

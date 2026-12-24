@@ -195,6 +195,8 @@ final class LiveStore: ObservableObject {
         let workers = allRaw ? 5 : (allGw ? 4 : 3)
         heatTask = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
+            // 新一轮预热的「同主机预算」从零算起
+            await Net.HostGate.shared.resetHeat()
             var hits = 0
             await withTaskGroup(of: Int.self) { grp in
                 for start in 0..<min(workers, chans.count) {
@@ -225,6 +227,27 @@ final class LiveStore: ObservableObject {
     /// 探一台：先看本机记过没，再按候选顺序最多试几条（裸流的端口快探很便宜，多试几条）
     private func heatOne(_ ch: ChannelDTO) async -> Bool {
         guard Fast.shared.verified(ch.id) == nil else { return true }
+
+        // 同一个面板 / 同一台源站，一轮预热最多探 2 台。
+        //
+        // 2026-12-24 夜实测：台湾成人 7 台全挂在 15.204.105.50 这一个面板上，
+        // 原来 3 路并发 × 每台 3 条候选 = 十几秒里打它二十来次，面板直接 403，
+        // 而且一封就是**好几分钟**（停手 100 秒仍 403、停手 6 分钟还是 403）。
+        // 用户看到的「台湾成人整区全黑、过好久才好」就是这么来的。
+        // 现在一轮只探 2 台，其余交给「点开时现探」——用户看哪台才打哪台。
+        //
+        // 只对「面板型主机」收紧（同一台机器上既给 .ts 裸流又给 .m3u8 的那种，
+        // 台湾成人那 7 台就是）：这类面板按「分钟内的请求数」限流，一过阈值就 403 好几分钟。
+        // 台湾区那 40 台挂在 50.7.38.210 上、全是 m3u8，实测一轮全探 38 台命中也不封
+        // —— 那批不能砍，砍了进区就不再是「点开就有画面」。
+        let urls = ch.sources.compactMap { $0.url }
+        let mixedRaw = urls.contains { Net.isRaw($0) } && urls.contains { !Net.isRaw($0) }
+        if mixedRaw, let first = urls.first {
+            let hk = Net.hostKey(first)
+            if await Net.HostGate.shared.penalized(hk) { return false }
+            let slot = await Net.HostGate.shared.takeHeatSlot(hk, limit: 2)
+            if !slot { return false }
+        }
 
         // 同一台机器此刻正在播，就别去抢它的连接配额。
         // 成人区那两台直连源站一台挂 7 个台，面板只给 1~2 路 ——

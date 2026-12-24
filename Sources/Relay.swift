@@ -177,6 +177,8 @@ final class PlaylistRelay {
     /// 403（面板把客户端拒了）和 509（带宽配额用尽）都是「同一出口再打多少次都一样」的错，
     /// 越重试封得越久。退避期内一律回缓存，过期了才再试一次——用最小的请求量等它解封。
     private var backoff: [String: Date] = [:]
+    /// 连续被拒（403/509）的次数：面板的封禁是分钟级的，退避必须一次比一次长
+    private var refuseCount: [String: Int] = [:]
     private static let backoffRefusedSec: Double = 12
     private static let backoffFailSec: Double = 5
 
@@ -683,7 +685,17 @@ final class PlaylistRelay {
             // 让画面继续往前走；等它解封了，下一次刷新自然又拿到新片。
             lock.lock()
             if status == 403 || status == 509 {
-                backoff[id] = Date().addingTimeInterval(Self.backoffRefusedSec)
+                // **2026-12-24 夜实测**：这面板一封就是几分钟起步（连打 3 次 → 第 3 次 403，
+                // 停手 100 秒仍 403，停手 6 分钟还是 403）。所以 12 秒退避根本不够 ——
+                // 退完再打一次等于把封禁续期，用户那边就一直黑着。
+                // 改成 12 → 24 → 48 → 96 → 120 秒递增，并且把这台机器的状态同步给探活层，
+                // 让预热/起播探活也一起绕开它（不然预热几秒后又把它打一次）。
+                let n = (refuseCount[id] ?? 0) + 1
+                refuseCount[id] = n
+                let secs = min(Self.backoffRefusedSec * pow(2, Double(min(n - 1, 4))), 120)
+                backoff[id] = Date().addingTimeInterval(secs)
+                let hostKeyStr = "\(u.host ?? ""):\(u.port ?? (u.scheme == "https" ? 443 : 80))"
+                Task { await Net.HostGate.shared.penalize(hostKeyStr, base: secs) }
             } else {
                 backoff[id] = Date().addingTimeInterval(Self.backoffFailSec)
             }
@@ -756,6 +768,7 @@ final class PlaylistRelay {
         lock.lock()
         // 这条源刚成功拿到清单：退避作废，下次照常来拿新的
         backoff.removeValue(forKey: id)
+        refuseCount.removeValue(forKey: id)
         cache[id] = CacheEntry(at: Date(), body: payload, type: "application/vnd.apple.mpegurl",
                               status: 200, redirect: nil)
         if cache.count > 200 {
