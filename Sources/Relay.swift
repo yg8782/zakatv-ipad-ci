@@ -868,16 +868,14 @@ final class PlaylistRelay {
         // 走节点的主机（台湾那三台）直连是必死的：隧道还没起就等它，别退化成 302 直连。
         // 以前退回直连的结果是内核白等 10 秒才 502，第一条候选就这么废掉了。
         if viaTunnel {
+            // 等它两三秒（首启时隧道刚起来），但**不等也不放弃**：
+            // 下面连节点用的是「直连节点」，不依赖那个本地 SOCKS 端口。
+            // 以前这里 port==0 就退回 302 直连 —— 这类主机直连必死，内核白等 10 秒才 502，
+            // 正好把「第一条候选」白白烧掉（日志里 Sex girl 第 1 条就是这么废的）。
             var waited = 0
-            while Tunnel.shared.port == 0, waited < 30 {
+            while Tunnel.shared.port == 0, waited < 25 {
                 usleep(100_000)
                 waited += 1
-            }
-            guard Tunnel.shared.port != 0 else {
-                Diag.shared.addThrottled("裸流转发：隧道还没就绪 · \(host):\(port)",
-                                         key: "raw.notunnel.\(host)", seconds: 60)
-                reply(fd, 502, "text/plain", Data("tunnel".utf8))
-                return
             }
         }
 
