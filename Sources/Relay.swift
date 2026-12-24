@@ -881,7 +881,8 @@ final class PlaylistRelay {
 
         /// 开一条上游：连（节点或直连）→ 发请求 → 读响应头。3xx 自己跟随，最多 4 跳。
         func openRaw(_ target: URL, _ node: SsNode?, _ depth: Int) -> (RawPipe, Data)? {
-            guard let tHost = target.host, let tPort = UInt16(target.port ?? 80) else { return nil }
+            guard let tHost = target.host else { return nil }
+            let tPort = UInt16(target.port ?? 80)
             var conn: Int32?
             var writer: SsWriter?
             var reader: SsReader?
@@ -939,7 +940,7 @@ final class PlaylistRelay {
                 let loc = String(locLine.dropFirst(9)).trimmingCharacters(in: .whitespaces)
                 close(cfd)
                 if let next = PlaylistRelay.absoluteURL(loc, base: target) {
-                    return openRaw(next, nd, depth + 1)
+                    return openRaw(next, node, depth + 1)
                 }
                 return nil
             }

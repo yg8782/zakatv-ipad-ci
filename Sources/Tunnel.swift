@@ -653,7 +653,7 @@ final class Tunnel {
         func score(_ n: SsNode) -> Double {
             let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
             // 台湾专属目标：非台湾节点加 1.5 秒罚分，保证「台湾几个都试完」才轮到香港
-            let penal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0
+            let penal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0.0
             return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + penal
         }
         let ranked = pref.sorted { score($0) < score($1) }
