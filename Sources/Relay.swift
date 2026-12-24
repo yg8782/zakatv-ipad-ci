@@ -2139,6 +2139,8 @@ final class PlaylistRelay {
 /// 代价：每次续接要多下约 3.7MB（8 秒内容）丢掉的回退段；上限 24MB，超了就退化成直拼。
 final class TsStitcher {
     private var carry = Data()
+    /// 只用于解析的滑动窗口（原样转发的字节不受影响，见 passthrough）
+    private var window = Data()
     /// 已经送给内核的最后一个 video PTS（90kHz）
     private var lastPTS: UInt64?
     /// 已经送给内核的最后一个 audio PTS
@@ -2187,28 +2189,49 @@ final class TsStitcher {
         }
     }
 
-    /// 正常转发这一段（只顺手记下 PTS，字节原样）
+    /// 正常转发这一段（字节原样给内核，另外用一个滑动窗口记 PTS / 找包边界）。
+    ///
+    /// **窗口是必须的**：`read()` 回来的块大小是任意值（socket 缓冲，常见 16KB），
+    /// 16KB ÷ 188 = 87.15 包 —— 每块末尾那 28 字节是半个包。直接按 188 切块，
+    /// 从第二块起整个解析就偏移 28 字节，读出来的 PTS 全是垃圾，
+    /// 续接时拿这个错基准去比对，等于白对（分块验证里那个 -4.0 秒回退就是这么来的）。
     func passthrough(_ chunk: Data) {
-        let n = chunk.count / 188
+        window.append(chunk)
+        let skip = Self.syncOffset(window)
+        if skip > 0 { window = window.dropFirst(skip) }
+        let n = window.count / 188
         guard n > 0 else { return }
-        var i = 0
-        while i < n {
-            if let h = parse(chunk, i * 188), let pts = h.pts {
-                if h.isVideo {
-                    if videoPID == nil { videoPID = h.pid }
-                    if h.pid == videoPID { lastPTS = pts }
-                } else if h.isAudio {
-                    lastAudioPTS = pts
-                }
+        for i in 0..<n {
+            guard let h = parse(window, i * 188), let pts = h.pts else { continue }
+            if h.isVideo {
+                if videoPID == nil { videoPID = h.pid }
+                if h.pid == videoPID { lastPTS = pts }
+            } else if h.isAudio {
+                lastAudioPTS = pts
             }
-            i += 1
         }
+        let tail = window.count % 188
+        window = tail > 0 ? window.suffix(tail) : Data()
+    }
+
+    /// 找到第一个「连续两包都对上同步字节」的位置；已经是包边界就返回 0。
+    private static func syncOffset(_ d: Data) -> Int {
+        guard d.count >= 376 else { return 0 }
+        if d[d.startIndex] == 0x47 { return 0 }
+        var off = 1
+        while off + 376 < d.count {
+            if d[d.startIndex + off] == 0x47, d[d.startIndex + off + 188] == 0x47 { return off }
+            off += 1
+        }
+        return 0
     }
 
     /// 寻缝：返回要交给内核的字节（可能为空 = 这一块全丢掉）
     func seek(_ chunk: Data) -> Data {
         if seamFound { passthrough(chunk); return chunk }
         carry.append(chunk)
+        let skip = Self.syncOffset(carry)
+        if skip > 0 { carry = carry.dropFirst(skip) }
         let n = carry.count / 188
         guard n > 0 else { return Data() }
 
