@@ -103,9 +103,9 @@ final class PlaylistRelay {
     /// 而播放器要 30 秒预读（cache-secs）。窗口和缓存都只给 6 秒，播放器追过去的片
     /// 早被裁掉 → 404 → 跳片 → `expired from playlists` → 音画错位 → 整台重开。
     /// 所以缓存按时间留：90 秒足够盖住 30 秒预读 + 一次重连回退。
-    private static let segKeepSec = 90.0
+    private static let segKeepSec = 150.0
     /// 片数硬顶（防 1 秒一片的源攒出几百片把内存撑爆）
-    private static let segKeepMaxCount = 150
+    private static let segKeepMaxCount = 200
 
     /// 正在后台抢的那几片（`id#seq`）。同一片只抢一次，别让重试把它堆成雪崩。
     private var prefetching: Set<String> = []
@@ -1311,8 +1311,14 @@ final class PlaylistRelay {
         let avgSeg = st.durations.isEmpty
             ? 6.0
             : st.durations.map { durOf($0) }.reduce(0, +) / Double(st.durations.count)
-        var windowCap = Int((38.0 / max(avgSeg, 0.5)).rounded(.up))
-        windowCap = min(max(windowCap, 4), Self.segKeepMaxCount)
+        // 2026-12-24 二次修：38 秒窗口比播放器预读还短。
+        // 播放器 cache-secs=30、hls-live-edge=2（起播点在窗口末尾往回 2 片），
+        // 10 秒一片的源只给 4 片窗口 = 40 秒 —— 扣掉 live-edge 的 20 秒，留给预读只剩 18 秒，
+        // 播到第 3 片就欠载 → 所有区（台湾/成人/欧美 10 秒片、YouTube 1 秒片）都「播一播卡一下」。
+        // 现在窗口 = 90 秒（30 秒预读 + 20 秒起播滞后 + 40 秒余量），
+        // 10 秒片 = 9 片、5 秒片 = 18 片、1 秒片 = 90 片，都够播放器整段预读。
+        var windowCap = Int((90.0 / max(avgSeg, 0.5)).rounded(.up))
+        windowCap = min(max(windowCap, 6), Self.segKeepMaxCount)
         var total = st.durations.reduce(0.0) { $0 + durOf($1) }
         while st.segs.count > windowCap, st.segs.count > 2 {
             total -= durOf(st.durations[0])
