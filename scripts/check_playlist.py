@@ -67,11 +67,16 @@ for gi, g in enumerate(groups):
             if not isinstance(s.get("url"), str) or not s["url"].strip():
                 die(f"{ctag} 第 {si + 1} 条源缺 url")
 
-need = ["台湾新闻", "台湾新闻 · YouTube"]
+need = ["台湾新闻"]
 names = [g["name"] for g in groups]
 miss = [x for x in need if x not in names]
 if miss:
     die("缺分区：" + "、".join(miss))
+# YouTube 那个区 2026-12-24 从「台湾新闻 · YouTube」改名成「台湾电视台 · YouTube 直播」
+# （12 → 38 台，里面还有综合/戏剧/购物台，叫「新闻」已经不对了）。
+# 这里只认「有这么一个 YouTube 分区」，不要再写死全名。
+if not any("YouTube" in str(n) for n in names):
+    die("缺 YouTube 分区")
 if n < 8 or c < 160:
     die(f"分区/台数不足（{n} 区 / {c} 台）")
 
