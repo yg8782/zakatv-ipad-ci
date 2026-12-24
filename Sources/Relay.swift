@@ -2145,15 +2145,16 @@ final class TsStitcher {
     private var lastAudioPTS: UInt64?
     private var videoPID: UInt16?
     private var dropped = 0
-    /// 丢弃上限 8MB（约 4 秒内容）。
+    /// 丢弃上限 12MB（约 6 秒内容）。实测服务端回退段就有 8.3MB（21 秒内容里丢掉 8 秒），
+    /// 上限压到 8MB 会正好卡在边界上、退化成直拼。
     ///
     /// 为什么不给更大：服务端每次续接都从 DVR 缓冲给起（实测回退 8~20 秒），
     /// 追平它要多下 4~10MB。中继是边收边发，这段是在播放缓冲里被吸收的；
     /// 但下太多会把家宽那条线挤满（3.9Mbps 的台变成 8~16Mbps），
     /// 所以给 8MB 的硬上限：追不平就直接接上（宁可前跳一段，也不把带宽吃穿）。
-    private let dropLimit = 8 << 20
-    /// 找不到关键帧时的兜底：丢到 4MB 就接受「任意 PES 起点」
-    private let keylessLimit = 4 << 20
+    private let dropLimit = 12 << 20
+    /// 找不到关键帧时的兜底：丢到 6MB 就接受「任意 PES 起点」
+    private let keylessLimit = 6 << 20
 
     private(set) var seamFound = false
     private(set) var gaveUp = false
@@ -2253,7 +2254,14 @@ final class TsStitcher {
         }
 
         if seamPkt < 0 {
-            carry.removeAll(keepingCapacity: true)
+            // **只留不足一个包的尾巴**：整块清掉会让后续所有包错位 188 的余数，
+            // 那是整条流直接废掉（内核报不出画面）。这里必须保住尾部残包。
+            let tail = carry.count % 188
+            if tail > 0 {
+                carry = carry.suffix(tail)
+            } else {
+                carry.removeAll(keepingCapacity: true)
+            }
             if dropped >= dropLimit {
                 // 丢太多（服务端给的历史太长 / 一直找不到关键帧）：放弃对缝，直接接上
                 seamFound = true
