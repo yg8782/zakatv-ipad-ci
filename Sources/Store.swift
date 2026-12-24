@@ -460,9 +460,17 @@ final class LiveStore: ObservableObject {
             // 而面板本身限连接数（实测只给 1~2 路）。以前一次性并发探 6 条 +
             // 再并发测速 4 条 = 同一块面板瞬间吃十个连接，直接被回 403，
             // 整区点开全黑 —— 用户看到的「台湾区一个都播不了」有一半是这个。
+            // 标了「备源」的源不参加这一轮重排 —— 它是清单里**刻意排在后面**的。
+            // 台湾成人那 7 台就是：裸流是首选，同面板的 m3u8 是「裸流断了才走」的备源。
+            // 拿备源去和首选抢第一位，播三十几秒必撞面板 403 —— 这正是「播一播就卡」的起点。
+            var labelOf: [String: String] = [:]
+            for s in ch.sources {
+                if let u = s.url { labelOf[u] = s.label ?? "" }
+            }
             var head: [String] = []
             var perHost: [String: Int] = [:]
             for u in urls.prefix(12) {
+                if (labelOf[u] ?? "").contains("备源") { continue }
                 let h = URL(string: u)?.host ?? u
                 if perHost[h, default: 0] >= 2 { continue }
                 perHost[h, default: 0] += 1
@@ -477,7 +485,13 @@ final class LiveStore: ObservableObject {
                         // 端口快探 0.2 秒就有结论，判断效果一样。
                         if Net.isRaw(u) {
                             let v = await Net.judge(u, httpTimeout: 1.0, gateWait: 0.2)
-                            return (i, HeadProbe.Scan(verdict: v, segments: nil))
+                            // 裸流这条只做了「端口通」快探，**没真拉到数据**。
+                            // 以前它和「清单真拉到片」一样算「有数据」，于是欧美那几个台的起播
+                            // 永远落到 kstv 裸流上（2k 的 HLS 清单 1.2 秒探不完就被判「慢」）：
+                            // 日志里 HUSTLER 起播第 4/4 条、Passion 第 6/6 条，全是 kstv。
+                            // 而 kstv 每条连接只给约 10MB 就断 → 重连 → 音画失步/花屏。
+                            // 现在端口通只算「不确定」，真拉到清单的 HLS 排它前面；裸流靠清单顺序。
+                            return (i, HeadProbe.Scan(verdict: v == .alive ? .unknown : v, segments: nil))
                         }
                         return (i, await HeadProbe.shared.scan(u, timeout: 1.2, gateWait: 0.35))
                     }
