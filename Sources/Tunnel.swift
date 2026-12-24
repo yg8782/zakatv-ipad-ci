@@ -203,6 +203,13 @@ enum SsIO {
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
     }
 
+    /// 给节点连接设一个读超时：这条节点一条字节都不回时，别让桥一直挂着。
+    /// 30 秒：龙华那种 3.2MB 一片、节点 1.3MB/s 要 2.4 秒，留够余量又不会无限等。
+    static func setReadTimeout(_ fd: Int32, _ seconds: Int) {
+        var tv = timeval(tv_sec: seconds, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+    }
+
     static func writeAll(_ fd: Int32, _ d: Data) -> Bool {
         if d.isEmpty { return true }
         var off = 0
@@ -294,6 +301,9 @@ final class Tunnel {
     private var listenFD: Int32 = -1
     /// 连不上的节点：2 分钟内不再白等它的 3 秒握手（连不上就排到最后，不是永久拉黑）。
     private var badUntil: [String: Date] = [:]
+    /// 各节点实测握手延迟（秒，取两次里小的）。开机扫一轮，之后每 5 分钟重扫。
+    private var nodeLatency: [String: Double] = [:]
+    private var sweepAt: Date = .distantPast
     private let lock = NSLock()
     private var session: URLSession?
     private var started = false
@@ -375,6 +385,7 @@ final class Tunnel {
     }
 
     func start() {
+        sweepLatency()
         lock.lock()
         if started { lock.unlock(); return }
         started = true
@@ -495,6 +506,69 @@ final class Tunnel {
         let fd: Int32
         let writer: SsWriter
         let reader: SsReader
+        let label: String
+    }
+
+    /// 从某个节点真发一个 HTTP 请求，量「套上节点之后第一个字节回来要多久」。
+    ///
+    /// 只量 TCP 握手没用：这台机场所有节点入口是同一个前置 IP（实测 9 个节点 42~55ms 全一样），
+    /// 差异全在机房里那一跳之后。所以要穿过隧道真发一次 `GET /generate_204`（Cloudflare，全球都有，
+    /// 回 204 就一个字节），谁先回谁就是这条路最快的节点。
+    private func firstByteVia(_ node: SsNode) -> Double? {
+        let t0 = Date()
+        var fd = SsIO.connect(node.host, node.port, timeout: 2.0)
+        if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 2.0) }
+        guard let conn = fd else { return nil }
+        defer { close(conn) }
+
+        let host = "cp.cloudflare.com"
+        var target = Data([3])
+        let hb = Data(host.utf8)
+        target.append(UInt8(hb.count)); target.append(hb)
+        target.append(0); target.append(80)
+
+        let writer = SsWriter(password: SsPool.password)
+        guard SsIO.writeAll(conn, writer.handshake(target)) else { return nil }
+        let req = "GET /generate_204 HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n\r\n"
+        guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return nil }
+
+        var pfd = pollfd(fd: conn, events: Int16(POLLIN), revents: 0)
+        guard poll(&pfd, 1, 3000) > 0 else { return nil }
+        return Date().timeIntervalSince(t0)
+    }
+
+    /// 扫一遍节点延迟：穿过隧道量首字节耗时（两次取小）。
+    /// 为什么要测：机场同一批节点里，今天快的明天可能就绕路；用户那边的体感
+    /// 全压在「第一片什么时候到」上，所以顺序不能写死。
+    func sweepLatency() {
+        lock.lock()
+        let stale = Date().timeIntervalSince(sweepAt) > 300
+        if !stale { lock.unlock(); return }
+        sweepAt = Date()
+        lock.unlock()
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let me = self else { return }
+            for node in SsPool.nodes {
+                var best: Double = 9
+                for _ in 0..<2 {
+                    if let ms = me.firstByteVia(node) { best = min(best, ms) }
+                }
+                me.lock.lock()
+                if best < 9 {
+                    me.nodeLatency[node.label] = best
+                    me.badUntil.removeValue(forKey: node.label)
+                } else {
+                    me.badUntil[node.label] = Date().addingTimeInterval(120)
+                }
+                me.lock.unlock()
+            }
+            me.lock.lock()
+            let top = me.nodeLatency.sorted { $0.value < $1.value }.prefix(3)
+                .map { "\($0.key) \(Int($0.value * 1000))ms" }.joined(separator: " / ")
+            me.lock.unlock()
+            if !top.isEmpty { Diag.shared.addThrottled("节点延迟最低：\(top)", key: "tunnel-lat", seconds: 300) }
+        }
     }
 
     /// 按目标主机挑顺序打节点。
@@ -503,12 +577,27 @@ final class Tunnel {
     /// 结果 YouTube 锁在台湾3（1.49MB/s，够）没事，龙华也走台湾3（0.46MB/s）就卡在欠载线上。
     /// 现在每个主机按自己那套顺序试，连不上的节点拉黑 2 分钟，不让它每次白等 3 秒。
     private func openTunnel(_ target: Data, host: String) -> Upstream? {
-        let ordered = SsPool.order(forHost: host)
+        sweepLatency()   // 开机 5 分钟后自动重扫；这里是「到点才动」，不影响当前这次
+        let pref = SsPool.order(forHost: host)
         lock.lock()
         let now = Date()
         let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
+        let lat = nodeLatency
         lock.unlock()
-        let usable = ordered.filter { !dead.contains($0.label) } + ordered.filter { dead.contains($0.label) }
+
+        // 延迟优先，但带上「吞吐信誉」的罚分：静态顺序每后一位 +60ms。
+        // 这样清单一变（比如香港1 今天抽风 300ms），排第一的自动换成延迟最低的那个；
+        // 而吞吐差一档的节点也不会因为快 20ms 就抢到第一位（台湾1 拉龙华只有 1Mbps）。
+        func score(_ n: SsNode) -> Double {
+            let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06
+        }
+        let ranked = pref.enumerated().sorted { a, b in
+            let sa = score(a.element), sb = score(b.element)
+            if abs(sa - sb) > 0.001 { return sa < sb }
+            return a.offset < b.offset
+        }.map { $0.element }
+        let usable = ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
 
         for node in usable {
             var fd = SsIO.connect(node.host, node.port, timeout: 3.0)
@@ -520,6 +609,7 @@ final class Tunnel {
                 continue
             }
 
+            SsIO.setReadTimeout(conn, 30)
             let w = SsWriter(password: SsPool.password)
             let r = SsReader(password: SsPool.password)
             guard SsIO.writeAll(conn, w.handshake(target)) else {
@@ -529,7 +619,7 @@ final class Tunnel {
             }
             lock.lock(); badUntil.removeValue(forKey: node.label); lock.unlock()
             Diag.shared.addThrottled("隧道 · \(node.label) · \(host)", key: "tunnel-node", seconds: 60)
-            return Upstream(fd: conn, writer: w, reader: r)
+            return Upstream(fd: conn, writer: w, reader: r, label: node.label)
         }
         return nil
     }
@@ -543,12 +633,24 @@ final class Tunnel {
             }
             close(up.fd)
         }
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var got = 0
             while let d = SsIO.readSome(up.fd) {
                 let plain = reader.feed(d)
-                if !plain.isEmpty, !SsIO.writeAll(fd, plain) { break }
+                if !plain.isEmpty {
+                    got += plain.count
+                    if !SsIO.writeAll(fd, plain) { break }
+                }
             }
             close(fd)
+            // 一个字节都没回来 → 这条节点对这个主机等于不通，先降级再重扫延迟
+            if got == 0 {
+                self?.lock.lock()
+                self?.badUntil[up.label] = Date().addingTimeInterval(120)
+                self?.sweepAt = .distantPast
+                self?.lock.unlock()
+                Diag.shared.addThrottled("隧道 · \(up.label) 没数据，换延迟最低的节点", key: "tunnel-node-dead", seconds: 120)
+            }
         }
     }
 }
