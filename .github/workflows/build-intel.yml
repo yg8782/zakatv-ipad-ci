@@ -58,10 +58,19 @@ jobs:
       - name: 取清单与配置（不进代码库）
         run: |
           set -e
-          curl -fsSL -o Resources/sources.json https://zakatv-src.web.zaka.live/sources.json
-          curl -fsSL -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json
+          if curl -fsSL -o /tmp/src_remote.json https://zakatv-src.web.zaka.live/sources.json; then
+            if python3 scripts/check_playlist.py /tmp/src_remote.json; then
+              cp /tmp/src_remote.json Resources/sources.json
+              echo "用线上清单"
+            else
+              echo "线上清单不合格（上面那行就是原因），改用仓库内版本"
+            fi
+          else
+            echo "线上清单拉取失败，用仓库内版本"
+          fi
+          curl -fsSL -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json || true
           echo "清单: $(wc -c < Resources/sources.json) 字节"
-          python3 -c "import json;d=json.load(open('Resources/sources.json'));print('清单 v',d['version'],'台数',sum(len(g['channels']) for g in d['groups']))"
+          python3 scripts/check_playlist.py Resources/sources.json
 
       - name: 生成 Xcode 工程
         run: |

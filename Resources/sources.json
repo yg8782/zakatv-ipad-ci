@@ -1,8 +1,7 @@
 {
- "version": 97,
- "v": 93,
+ "version": 98,
  "updated": "2026-12-24 10:40",
- "note": "v97: 新开「台湾新闻 · YouTube」区（12 台，全部解析出直播直链并实测分片 200）。这批源走 YouTube 直播，直链约 6 小时过期；本版为验证版，通了就做自动刷新。",
+ "note": "v98: 修「清单解码失败」（台湾新闻分区缺 id，整份清单解不出来 → App 一直停在旧缓存 v93）。同时把解码改成缺字段也不整份报废。",
  "groups": [
   {
    "id": "taiwan",
@@ -582,7 +581,7 @@
    "name": "台湾新闻",
    "channels": [
     {
-     "id": "tw_tvbs",
+     "id": "tw_tvbs_taiwan_news",
      "name": "TVBS新闻",
      "sources": [
       {
@@ -602,7 +601,7 @@
      ]
     },
     {
-     "id": "tw_ebcnews",
+     "id": "tw_ebcnews_taiwan_news",
      "name": "东森新闻",
      "sources": [
       {
@@ -615,7 +614,7 @@
      ]
     },
     {
-     "id": "tw_cti",
+     "id": "tw_cti_taiwan_news",
      "name": "中天新闻",
      "sources": [
       {
@@ -628,7 +627,7 @@
      ]
     },
     {
-     "id": "tw_ftvnews",
+     "id": "tw_ftvnews_taiwan_news",
      "name": "民视新闻",
      "sources": [
       {
@@ -648,7 +647,7 @@
      ]
     },
     {
-     "id": "tw_setnews",
+     "id": "tw_setnews_taiwan_news",
      "name": "三立iNEWS",
      "sources": [
       {
@@ -661,7 +660,7 @@
      ]
     },
     {
-     "id": "tw_ttvnews2",
+     "id": "tw_ttvnews2_taiwan_news",
      "name": "台视新闻",
      "group": "taiwan",
      "sources": [
@@ -682,7 +681,7 @@
      ]
     },
     {
-     "id": "tw_ctv",
+     "id": "tw_ctv_taiwan_news",
      "name": "中视新闻",
      "sources": [
       {
@@ -695,7 +694,7 @@
      ]
     },
     {
-     "id": "tw_cts",
+     "id": "tw_cts_taiwan_news",
      "name": "华视",
      "sources": [
       {
@@ -708,7 +707,7 @@
      ]
     },
     {
-     "id": "tw_6",
+     "id": "tw_6_taiwan_news",
      "name": "寰宇新闻台",
      "sources": [
       {
@@ -721,7 +720,7 @@
      ]
     },
     {
-     "id": "tw_ustvnews",
+     "id": "tw_ustvnews_taiwan_news",
      "name": "非凡新闻",
      "sources": [
       {
@@ -734,7 +733,7 @@
      ]
     },
     {
-     "id": "tw_ebcmoney",
+     "id": "tw_ebcmoney_taiwan_news",
      "name": "东森财经",
      "sources": [
       {
@@ -746,7 +745,8 @@
       }
      ]
     }
-   ]
+   ],
+   "id": "taiwan_news"
   },
   {
    "id": "taiwan_yt",
@@ -2888,7 +2888,7 @@
      ]
     },
     {
-     "id": "ad_87",
+     "id": "ad_87_adult",
      "name": "香蕉",
      "group": "tw_adult",
      "sources": [

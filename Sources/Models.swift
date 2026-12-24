@@ -26,6 +26,28 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     var note: String?
     var sources: [SrcDTO] = []
 
+    init() {}
+    init(id: String, name: String, gw: String? = nil, group: String? = nil,
+         note: String? = nil, sources: [SrcDTO] = []) {
+        self.id = id; self.name = name; self.gw = gw
+        self.group = group; self.note = note; self.sources = sources
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, gw, group, note, sources }
+
+    // 缺字段只丢那一个，不让整份清单报废（v97 就死在「台湾新闻」少个 id 上）
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let n = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        let i = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        name = n
+        id = i.isEmpty ? (n.isEmpty ? UUID().uuidString : "g_\(n)") : i
+        gw = try? c.decodeIfPresent(String.self, forKey: .gw)
+        group = try? c.decodeIfPresent(String.self, forKey: .group)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        sources = (try? c.decodeIfPresent([SrcDTO].self, forKey: .sources)) ?? []
+    }
+
     static func == (a: ChannelDTO, b: ChannelDTO) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
@@ -34,6 +56,22 @@ struct GroupDTO: Codable, Identifiable, Hashable {
     var id: String = ""
     var name: String = ""
     var channels: [ChannelDTO] = []
+
+    init() {}
+    init(id: String, name: String, channels: [ChannelDTO] = []) {
+        self.id = id; self.name = name; self.channels = channels
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, channels }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let n = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        let i = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        name = n
+        id = i.isEmpty ? (n.isEmpty ? UUID().uuidString : "g_\(n)") : i
+        channels = (try? c.decodeIfPresent([ChannelDTO].self, forKey: .channels)) ?? []
+    }
 
     static func == (a: GroupDTO, b: GroupDTO) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -44,6 +82,29 @@ struct PlaylistDTO: Codable {
     var updated: String?
     var note: String?
     var groups: [GroupDTO] = []
+
+    init() {}
+    init(version: Int, updated: String? = nil, note: String? = nil, groups: [GroupDTO] = []) {
+        self.version = version; self.updated = updated
+        self.note = note; self.groups = groups
+    }
+
+    enum CodingKeys: String, CodingKey { case version, updated, note, groups }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let v = (try? c.decode(Int.self, forKey: .version)) ?? 0
+        if v > 0 {
+            version = v
+        } else if let s = try? c.decode(String.self, forKey: .version), let n = Int(s) {
+            version = n          // 有人手写 "97" 也不至于解不出来
+        } else {
+            version = 0
+        }
+        updated = try? c.decodeIfPresent(String.self, forKey: .updated)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        groups = (try? c.decodeIfPresent([GroupDTO].self, forKey: .groups)) ?? []
+    }
 }
 
 // MARK: - 清单仓库：内置一份 + 线上更新一份
@@ -55,12 +116,30 @@ enum SourceRepo {
         return p
     }
 
+    /// 包里那份清单读出来什么情况（设置页显示）。
+    /// v93 那次就是这里默默失败、退回 0，谁都看不出来。
+    static var lastBuiltinStatus: String {
+        get { UserDefaults.standard.string(forKey: "builtin.status") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "builtin.status") }
+    }
+
     static func builtin() -> PlaylistDTO {
-        guard let url = Bundle.main.url(forResource: "sources", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let p = decode(data) else {
+        func fail(_ why: String) -> PlaylistDTO {
+            lastBuiltinStatus = why
+            Diag.shared.add("包里清单不可用：\(why)")
             return PlaylistDTO(version: 0, updated: nil, note: nil, groups: [])
         }
+        guard let url = Bundle.main.url(forResource: "sources", withExtension: "json") else {
+            return fail("包里没找到 sources.json")
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            return fail("包里 sources.json 读不出来")
+        }
+        guard let p = decode(data) else {
+            return fail("包里清单解码失败（\(data.count) 字节）")
+        }
+        let total = p.groups.reduce(0) { $0 + $1.channels.count }
+        lastBuiltinStatus = "v\(p.version) · \(p.groups.count) 区 / \(total) 台 · \(data.count) 字节"
         return p
     }
 

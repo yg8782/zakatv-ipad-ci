@@ -695,6 +695,10 @@ struct SettingsSheet: View {
                         Spacer()
                         Text("v\(store.builtinVersion)").foregroundColor(.secondary)
                     }
+                    if !SourceRepo.lastBuiltinStatus.isEmpty {
+                        Text("包里清单：\(SourceRepo.lastBuiltinStatus)")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
+                    }
                     HStack {
                         Text("这份清单来自")
                         Spacer()
