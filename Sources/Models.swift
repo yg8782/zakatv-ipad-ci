@@ -100,7 +100,8 @@ enum SourceRepo {
             for addr in remoteURLs {
                 guard let url = URL(string: addr) else { continue }
                 var req = URLRequest(url: url)
-                req.timeoutInterval = 15
+                // 25 秒：联通/移动家宽到 CF 的链路高峰期很慢，15 秒经常拉不完 100KB
+                req.timeoutInterval = 25
                 req.cachePolicy = .reloadIgnoringLocalCacheData
                 req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
                 let scheme = url.scheme ?? "?"
