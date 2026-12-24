@@ -199,7 +199,7 @@ final class GwResolver {
         guard !b.isEmpty, let q = b.firstIndex(of: "?") else { return nil }
         let head = String(b[..<q])
         guard head.contains("yt_chan") else { return nil }
-        return URL(string: head + "?perPage=50&fields=key,base")
+        return URL(string: head + "?perPage=100&fields=key,base")
     }
 
     /// 最多等 seconds 秒的解析：切换台时不为了网关把用户挂在「正在找线路」上。

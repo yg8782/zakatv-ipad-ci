@@ -240,6 +240,12 @@ final class LiveStore: ObservableObject {
         // 不是拿那个动态入口去做 HTTP 探活 —— 入口回的是 302，一探就是「明确死」，
         // 整台进黑名单，起播时候选被过滤空 →「没有可用地址」。
         if let gw = ch.gw, !gw.isEmpty {
+            // YouTube 那 38 台走的是另一条路：进区时 warmYouTube() 一次批量签完全部直链。
+            // 这里再逐台问一遍等于 38 次重复请求（每台最多等 6 秒），进区就卡成一片。
+            // 缓存里有就算预热好，没有就交给批量预签，不在这里等。
+            if GwResolver.isYouTube(gw) {
+                return GwResolver.shared.cached(gw) != nil
+            }
             if GwResolver.shared.cached(gw) != nil { return true }
             if let u = await GwResolver.shared.resolveWithin(gw, seconds: 6.0) {
                 Diag.shared.add("预热解析 \(ch.name) · \(u)")
@@ -301,7 +307,11 @@ final class LiveStore: ObservableObject {
         // 万一进区那一刻批量预签还没回来（或者缓存在别处过期了），这里再补一次，
         // 免得这一下又退回「点开等解析」。单台也可以走同一个批量接口，回的是全表。
         if let gw = ch.gw, GwResolver.isYouTube(gw), GwResolver.shared.cached(gw) == nil {
-            GwResolver.shared.warm([gw])
+            // 既然要发一次批量请求，就把这个区缺的都补上（从收藏直接进来时也能一次签全）。
+            let want = (currentGroup?.channels ?? [ch])
+                .compactMap { $0.gw }
+                .filter { GwResolver.isYouTube($0) }
+            GwResolver.shared.warm(want.isEmpty ? [gw] : want)
         }
         switching = false
         gwDropped = false
