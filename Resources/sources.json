@@ -1,7 +1,7 @@
 {
- "version": 106,
+ "version": 107,
  "updated": "2026-12-24T05:41:52+08:00",
- "note": "v106：CCTV-16 换实测 1080p 25fps 满帧零错误源；辽宁都市/经济/北方/公共 按字节级丢包率重排网关并补省内网关兜底",
+ "note": "v107：中天新闻改走 YouTube 网关、下掉已成死源的中天综合；清掉 php.jdshipin / cfss.cc 等确认 0 字节的源",
  "groups": [
   {
    "id": "taiwan",
@@ -10,15 +10,9 @@
     {
      "id": "tw_cti",
      "name": "中天新闻",
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/ctinews/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测·LiTV中继(备)",
-       "ms": 2570
-      }
-     ]
+     "sources": [],
+     "gw": "yt|yt_cti%22&fields=base",
+     "note": "原台湾面板已下架这条，改走 YouTube 直播网关（yt_cti），需内置隧道"
     },
     {
      "id": "tw_ctv",
@@ -506,20 +500,6 @@
      ]
     },
     {
-     "id": "tw_cti_zonghe",
-     "name": "中天综合",
-     "group": "taiwan",
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/ctizhonghe/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "ms": 2820
-      }
-     ]
-    },
-    {
      "id": "tw_ebc_zonghe",
      "name": "东森综合",
      "group": "taiwan",
@@ -643,15 +623,9 @@
     {
      "id": "tw_cti_taiwan_news",
      "name": "中天新闻",
-     "sources": [
-      {
-       "url": "http://50.7.38.210:8072/ctinews/playlist.m3u8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测·LiTV中继(备)",
-       "ms": 2570
-      }
-     ]
+     "sources": [],
+     "gw": "yt|yt_cti%22&fields=base",
+     "note": "原台湾面板已下架这条，改走 YouTube 直播网关（yt_cti），需内置隧道"
     },
     {
      "id": "tw_ftvnews_taiwan_news",
@@ -1356,15 +1330,6 @@
        "label": "国内中转(慢)",
        "ms": 3000,
        "slow": true
-      },
-      {
-       "url": "http://cfss.cc/cdn/dy/cctv_video.flv",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3200
       }
      ]
     },
@@ -1681,15 +1646,6 @@
        "slow": true
       },
       {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv5",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 58900
-      },
-      {
        "url": "http://122.136.195.178:8085/hls/5/index.m3u8",
        "verified": true,
        "unicom": false,
@@ -1722,15 +1678,6 @@
        "label": "国内中转(慢)",
        "ms": 4700,
        "slow": true
-      },
-      {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv6",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3300
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.172:1234",
@@ -1795,15 +1742,6 @@
        "label": "国内中转(慢)",
        "ms": 4900,
        "slow": true
-      },
-      {
-       "url": "https://php.jdshipin.com/TVOD/iptv.php?id=cctv8",
-       "verified": true,
-       "unicom": false,
-       "label": "实测",
-       "tier": 0,
-       "noaudio": false,
-       "ms": 3600
       },
       {
        "url": "http://116.2.161.99:4010/rtp/232.0.0.173:1234",

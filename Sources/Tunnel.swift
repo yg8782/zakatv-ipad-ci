@@ -18,7 +18,6 @@ enum SsPool {
     static let password = "bba532be-4cb6-4dfd-9d10-4035335e8532"
     static let method = "chacha20-ietf-poly1305"
 
-    /// 台湾优先：台湾新闻的直播源在台湾，出口离源站最近
     static let nodes: [SsNode] = [
         SsNode(host: "tw03.network-cdn-gw-yd.net", port: 46613, label: "台湾3"),
         SsNode(host: "tw02.network-cdn-gw-yd.net", port: 46612, label: "台湾2"),
@@ -30,6 +29,29 @@ enum SsPool {
         SsNode(host: "jp01.network-cdn-gw-yd.net", port: 48821, label: "日本1"),
         SsNode(host: "usp01.network-cdn-gw-yd.net", port: 44416, label: "美国1"),
     ]
+
+    /// 按目标主机挑节点顺序（2026-12-24 逐节点实测，同一片记 bytes / 秒）。
+    ///
+    /// YouTube 分片（googlevideo 1.79MB）：tw1 1.84 ≈ tw2 1.82 ≈ tw4 1.82 ≈ hk3 1.81 ≈ hk1 1.75 > tw3 1.49 MB/s
+    /// 台湾龙华（Cloudflare 8.fast.hidns.vip 1.62MB / 4 秒一片 = 至少 3.2Mbps）：
+    ///   hk1 **2.17MB/s** > hk3 1.68 >> tw2 0.65 > tw4 0.59 > tw3 0.46 > tw1 0.13
+    /// 也就是说：YouTube 随便挑台湾都够，但龙华在台湾3 上只有 3.65Mbps，擦着 3.2Mbps 的线走高跷，
+    /// 台湾1 更是只有 1Mbps（必欠载）。所以强制出境的主机按「主机是谁」分两套顺序，别一锅端。
+    static func order(forHost host: String) -> [SsNode] {
+        let h = host.lowercased()
+        let isYT = h.contains("googlevideo") || h.contains("youtube") || h.contains("ytimg") || h.contains("ggpht")
+        let prefer = isYT
+            ? ["台湾2", "台湾4", "台湾1", "香港3", "香港1", "台湾3", "日本1", "台湾5", "美国1"]
+            : ["香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "日本1", "台湾5", "美国1"]
+        var out: [SsNode] = []
+        for label in prefer {
+            if let n = nodes.first(where: { $0.label == label }), !out.contains(where: { $0.label == label }) {
+                out.append(n)
+            }
+        }
+        for n in nodes where !out.contains(where: { $0.label == n.label }) { out.append(n) }
+        return out
+    }
 
     /// 节点域名走阿里云 GTM，公共 DNS 常常只回 CNAME（要 ECS 才有 A 记录）。
     /// 域名解析不出来时直接打这个实测通的入口，端口照节点自己的。
@@ -270,7 +292,8 @@ final class Tunnel {
 
     private(set) var port: UInt16 = 0
     private var listenFD: Int32 = -1
-    private var nodeIndex = 0
+    /// 连不上的节点：2 分钟内不再白等它的 3 秒握手（连不上就排到最后，不是永久拉黑）。
+    private var badUntil: [String: Date] = [:]
     private let lock = NSLock()
     private var session: URLSession?
     private var started = false
@@ -460,8 +483,8 @@ final class Tunnel {
         // 先回「连上了」，真正的上游延迟由播放器自己的缓冲吸收
         guard SsIO.writeAll(fd, Data([5, 0, 0, 1, 0, 0, 0, 0, 0, 0])) else { return }
 
-        guard let up = openTunnel(target) else {
-            Diag.shared.addThrottled("YouTube 隧道：节点都连不上（\(host)）", key: "tunnel-fail", seconds: 30)
+        guard let up = openTunnel(target, host: host) else {
+            Diag.shared.addThrottled("隧道：节点都连不上（\(host)）", key: "tunnel-fail", seconds: 30)
             return
         }
         handed = true
@@ -474,28 +497,38 @@ final class Tunnel {
         let reader: SsReader
     }
 
-    private func openTunnel(_ target: Data) -> Upstream? {
-        let nodes = SsPool.nodes
+    /// 按目标主机挑顺序打节点。
+    ///
+    /// 以前是一条道走到黑：第一个能连上的节点就锁死给所有主机用。
+    /// 结果 YouTube 锁在台湾3（1.49MB/s，够）没事，龙华也走台湾3（0.46MB/s）就卡在欠载线上。
+    /// 现在每个主机按自己那套顺序试，连不上的节点拉黑 2 分钟，不让它每次白等 3 秒。
+    private func openTunnel(_ target: Data, host: String) -> Upstream? {
+        let ordered = SsPool.order(forHost: host)
         lock.lock()
-        let base = nodeIndex
+        let now = Date()
+        let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
         lock.unlock()
+        let usable = ordered.filter { !dead.contains($0.label) } + ordered.filter { dead.contains($0.label) }
 
-        for i in 0..<nodes.count {
-            let node = nodes[(base + i) % nodes.count]
+        for node in usable {
             var fd = SsIO.connect(node.host, node.port, timeout: 3.0)
             if fd == nil {
                 fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 3.0)
             }
-            guard let conn = fd else { continue }
+            guard let conn = fd else {
+                lock.lock(); badUntil[node.label] = Date().addingTimeInterval(120); lock.unlock()
+                continue
+            }
 
             let w = SsWriter(password: SsPool.password)
             let r = SsReader(password: SsPool.password)
             guard SsIO.writeAll(conn, w.handshake(target)) else {
                 close(conn)
+                lock.lock(); badUntil[node.label] = Date().addingTimeInterval(120); lock.unlock()
                 continue
             }
-            lock.lock(); nodeIndex = (base + i) % nodes.count; lock.unlock()
-            Diag.shared.addThrottled("YouTube 隧道 · \(node.label)", key: "tunnel-node", seconds: 60)
+            lock.lock(); badUntil.removeValue(forKey: node.label); lock.unlock()
+            Diag.shared.addThrottled("隧道 · \(node.label) · \(host)", key: "tunnel-node", seconds: 60)
             return Upstream(fd: conn, writer: w, reader: r)
         }
         return nil
