@@ -43,6 +43,22 @@ final class PlaylistRelay {
     private(set) var port: UInt16 = 0
     private var listenFD: Int32 = -1
 
+    /// **正在跑着的裸流上游连接**：`relayID → 上游 socket fd`。
+    ///
+    /// 为什么必须自己记着：`serveRaw` 是阻塞在 `read()` 上等上游数据的。
+    /// 用户换台时内核关掉了自己那侧连接，可我们这边**根本不知道** ——
+    /// 只要旧台上游静默（不报错、也不给数据），这条连接就一直挂在面板那台机器上。
+    /// 2k 那批按「并发连接数」限流，于是切台时新连接先吃一个 509 → 被判「没数据」→ 自动跳，
+    /// 用户看到的就是「切台后第一条不通」「来回在第一第二条之间走」。
+    ///
+    /// 新台起播前把所有旧连接 `shutdown` 掉（见 `dropRawPipes`），
+    /// 阻塞的 `read()` 立刻返回，`serveRaw` 自己收尾 close —— 不用我们在这里 double close。
+    private var liveRaw: [String: Int32] = [:]
+
+    /// 被我们自己掐掉的裸流（换台）。`serveRaw` 的 read 返回之后要认得出这是「主动断开」，
+    /// 不能当成「上游断了」去重连 —— 否则掐一条换回三条，比不掐更糟。
+    private var killedRaw: Set<String> = []
+
     /// 每个清单的滚动窗口
     ///
     /// **对齐靠源站自己的 `#EXT-X-MEDIA-SEQUENCE`，不靠地址去重。**
@@ -357,6 +373,64 @@ final class PlaylistRelay {
             }
         }
         return id
+    }
+
+    /// 新台起播前调用：把所有还在跑的裸流上游连接掐掉。
+    ///
+    /// 用 `shutdown(SHUT_RDWR)` 而不是 `close`：这些 fd 正被 `serveRaw` 的阻塞 `read()` 拿着，
+    /// 我们在这里 close 会和它自己的收尾 close 撞成 double close（可能顺手关掉别的线程新开的 fd）。
+    /// shutdown 只让那条连接立刻返回，close 仍由它的持有者做。
+    func dropRawPipes(reason: String) {
+        lock.lock()
+        let fds = Array(liveRaw.values)
+        for id in liveRaw.keys { killedRaw.insert(id) }
+        liveRaw.removeAll()
+        // **持锁 shutdown**：这是为了和 `closeRaw`（先出表、再 close）互斥。
+        // 放到锁外就有个毫秒级空隙 —— 那边刚 close、这边快照里还留着那个 fd 号，
+        // 而这个号可能已经被新连接复用了，一换台就把别人的连接掐死。
+        // shutdown 是本地内核调用（微秒级、不阻塞），持锁做没有代价。
+        for fd in fds { _ = shutdown(fd, SHUT_RDWR) }
+        lock.unlock()
+        guard !fds.isEmpty else { return }
+        Diag.shared.addThrottled("换台：已主动断开 \(fds.count) 条旧裸流连接（\(reason)）",
+                                 key: "raw.drop", seconds: 10)
+    }
+
+    /// 这条裸流是不是被我们主动掐掉的（是 → 别再续接）
+    private func rawWasKilled(_ rid: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return killedRaw.contains(rid)
+    }
+
+    private func noteRawLive(_ rid: String, _ fd: Int32) {
+        lock.lock()
+        liveRaw[rid] = fd
+        lock.unlock()
+    }
+
+    /// 一次裸流转发开始（不是续接）：清掉上一次留下的「主动断开」标记
+    private func beginRawServe(_ rid: String) {
+        lock.lock()
+        killedRaw.remove(rid)
+        lock.unlock()
+    }
+
+    /// **关上游 socket 的唯一入口。**
+    /// 必须「先出表、再 close」：表里留着一个已经 close 的 fd，
+    /// 换台时 `dropRawPipes` 就会去 shutdown 它 —— 而那个 fd 号可能已经被
+    /// 别的线程的新连接复用了，等于一换台就把别人的连接掐死。
+    private func closeRaw(_ rid: String, _ fd: Int32) {
+        lock.lock()
+        if liveRaw[rid] == fd { liveRaw.removeValue(forKey: rid) }
+        lock.unlock()
+        close(fd)
+    }
+
+    private func clearRawLive(_ rid: String) {
+        lock.lock()
+        liveRaw.removeValue(forKey: rid)
+        killedRaw.remove(rid)
+        lock.unlock()
     }
 
     var relayedCount: Int {
@@ -873,6 +947,8 @@ final class PlaylistRelay {
     /// 解码器就重置一次 → `Invalid audio PTS` / `Audio/Video desynchronisation` / 花屏。
     /// 现在断了由我们续，内核看到的是一条不断的长流。
     private func serveRaw(_ fd: Int32, id: String) {
+        defer { clearRawLive(id) }
+        beginRawServe(id)
         lock.lock()
         let up = upstream[id]
         lock.unlock()
@@ -1021,17 +1097,19 @@ final class PlaylistRelay {
         // kstv 那批：上游每 6~7 秒断一次，续接后要对缝（见 TsStitcher）。
         // 台湾那批走节点的不断流，直连那批才需要。
         let stitcher: TsStitcher? = (!viaTunnel && AppConfig.isRawRelayHost(host)) ? TsStitcher() : nil
+        // 记着这条上游连接：换台时由 dropRawPipes 主动掐掉，别让它替下一台占住面板配额
+        noteRawLive(id, start.0.fd)
 
         let outHead = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n"
             + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         guard SsIO.writeAll(fd, Data(outHead.utf8)) else {
-            close(start.0.fd)
+            closeRaw(id, start.0.fd)
             return
         }
         if !start.1.isEmpty {
             stitcher?.passthrough(start.1)
             if !SsIO.writeAll(fd, start.1) {
-                close(start.0.fd)
+                closeRaw(id, start.0.fd)
                 return
             }
         }
@@ -1067,12 +1145,15 @@ final class PlaylistRelay {
                 }
                 if out.isEmpty { continue }
                 if !SsIO.writeAll(fd, out) {   // 内核那头断开（换台/退出）立刻收摊
-                    close(c.fd)
+                    closeRaw(id, c.fd)
                     return
                 }
             }
             // 上游结束：这条连接先收好，再决定续不续
-            close(c.fd)
+            closeRaw(id, c.fd)
+            // 换台时被我们主动掐的：立刻收摊。绝不能当成「上游断了」去重连 ——
+            // 那样旧台会立刻重新占住面板一条连接，下一台照样吃 509。
+            if rawWasKilled(id) { return }
             if reconnects >= maxReconnect { break }
             reconnects += 1
             usleep(useconds_t(viaTunnel ? 300_000 : 150_000))
@@ -1099,18 +1180,25 @@ final class PlaylistRelay {
                                              key: "raw.seam.\(host):\(port)", seconds: 20)
                 }
                 if !head.isEmpty, !SsIO.writeAll(fd, head) {
-                    close(got.0.fd)
+                    closeRaw(id, got.0.fd)
                     return
                 }
             } else if !got.1.isEmpty, !SsIO.writeAll(fd, got.1) {
-                close(got.0.fd)
+                closeRaw(id, got.0.fd)
                 return
             }
             cur = got.0
+            noteRawLive(id, got.0.fd)
+            // 新连接刚开好、还没登记的那一小会儿正好撞上换台：这条必须立刻丢，
+            // 否则它会替旧台继续占着面板连接（下一台照样吃 509）。
+            if rawWasKilled(id) {
+                closeRaw(id, got.0.fd)
+                return
+            }
             Diag.shared.addThrottled("裸流上游断开，已续接 · \(host):\(port) · 第 \(reconnects) 次",
                                      key: "raw.stitch.\(host)", seconds: 60)
         }
-        if let left = cur { close(left.fd) }
+        if let left = cur { closeRaw(id, left.fd) }
     }
 
     /// 把 Location（可能是相对路径）解析成绝对 URL —— 续接和 302 跟随都要用

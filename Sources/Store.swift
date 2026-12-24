@@ -694,7 +694,16 @@ final class LiveStore: ObservableObject {
             }
         }
         skipSources = 0
-        Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
+        // 两个数不是一回事，别混着报：
+        // `urls` 是这一轮真要试的候选（已去掉死源/点播清单），
+        // `canon` 是这台清单原本有多少条源（界面「第 x/y 条」的 y 用它，换源游标也按它走）。
+        // 以前只报 urls.count，用户看到「6 条候选线路」，下一行却是「第 1/7 条」——
+        // 排查换源问题的时候这两个数打架，很容易被当成 bug 追半天。
+        if urls.count == canon.count {
+            Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路")
+        } else {
+            Diag.shared.add("\(ch.name)：\(urls.count) 条候选线路（清单 \(canon.count) 条，\(canon.count - urls.count) 条这轮不用）")
+        }
 
         // 已验证线路的台：起播不等探活（用户要的就是 0.2 秒出画面），
         // 但后台同时把**其余候选**并行探一遍。那条一死，剩下的顺序已经排好，直接接上。
@@ -762,6 +771,10 @@ final class LiveStore: ObservableObject {
                     }
                 }
                 if gen != playGen { return }
+                // 换台/换源：先把上一条裸流的上游连接主动掐掉。
+                // 2k 那批按并发连接数限流，旧连接只要静默挂着就一直占着配额，
+                // 切过去第一条必吃 509 → 被判「没数据」→ 自动跳，用户看到的是「切台后第一条不通」。
+                PlaylistRelay.shared.dropRawPipes(reason: "起播 \(ch.name)")
                 status = "第 \(pos)/\(sourceCount) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
                 // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
@@ -880,6 +893,7 @@ final class LiveStore: ObservableObject {
             if let fresh = await GwResolver.shared.resolveWithin(gw, seconds: 5) {
                 if gen != playGen { return }
                 Fast.shared.clearBads(for: ch.id)
+                PlaylistRelay.shared.dropRawPipes(reason: "网关重问 \(ch.name)")
                 engine.load(url: fresh)
                 let w = await waitFirstFrame(gen, url: fresh, timeout: 7.0, quickProbe: true)
                 if gen != playGen { return }
