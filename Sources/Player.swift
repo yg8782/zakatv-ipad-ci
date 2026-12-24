@@ -258,17 +258,23 @@ final class MPVEngine: ObservableObject {
         // 看着就是「播十秒卡一下」。现在给 15 秒（两到三片），
         // 并且起播先攒够 2 秒再开声，而不是边下边播。
         mpv_set_option_string(h, "cache", "yes")
-        mpv_set_option_string(h, "cache-secs", "15")
-        mpv_set_option_string(h, "demuxer-max-bytes", "96MiB")
-        mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB")
-        mpv_set_option_string(h, "demuxer-readahead-secs", "15")
+        // 15 → 30 秒（**2026-12-24**）：台湾/欧美那两片区分片 10 秒、2~3MB，
+        // 15 秒只等于一片半，跨境单流一抖就欠载 → `paused-for-cache` → 用户说的
+        // 「播一播卡住、过会儿又自己好」。给到 30 秒（三片）才有抗抖的余量。
+        mpv_set_option_string(h, "cache-secs", "30")
+        // 缓冲掉下去之后**恢复的门槛**要低，否则攒回 15 秒才继续播 = 一停十几秒。
+        // 4 秒：抖完立刻接着走，观感是「顿一下」，不是「卡住半天」。
+        mpv_set_option_string(h, "min-cache-secs", "4")
+        mpv_set_option_string(h, "demuxer-max-bytes", "192MiB")
+        mpv_set_option_string(h, "demuxer-max-back-bytes", "24MiB")
+        mpv_set_option_string(h, "demuxer-readahead-secs", "30")
         mpv_set_option_string(h, "demuxer-seekable-cache", "yes")
         mpv_set_option_string(h, "cache-pause-initial", "yes")
         // 缓冲掉下去时内核会先停一下等数据。**等多久很要命**：以前给 2 秒，
         // 网络抖一下它就停 2 秒再走 —— 用户体感就是「播着卡顿一下、然后自己好了」，
         // 而且所有区所有台都一样（这是播放器通用路径，跟源无关）。
         // 压到 0.5 秒：够它攒回一点缓冲，又不会明显停顿。
-        mpv_set_option_string(h, "cache-pause-wait", "0.5")
+        mpv_set_option_string(h, "cache-pause-wait", "0.3")
 
         // **这条是「播十秒重播同一段」的根治**。
         // ffmpeg 的 hls 解复用默认从「清单倒数第 3 片」起播（live_start_index=-3）。
@@ -544,9 +550,11 @@ final class MPVEngine: ObservableObject {
             self.setProp("hwdec", raw ? "no" : "videotoolbox")
             if raw {
                 self.setProp("demuxer-lavf-format", "mpegts")
-                // 这批 /rtp/ 源实测 10 秒只解出 78 帧（应 250 帧），TS 包本身是残的。
-                // discardcorrupt：坏包直接丢，别喂给解码器 —— 宁可偶尔跳一下，也不要满屏绿块。
-                self.setProp("demuxer-lavf-o", "fflags=+discardcorrupt")
+                // **这里曾经挂过 `fflags=+discardcorrupt`，现在删掉**（2026-12-24 实测推翻）：
+                // 同一路辽宁裸流 20 秒对比 —— 不加 239 帧，加了只剩 45 帧。
+                // 原因：discardcorrupt 会把整个坏 GOP 判死丢掉，然后干等下一个关键帧，
+                // 而这条流恰好每个 GOP 都带坏包 —— 于是「每几秒冻 1 秒」变得更狠。
+                // 宁可让解码器带着坏帧往前糊一块，也不要大面积跳秒。
                 // 实测这批组播代理推的流在丢包：8 秒只解出 2~6 帧，满屏
                 // `co located POCs unavailable` / `intra4x4 mode -1` / `bytestream -7`。
                 // 解码器碰到坏宏块会反复重试整帧，越重试越卡 —— 用户看到的就是
@@ -559,6 +567,8 @@ final class MPVEngine: ObservableObject {
                 self.setProp("vd-lavc-fast", "yes")
                 // 软解多给几路线程：坏帧不会堵住整条解码队列
                 self.setProp("vd-lavc-threads", "4")
+                // 上一个台若是 HLS，残留的是 hls 专用选项；套到 mpegts 上会报 invalid option。
+                self.setProp("demuxer-lavf-o", "")
             } else {
                 // 这里**绝对不能**写 "auto"：mpv 只认具体格式名（flv/mpegts/hls…），
                 // "auto" 不是合法格式名，内核会报 `lavf: Unknown lavf format auto`

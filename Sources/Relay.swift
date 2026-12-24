@@ -97,6 +97,11 @@ final class PlaylistRelay {
     private static let segKeepBytes = 40 * 1024 * 1024
     private static let segTotalBytes = 64 * 1024 * 1024
 
+    /// 正在后台抢的那几片（`id#seq`）。同一片只抢一次，别让重试把它堆成雪崩。
+    private var prefetching: Set<String> = []
+    private static let prefetchQueue = DispatchQueue(label: "zaka.relay.prefetch",
+                                                     qos: .utility, attributes: .concurrent)
+
     /// 窗口上限：按「时间」而不是「片数」定。
     ///
     /// 以前固定 12 片。片长 5 秒时就是 60 秒的窗口 —— 源站一般只留 15~30 秒，
@@ -579,6 +584,8 @@ final class PlaylistRelay {
             let body = c.body
             lock.unlock()
             reply(fd, 200, "video/mp2t", body)
+            // 这一片是本地命中，播放器马上会要下一片 —— 现在就去把下一片抢下来。
+            prefetchNext(id: id, after: seqNo)
             return
         }
         let upStr = segURL[id]?[seqNo]
@@ -667,6 +674,65 @@ final class PlaylistRelay {
         lock.unlock()
 
         reply(fd, 200, "video/mp2t", res.body)
+
+        // 当前片刚落地，趁播放器还在播它，把下一片先抢到内存里。
+        prefetchNext(id: id, after: seqNo)
+    }
+
+    /// 抢先取下一片（治台湾区/欧美区「播一播卡一下」）。
+    ///
+    /// 那两片区分片都是 10 秒、2~3MB（≈2 Mbps），但跨境单流吞吐一直在抖：
+    /// 内核手里的缓冲就一两片，抖一下立刻欠载 → `paused-for-cache` →
+    /// 用户看到的就是「播一播卡住，过会儿又自己好」。
+    ///
+    /// 中继多抢一片放在本地内存：下一次抖动被这片挡掉，播放器来要时直接命中，
+    /// 从 loopback 读几乎是零延迟。代价是每台多占一片内存（2~3MB），
+    /// 有跨台 64MB 硬顶 + 单台 40MB 上限兜着，不会像 1.9.6 那样把进程撑爆。
+    ///
+    /// 三条纪律：
+    /// 1. 只抢「下一片」，不贪多 —— 抢多了就是跟正在播的那片抢跨境带宽，反而更卡。
+    /// 2. 抢失败**不判死源**（markFailId 不在这条路上），预取是加分项，不该影响选源。
+    /// 3. 全程后台线程 + 同一片去重，绝不阻塞内核的请求。
+    private func prefetchNext(id: String, after seq: Int) {
+        lock.lock()
+        guard let nextStr = segURL[id]?[seq + 1], let nextURL = URL(string: nextStr) else {
+            lock.unlock(); return
+        }
+        if let c = segBody[id]?[seq + 1], Date().timeIntervalSince(c.at) < 30 {
+            lock.unlock(); return
+        }
+        let key = "\(id)#\(seq + 1)"
+        // 同时在飞的预取封顶 8 条：多台同时切台时不至于把本地网络打满。
+        guard !prefetching.contains(key), prefetching.count < 8 else { lock.unlock(); return }
+        prefetching.insert(key)
+        let host = Self.memoGet(nextURL)
+        lock.unlock()
+
+        Self.prefetchQueue.async { [weak self] in
+            guard let self else { return }
+            var got: Data?
+            // 走协议记忆：该主机记住了哪个协议/端口能通，就先按那条打，节省一轮白等。
+            var target = nextURL
+            if let h = host, let (sch, port) = Self.memoParse(h),
+               let alt = Self.variant(nextURL, scheme: sch, port: port) { target = alt }
+            let r = self.fetchSegment(target, budget: Date().addingTimeInterval(15))
+            if (200..<400).contains(r.status), !r.body.isEmpty {
+                got = r.body
+            } else if let alt = Self.otherScheme(nextURL) {
+                let r2 = self.fetchSegment(alt, budget: Date().addingTimeInterval(12))
+                if (200..<400).contains(r2.status), !r2.body.isEmpty { got = r2.body }
+            }
+
+            self.lock.lock()
+            self.prefetching.remove(key)
+            if let body = got, self.segURL[id]?[seq + 1] != nil {
+                var m = self.segBody[id] ?? [:]
+                m[seq + 1] = SegBody(at: Date(), body: body)
+                self.segBody[id] = m
+                Self.trimSegmentCache(&self.segBody)
+            }
+            self.lock.unlock()
+        }
     }
 
     /// 跨台合计的分片缓存封顶（必须在持有 lock 时调用）。
