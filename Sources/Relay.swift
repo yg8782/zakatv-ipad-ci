@@ -323,29 +323,36 @@ final class PlaylistRelay {
     /// **同一个源地址永远回同一个 id** —— 重载/重连时上游状态和滚动窗口才不会丢。
     func wrap(_ url: String) -> String {
         guard port != 0, Self.needsRelay(url) else { return url }
+        let id = relayID(for: url)
+        // 裸流（.ts）如果是「只对台湾 IP 开放」的那批（125.227.210.55），
+        // 内核自己连一定超时 —— 必须由中继经本地 SOCKS 把字节流整条搬回来。
+        // 判据用 isForcedHost：站点配置下发的那张表，改配置就能增删，不用重装 App。
+        if Net.isRaw(url), let h = URL(string: url)?.host, Tunnel.shared.isForcedHost(h) {
+            return "http://127.0.0.1:\(port)/raw/\(id)"
+        }
+        return "http://127.0.0.1:\(port)/pl/\(id)"
+    }
+
+    private func relayID(for url: String) -> String {
         lock.lock()
-        let id: String
-        if let exist = idByURL[url] {
-            id = exist
-        } else {
-            seq += 1
-            id = String(seq, radix: 36)
-            idByURL[url] = id
-            upstream[id] = url
-            order.append(id)
-            // 只留最近 400 条（一条直播的列表会被反复刷新，留够就不能把在播的那条挤掉）
-            while order.count > 400 {
-                let old = order.removeFirst()
-                if let u = upstream.removeValue(forKey: old) {
-                    idByURL.removeValue(forKey: u)
-                    rolling.removeValue(forKey: old)
-                    segURL.removeValue(forKey: old)
-                    segBody.removeValue(forKey: old)
-                }
+        defer { lock.unlock() }
+        if let exist = idByURL[url] { return exist }
+        seq += 1
+        let id = String(seq, radix: 36)
+        idByURL[url] = id
+        upstream[id] = url
+        order.append(id)
+        // 只留最近 400 条（一条直播的列表会被反复刷新，留够就不能把在播的那条挤掉）
+        while order.count > 400 {
+            let old = order.removeFirst()
+            if let u = upstream.removeValue(forKey: old) {
+                idByURL.removeValue(forKey: u)
+                rolling.removeValue(forKey: old)
+                segURL.removeValue(forKey: old)
+                segBody.removeValue(forKey: old)
             }
         }
-        lock.unlock()
-        return "http://127.0.0.1:\(port)/pl/\(id)"
+        return id
     }
 
     var relayedCount: Int {
@@ -359,6 +366,10 @@ final class PlaylistRelay {
         // 解析接口（YouTube 那条 JSON 查询地址）不是清单也不是流：进中继只会白绕一圈，
         // 中继还会把非清单响应 302 回原地址，内核跟着去拉 JSON。
         if GwResolver.isGatewayEndpoint(url) { return false }
+        // 走隧道的主机（站点配置 `tunnel_hosts` 下发的，见 AppConfig）：
+        // 这批地址直连是被运营商/源站掐死的，裸流尤其不能交回内核 ——
+        // 内核是直连的，隧道只挂在 App 自己身上，所以必须进中继由我们转。
+        if let h = URL(string: url)?.host, Tunnel.shared.isForcedHost(h) { return true }
         if u.contains("m3u8") || u.contains(".m3u") || u.contains("of-4gtv") || u.contains("playlist") {
             return true
         }
@@ -452,6 +463,12 @@ final class PlaylistRelay {
             return
         }
         let path = String(parts[1])
+        // 走隧道的裸流：整条字节流转发（见 wrap / serveRaw）
+        if path.hasPrefix("/raw/") {
+            let rid = String(path.dropFirst(5).split(separator: "?").first ?? "")
+            serveRaw(fd, id: rid)
+            return
+        }
         // 分片走 /sg/<id>/<源站序号>；清单还是 /pl/<id>
         if path.hasPrefix("/sg/") {
             let rest = String(path.dropFirst(4)).split(separator: "?").first.map(String.init) ?? ""
@@ -779,6 +796,115 @@ final class PlaylistRelay {
         }
         lock.unlock()
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
+    }
+
+    // MARK: - 裸流转发（只对台湾 IP 开放的那批）
+
+    /// 内核拿到的是一条 `http://127.0.0.1:port/raw/<id>`，真正的字节由这里经本地 SOCKS 搬回来。
+    ///
+    /// 为什么必须绕这一圈：mpv 是直连的，App 的隧道只作用于「App 自己发起的请求」。
+    /// 台湾那 3 台（奧視2/3、Sex girl）的端口只对台湾 IP 开放，直连永远超时，
+    /// 唯一能通的路就是用户在台湾的节点 —— 借 SOCKS 把整条 TS 流拉回来再喂给内核。
+    private func serveRaw(_ fd: Int32, id: String) {
+        lock.lock()
+        let up = upstream[id]
+        lock.unlock()
+        guard let up, let u = URL(string: up), let host = u.host else {
+            reply(fd, 404, "text/plain", Data("gone".utf8))
+            return
+        }
+        let port = UInt16(u.port ?? 80)
+        let sp = Tunnel.shared.port
+        // 隧道没起来：退回直连（至少不比以前差，失败由上层换源）
+        guard sp != 0 else {
+            replyRedirect(fd, up)
+            return
+        }
+        guard let s = SsIO.connect("127.0.0.1", sp, timeout: 3) else {
+            reply(fd, 502, "text/plain", Data("socks".utf8))
+            return
+        }
+        defer { close(s) }
+        SsIO.setNoSigPipe(s)
+        SsIO.setReadTimeout(s, 10)
+
+        // SOCKS5：无认证 + CONNECT
+        guard SsIO.writeAll(s, Data([5, 1, 0])),
+              let greet = SsIO.readExactly(s, 2), greet[0] == 5, greet[1] == 0 else {
+            Diag.shared.addThrottled("裸流转发：隧道握手失败 · \(host)",
+                                     key: "raw.socks.\(host)", seconds: 60)
+            reply(fd, 502, "text/plain", Data("socks".utf8))
+            return
+        }
+        var req = Data([5, 1, 0])
+        let hb = Data(host.utf8)
+        guard hb.count <= 255 else {
+            reply(fd, 502, "text/plain", Data("host".utf8))
+            return
+        }
+        req.append(3); req.append(UInt8(hb.count)); req.append(hb)
+        req.append(UInt8(port >> 8)); req.append(UInt8(port & 0xff))
+        guard SsIO.writeAll(s, req),
+              let rep = SsIO.readExactly(s, 4), rep[1] == 0 else {
+            Diag.shared.addThrottled("裸流转发：节点连不上 · \(host):\(port)",
+                                     key: "raw.conn.\(host)", seconds: 60)
+            reply(fd, 502, "text/plain", Data("conn".utf8))
+            return
+        }
+        switch rep[3] {
+        case 1: _ = SsIO.readExactly(s, 6)
+        case 3:
+            if let l = SsIO.readExactly(s, 1) { _ = SsIO.readExactly(s, Int(l[0]) + 2) }
+        default: _ = SsIO.readExactly(s, 18)
+        }
+
+        // HTTP/1.0：源站就不会用 chunked，返回的字节可以原样转给内核
+        let pathq = u.path.isEmpty ? "/" : u.path
+        let query = u.query.map { "?" + $0 } ?? ""
+        let get = "GET \(pathq)\(query) HTTP/1.0\r\nHost: \(host)\r\n"
+            + "User-Agent: ZakaTV-iPad/1.0\r\nConnection: close\r\n\r\n"
+        guard SsIO.writeAll(s, Data(get.utf8)) else {
+            reply(fd, 502, "text/plain", Data("get".utf8))
+            return
+        }
+
+        // 等响应头：200/206 才算通；别的一律 502，让上层立刻换下一条
+        var buf = Data()
+        let sepMark = Data("\r\n\r\n".utf8)
+        while buf.range(of: sepMark) == nil {
+            guard let d = SsIO.readSome(s, max: 4096), !d.isEmpty else { break }
+            buf.append(d)
+            if buf.count > 16384 { break }
+        }
+        guard let sep = buf.range(of: sepMark) else {
+            Diag.shared.addThrottled("裸流转发：上游没回数据 · \(host):\(port)",
+                                     key: "raw.empty.\(host)", seconds: 60)
+            reply(fd, 502, "text/plain", Data("empty".utf8))
+            return
+        }
+        let head = String(data: buf[..<sep.lowerBound], encoding: .utf8) ?? ""
+        let statusLine = head.split(separator: "\r\n").first.map(String.init) ?? ""
+        let code = statusLine.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
+        guard code == 200 || code == 206 else {
+            Diag.shared.addThrottled("裸流转发：上游 \(code) · \(host):\(port)",
+                                     key: "raw.code.\(host)", seconds: 60)
+            reply(fd, 502, "text/plain", Data("upstream".utf8))
+            return
+        }
+
+        // 流式转发：不写 Content-Length，靠 close 收尾
+        let outHead = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n"
+            + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        guard SsIO.writeAll(fd, Data(outHead.utf8)) else { return }
+        let rest = buf[buf.index(sep.lowerBound, offsetBy: 4)...]
+        if !rest.isEmpty, !SsIO.writeAll(fd, Data(rest)) { return }
+        Diag.shared.addThrottled("裸流转发已接通 · \(host):\(port)（经你的节点）",
+                                 key: "raw.ok.\(host)", seconds: 300)
+        while true {
+            guard let d = SsIO.readSome(s, max: 65536), !d.isEmpty else { break }
+            // 内核那头断开（换台/退出）立刻收摊，别在这儿空转
+            if !SsIO.writeAll(fd, d) { break }
+        }
     }
 
     // MARK: - 分片代理（治「跳片 → 音画失步」）

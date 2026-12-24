@@ -3,7 +3,8 @@
  "site": "https://zakatv-src.web.zaka.live",
  "tunnel_hosts": [
   "8.fast.hidns.vip",
-  "cdn.qd.je"
+  "cdn.qd.je",
+  "125.227.210.55"
  ],
  "gw_yt": "https://zakatv-yt-probe-x7k2.web.zaka.live/api/collections/yt_chan/records?filter=key=%22"
 }

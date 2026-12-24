@@ -104,7 +104,14 @@ final class Fast {
         speed = speed.filter { now - $0.value.at < speedTTL }
         bad = bad.filter {
             guard !Net.isDynamic($0.key) else { return false }
-            let ttl = ($0.value.kind == "quality") ? badQTTL : badTTL
+            // "probe" = 只被「端口快探」判过，不是内核真报错：8 分钟就放它再来，
+            // 不能让它顶替真死源的 25 分钟
+            let ttl: Double
+            switch $0.value.kind {
+            case "quality": ttl = badQTTL
+            case "probe": ttl = 8 * 60
+            default: ttl = badTTL
+            }
             return now - $0.value.at < ttl
         }
         if ok.count + bad.count + thin.count + speed.count != before { save() }

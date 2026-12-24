@@ -729,13 +729,22 @@ final class LiveStore: ObservableObject {
                 // 裸流先 TCP 快探一次端口（0.6 秒）：家宽那批死地址是直接连不上，
                 // 端口不通立刻换下一条，不交给内核干等（以前每条死源白等 4 秒）
                 if Net.isRaw(url) {
-                    let open = await Net.portOpen(url, timeout: 0.6)
-                    if gen != playGen { return }
-                    if !open {
-                        Fast.shared.markBad(ch.id, url)
-                        status = "第 \(pos)/\(sourceCount) 条端口不通 · 换下一条"
-                        Diag.shared.add("\(ch.name)：裸流端口不通（第 \(pos)/\(sourceCount) 条）→ 换下一条")
-                        break
+                    // 走隧道的主机（只对台湾 IP 开放的那批）：直连探端口永远是「不通」，
+                    // 探一次等于自己把这台判死。直接交给中继，由中继经本地 SOCKS 连。
+                    let viaTunnel = URL(string: url)?.host.map { Tunnel.shared.isForcedHost($0) } ?? false
+                    if !viaTunnel {
+                        // 0.6 秒对跨洋的裸流太紧：实测连上后第一个字节就要 0.8 秒，
+                        // 家宽抖动一下必然超时，然后被写进 25 分钟黑名单 —— 表现就是「点这台点不到」。
+                        let open = await Net.portOpen(url, timeout: 2.0)
+                        if gen != playGen { return }
+                        if !open {
+                            // 只记 8 分钟（kind: probe），不当成「源死了」：
+                            // 一次端口快探说明不了源真死，成人线只给 1~2 路连接时尤其会误判。
+                            Fast.shared.markBad(ch.id, url, kind: "probe")
+                            status = "第 \(pos)/\(sourceCount) 条端口不通 · 换下一条"
+                            Diag.shared.add("\(ch.name)：裸流端口不通（第 \(pos)/\(sourceCount) 条）→ 换下一条")
+                            break
+                        }
                     }
                 }
                 if gen != playGen { return }
