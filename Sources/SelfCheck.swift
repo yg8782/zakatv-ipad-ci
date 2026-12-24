@@ -61,14 +61,50 @@ enum SelfCheck {
 
     // MARK: - 单个地址体检
 
-    private static func makeSession() -> URLSession {
+    private static func makeSession(tunnel: Bool = false) -> URLSession {
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 6
-        c.timeoutIntervalForResource = 9
+        if tunnel {
+            // 走节点的那几条线路是跨境的，6 秒不够（实测台湾节点拉清单 0.3~4 秒）
+            c.timeoutIntervalForRequest = 9
+            c.timeoutIntervalForResource = 14
+            if let p = Tunnel.shared.proxiedSession, Tunnel.shared.port != 0 {
+                _ = p
+                c.connectionProxyDictionary = [
+                    "SOCKSEnable": 1,
+                    "SOCKSProxy": "127.0.0.1",
+                    "SOCKSPort": Int(Tunnel.shared.port),
+                ] as [AnyHashable: Any]
+            }
+        } else {
+            c.timeoutIntervalForRequest = 6
+            c.timeoutIntervalForResource = 9
+        }
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
         c.httpMaximumConnectionsPerHost = 2
         return URLSession(configuration: c)
+    }
+
+    private static let sessLock = NSLock()
+    private static var directSess: URLSession?
+    private static var tunnelSess: URLSession?
+
+    /// 按地址选出口：需要出境的（YouTube / 直连已被证实不通的主机）走节点。
+    /// 自检必须和真播放走同一条路，否则「自检说不通、点开能播」这种假报告没意义。
+    private static func session(for raw: String) -> URLSession {
+        let needTunnel = Tunnel.shared.shouldProxy(raw)
+        sessLock.lock()
+        defer { sessLock.unlock() }
+        if needTunnel {
+            if let s = tunnelSess { return s }
+            let s = makeSession(tunnel: true)
+            tunnelSess = s
+            return s
+        }
+        if let s = directSess { return s }
+        let s = makeSession()
+        directSess = s
+        return s
     }
 
     /// 只读前若干字节就断开 —— 直播裸流是无限的，绝不能整个读完。
@@ -88,24 +124,35 @@ enum SelfCheck {
         return (h?.statusCode ?? 0, h?.url ?? u, data)
     }
 
-    /// 清单里第一个分片的地址（相对地址按最终地址补全，和真播放完全一致）
-    private static func firstSegment(_ text: String, base: URL) -> String? {
+    /// 清单里最后几个分片的绝对地址（按最终地址补全，和真播放完全一致）。
+    ///
+    /// 为什么验尾巴、不验开头：有一类源站只保留最新的几片，清单里却仍列着 30 片
+    /// —— 大立电视台实测（2026-12-24）：第一片 177231.ts 回 404，最后 8 片 177262~177269
+    /// 全部 200、4.7MB。播放器是从 live edge 起播的，验开头等于「拿一片已经被删的」
+    /// 去判整台死刑，报告就成了「清单通但分片拉不到」，而它其实能播。
+    private static func liveSegments(_ text: String, base: URL, take: Int = 2) -> [String] {
+        var out: [String] = []
         for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let t = raw.trimmingCharacters(in: .whitespaces)
             if t.isEmpty || t.hasPrefix("#") { continue }
-            if let abs = URL(string: t, relativeTo: base)?.absoluteURL.absoluteString { return abs }
-            return t
+            if let abs = URL(string: t, relativeTo: base)?.absoluteURL.absoluteString {
+                out.append(abs)
+            } else {
+                out.append(t)
+            }
         }
-        return nil
+        return Array(out.suffix(take))
     }
 
-    private static func probe(_ raw: String, session: URLSession) async -> (Verdict, String, Int) {
+    private static func probe(_ raw: String) async -> (Verdict, String, Int) {
         guard let u = URL(string: raw), u.host != nil else { return (.bad, raw, 0) }
+        // 出口按地址选：YouTube / 已被证实直连不通的主机走节点，其余直连
+        let sess = session(for: raw)
         let t0 = Date()
         func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
 
         do {
-            let (code, finalURL, data) = try await fetchHead(u, session: session, maxBytes: 48 * 1024)
+            let (code, finalURL, data) = try await fetchHead(u, session: sess, maxBytes: 48 * 1024)
             let took = ms()
 
             if code == 403 { return (.forbid, "HTTP 403 · \(finalURL.host ?? "-")", took) }
@@ -121,19 +168,30 @@ enum SelfCheck {
                     return !t.isEmpty && !t.hasPrefix("#")
                 }.count
                 guard segCount > 0 else { return (.vod, "清单里一个分片都没有", took) }
-                guard let seg = firstSegment(text, base: finalURL), let su = URL(string: seg) else {
+                guard let segs = liveSegments(text, base: finalURL, take: 2).reversed().first,
+                      let su = URL(string: segs) else {
                     return (.segDead, "分片地址补不出来", took)
                 }
-                // 分片单独验一次：清单 200 但分片 403/404 的源，点开就是黑等一整轮
-                do {
-                    let (sc, _, sd) = try await fetchHead(su, session: session, maxBytes: 4096)
-                    if (200..<400).contains(sc), !sd.isEmpty {
-                        return (.ok, "清单 \(segCount) 片 · 分片 \(sd.count/1024)KB · \(finalURL.host ?? "-")", took)
+                // 分片单独验一次（从尾巴往前试两片）：清单 200 但分片 403/404 的源，
+                // 点开就是黑等一整轮，必须在这一层就判出来。
+                var lastBad = 0
+                for cand in liveSegments(text, base: finalURL, take: 2).reversed() {
+                    guard let cu = URL(string: cand) else { continue }
+                    do {
+                        let (sc, _, sd) = try await fetchHead(cu, session: sess, maxBytes: 4096)
+                        if (200..<400).contains(sc), !sd.isEmpty {
+                            let via = Tunnel.shared.shouldProxy(raw) ? " · 走节点" : ""
+                            return (.ok, "清单 \(segCount) 片 · 分片 \(sd.count/1024)KB · \(finalURL.host ?? "-")\(via)", took)
+                        }
+                        lastBad = sc
+                    } catch {
+                        lastBad = -1
                     }
-                    return (.segDead, "清单 \(segCount) 片，分片回 HTTP \(sc)", took)
-                } catch {
-                    return (.segDead, "清单 \(segCount) 片，分片拉不到（\(shortErr(error))）", took)
                 }
+                if lastBad == -1 {
+                    return (.segDead, "清单 \(segCount) 片，分片拉不到", took)
+                }
+                return (.segDead, "清单 \(segCount) 片，分片回 HTTP \(lastBad)", took)
             }
 
             // 裸流（.ts / .flv / 网关直出）：拿到头一段数据就算通
@@ -170,8 +228,6 @@ enum SelfCheck {
     /// 自检报告。`onProgress` 每测完一批回调（(已完成, 总数)）。
     static func run(groups: [GroupDTO], version: String, playlistVersion: Int,
                     onProgress: @escaping @MainActor (Int, Int) -> Void) async -> String {
-        let session = makeSession()
-
         struct Job { var group: String; var channel: String; var primary: String; var backup: String? }
 
         // 按主机分桶：同一台机器上的源一条一条测。
@@ -219,10 +275,10 @@ enum SelfCheck {
                                                backupVerdict: nil))
                                 continue
                             }
-                            let (v, d, ms) = await probe(j.primary, session: session)
+                            let (v, d, ms) = await probe(j.primary)
                             var bv: Verdict? = nil
                             if !v.isOK, let b = j.backup {
-                                bv = (await probe(b, session: session)).0
+                                bv = (await probe(b)).0
                             }
                             out.append(Row(group: j.group, channel: j.channel, url: j.primary,
                                            host: h, verdict: v, detail: d, ms: ms, backupVerdict: bv))

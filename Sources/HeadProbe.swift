@@ -113,22 +113,29 @@ final class HeadProbe {
         return out
     }
 
-    /// 清单里第一个分片的绝对地址
+    /// 清单里最后一片的绝对地址（探「分片到底拉不拉得到」用）。
+    ///
+    /// 取尾不取头：有一类源站只保留最新几片，清单却仍列满 30 片
+    /// （大立电视台 2026-12-24 实测：头一片 404，尾部 8 片全 200 / 4.7MB）。
+    /// 拿头一片去验，好源会被判成「拉不到」直接沉底。
     private static func firstSegmentURL(in s: String, base: URL?) -> String? {
+        var last: String? = nil
         for raw in s.split(separator: "\n") {
             let t = raw.trimmingCharacters(in: .whitespaces)
             if t.isEmpty || t.hasPrefix("#") { continue }
             if let b = base, let u = URL(string: t, relativeTo: b) {
-                return u.absoluteURL.absoluteString
+                last = u.absoluteURL.absoluteString
+                continue
             }
             // 分片名带中文（`辽宁都市-1694.ts`）时老解析器给 nil，这里补编码再解一次；
-            // 否则首片地址拿不到，"清单能拉、分片不通"那类源就少了一道验证。
+            // 否则地址拿不到，"清单能拉、分片不通"那类源就少了一道验证。
             if let b = base, let u = URL(string: encodedLoose(t), relativeTo: b) {
-                return u.absoluteURL.absoluteString
+                last = u.absoluteURL.absoluteString
+                continue
             }
-            return t
+            last = t
         }
-        return nil
+        return last
     }
 
     /// 已编码的 %XX 保持原样，只把非 ASCII / 空格编掉

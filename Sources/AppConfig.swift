@@ -15,6 +15,14 @@ enum AppConfig {
         }
         if let v = obj["gw_base"] as? String { gwBase = v }
         if let v = obj["site"] as? String, !v.isEmpty { site = v }
+        applyTunnelHosts(obj["tunnel_hosts"])
+    }
+
+    /// 站点配置里 `tunnel_hosts` = 直连连不上的域名（运营商掐到这些 IP 的），
+    /// 这些主机一律走用户自己的节点；其余域名一行不动。
+    static func applyTunnelHosts(_ raw: Any?) {
+        guard let arr = raw as? [String] else { return }
+        for h in arr where !h.isEmpty { Tunnel.shared.forceHost(h) }
     }
 
     static func refresh() {
@@ -24,8 +32,11 @@ enum AppConfig {
         req.cachePolicy = .reloadIgnoringLocalCacheData
         URLSession.shared.dataTask(with: req) { data, _, _ in
             guard let data,
-                  let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let base = obj["gw_base"] as? String, !base.isEmpty else { return }
+                  let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+            // 走节点的域名表也跟着站点下发：运营商今天掐这批 Cloudflare IP、明天可能换一批，
+            // 改配置就行，不用因为一条源连不上就重装整个 App。
+            applyTunnelHosts(obj["tunnel_hosts"])
+            guard let base = obj["gw_base"] as? String, !base.isEmpty else { return }
             DispatchQueue.main.async {
                 if gwBase != base {
                     gwBase = base

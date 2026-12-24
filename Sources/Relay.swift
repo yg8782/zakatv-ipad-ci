@@ -472,6 +472,26 @@ final class PlaylistRelay {
         // （同一台机器、同一个出口配额），白等 9 秒还不如直接失败让内核跳下一条源。
         let hardRefused = (res.status == 509 || res.status == 403)
 
+        // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
+        //
+        // 判据要和「源站回了 502」分开：502 是边缘能到源站、只是出错，换协议换端口换 CF 入口
+        // 才管用；status==0 是这批 IP 根本连不上（运营商掐的），换什么都白搭 —— 台湾龙华那 7 台
+        // （cdn.qd.je / 8.fast.hidns.vip）就是这一种，用户端 6 秒连接超时、我这边 5.7MB/s。
+        // 先走节点，别把起播拖成 8 秒 × 3 轮。
+        if !hardRefused, res.status == 0,
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let viaTunnel = fetch(u, using: nil)
+            if (200..<400).contains(viaTunnel.status), !viaTunnel.body.isEmpty {
+                Diag.shared.addThrottled("直连连不上，改走你的节点 · \(h)（这台以后都走节点）",
+                                         key: "relay.tunnel0.\(h)", seconds: 300)
+                res = viaTunnel
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
+        }
+
         // 上游没给东西（连不上 / 5xx / 空 body）就换另一种协议再试一次。
         //
         // 为什么必须这样：欧美那批源站的域名挂在 Cloudflare 后面，
@@ -516,6 +536,30 @@ final class PlaylistRelay {
                 Diag.shared.addThrottled("换 CF 入口才通 · \(u.host ?? "") → \(alt.finalURL.host ?? "")",
                                          key: "relay.cf.\(id)", seconds: 120)
                 res = alt
+            }
+        }
+        // ⑤ 直连全部折了，最后一条路：走用户自己的节点再打一遍。
+        //
+        // 从哪里挖出来的：台湾龙华那 7 台（cdn.qd.je → 8.fast.hidns.vip）在用户家里
+        // 「6 秒没响应」，我这边 5.7MB/s 拉得飞快 —— 不是源死，是他家联接到那几个
+        // Cloudflare 边缘 IP 连 TCP 都建不起来。这种换协议、换端口、换 CF 入口都没用
+        // （全是同一批被掐的 IP），只有借他的节点出境。
+        // 只对这台主机生效，成功后记住，其它区一行不动。
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty),
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let viaTunnel = fetch(u, using: nil)
+            if (200..<400).contains(viaTunnel.status), !viaTunnel.body.isEmpty {
+                Diag.shared.addThrottled("直连不通，改走你的节点 · \(h)（这台以后走节点）",
+                                         key: "relay.tunnel.\(h)", seconds: 300)
+                res = viaTunnel
+            } else {
+                // 走节点也不通 → 撤掉，免得以后每次都白绕一圈
+                Tunnel.shared.releaseHost(h)
+                if res.status == 0 {
+                    res.error = "\(res.error ?? "直连失败") / 节点:\(viaTunnel.error ?? "HTTP \(viaTunnel.status)")"
+                }
             }
         }
         let body = res.body
@@ -631,6 +675,25 @@ final class PlaylistRelay {
             return
         }
 
+        // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
+        //
+        // 这类和「源站回了 502」不是一回事：502 是边缘能到源站、只是出错，换协议换端口
+        // 换 CF 入口有用；status==0 是根本连不上那批 IP（运营商掐掉的），换什么都白搭，
+        // 硬试只会把起播拖成 8 秒 × 3 轮。台湾龙华那 7 台就是这一类。
+        if !hardRefused, res.status == 0,
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let viaTunnel = fetchSegment(u, budget: deadline)
+            if (200..<400).contains(viaTunnel.status), !viaTunnel.body.isEmpty {
+                Diag.shared.addThrottled("分片直连连不上，改走你的节点 · \(h)",
+                                         key: "seg.tunnel0.\(h)", seconds: 300)
+                res = viaTunnel
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
+        }
+
         // ① 换协议（http ↔ https）：国内对明文 80 干扰最重
         if !(200..<400).contains(res.status) || res.body.isEmpty,
            deadline.timeIntervalSinceNow > 2, let alt = Self.otherScheme(u) {
@@ -646,6 +709,25 @@ final class PlaylistRelay {
            let (r3, usedPort) = fetchSegmentViaAltPort(u, budget: deadline) {
             Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
             res = r3
+        }
+
+        // ③ 直连全折了 → 走用户自己的节点取这一片。
+        //
+        // 龙华那 7 台清单和分片在同一个被掐的 CF 上：清单走节点救回来了，
+        // 分片还得用同一条出口，否则「清单通了、片还是拿不到」，点开照旧黑。
+        if !(200..<400).contains(res.status) || res.body.isEmpty,
+           deadline.timeIntervalSinceNow > 2,
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let r4 = fetchSegment(u, budget: deadline)
+            if (200..<400).contains(r4.status), !r4.body.isEmpty {
+                Diag.shared.addThrottled("分片直连不通，改走你的节点 · \(h)",
+                                         key: "seg.tunnel.\(h)", seconds: 300)
+                res = r4
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
         }
 
         guard (200..<400).contains(res.status), !res.body.isEmpty else {

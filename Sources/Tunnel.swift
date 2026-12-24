@@ -275,7 +275,11 @@ final class Tunnel {
     private var session: URLSession?
     private var started = false
 
-    private init() {}
+    private init() {
+        if let arr = UserDefaults.standard.stringArray(forKey: Self.forcedHostsKey) {
+            forcedHosts = Set(arr)
+        }
+    }
 
     /// 必须走隧道的地址：YouTube 直播直链与它的分片
     static func isForced(_ url: String) -> Bool {
@@ -284,9 +288,44 @@ final class Tunnel {
             || u.contains("ytimg.com") || u.contains("ggpht.com")
     }
 
+    /// 直连试过、确实不通的主机（本次运行内记住）。
+    ///
+    /// 为什么需要它：有一类源的域名挂在 Cloudflare 上，而运营商到那几个 CF 边缘 IP 直接
+    /// connect 超时 —— 台湾龙华那 7 台（cdn.qd.je / 8.fast.hidns.vip）就是这样：
+    /// 源站是活的、分片我这边 5.7MB/s 能拉，用户家里连 TCP 都建不起来。
+    /// 这类只能走用户自己的节点，但**只对这台主机**，绝不全局开代理
+    /// （其它区实测走节点是减速：直连 6.8~12 Mbps → 节点 0.4~4.8 Mbps）。
+    private var forcedHosts: Set<String> = []
+    private let hostLock = NSLock()
+
+    /// 落盘：下次启动第一片就走节点，不用再白等一轮直连超时（8 秒 × 每台）。
+    private static let forcedHostsKey = "zaka.tunnel.hosts"
+
+    private func persist() {
+        UserDefaults.standard.set(Array(forcedHosts), forKey: Self.forcedHostsKey)
+    }
+
+    func forceHost(_ host: String) {
+        guard !host.isEmpty else { return }
+        hostLock.lock(); forcedHosts.insert(host.lowercased()); persist(); hostLock.unlock()
+    }
+
+    func releaseHost(_ host: String) {
+        guard !host.isEmpty else { return }
+        hostLock.lock(); forcedHosts.remove(host.lowercased()); persist(); hostLock.unlock()
+    }
+
+    func isForcedHost(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        hostLock.lock(); defer { hostLock.unlock() }
+        return forcedHosts.contains(h)
+    }
+
     func shouldProxy(_ url: String) -> Bool {
         guard port != 0 else { return false }
-        return Tunnel.isForced(url)
+        if Tunnel.isForced(url) { return true }
+        guard let h = URL(string: url)?.host else { return false }
+        return isForcedHost(h)
     }
 
     var proxiedSession: URLSession? {
