@@ -1,0 +1,4255 @@
+{
+ "version": 114,
+ "updated": "2026-12-24T20:30:00+08:00",
+ "note": "v108：欧美区按真实台标重建源（清掉全部串台的错编号），删掉无源可对台的 Vivid TV Europe | v109: YouTube 12 台注入实测直链, gw 改干净写法 | v110: YouTube 区扩到全部在播的台湾电视台(38 台) | v111: 台湾区补 8 个新台(iptv-org 实测可拉) + 台湾成人台补 奧視2/3、Sex girl(待确认) | v112: 删除台湾区无上师/新唐人/好消息/好消息2 与 YouTube 购物台(momo购物1/2、ViVa)；欧美区 7 台补独立备用服务器(212.102.38.45 实测) | v113: 欧美区 5 台补 kstv 独立备源 + 新增 Blue Hustler / Sexy Hot / Meiden Van Holland Hard（抽帧台标确认） | v114: 欧美区新增 Playhouse（抽帧台标确认）",
+ "groups": [
+  {
+   "id": "taiwan",
+   "name": "台湾频道",
+   "channels": [
+    {
+     "id": "tw_cti",
+     "name": "中天新闻",
+     "sources": [],
+     "gw": "yt|yt_cti%22&fields=base",
+     "note": "原台湾面板已下架这条，改走 YouTube 直播网关（yt_cti），需内置隧道"
+    },
+    {
+     "id": "tw_ctv",
+     "name": "中视新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/zhongshinews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2530
+      }
+     ]
+    },
+    {
+     "id": "tw_ebcnews",
+     "name": "东森新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvnews/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_6",
+     "name": "寰宇新闻台",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_ftvnews",
+     "name": "民视新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ftvnew_taiwan/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3700
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4012/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4400
+      }
+     ]
+    },
+    {
+     "id": "tw_tvbs",
+     "name": "TVBS新闻",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4027/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 5500
+      },
+      {
+       "url": "http://50.7.38.210:8072/tvbs_n/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3600
+      }
+     ]
+    },
+    {
+     "id": "tw_setnews",
+     "name": "三立iNEWS",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/sanliinews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4200
+      }
+     ]
+    },
+    {
+     "id": "tw_cts",
+     "name": "华视",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ctshd_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_ftv",
+     "name": "民视",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ftvhd_taiwan/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "tw_ttv",
+     "name": "台视",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ttv_taiwan/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_ctvmain",
+     "name": "中视",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/zhongshi_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2600
+      }
+     ]
+    },
+    {
+     "id": "tw_tvbsmain",
+     "name": "TVBS",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/tvbs/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3100
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4005/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 6700,
+       "slow": true
+      },
+      {
+       "url": "http://38.64.72.148:80/hls/modn/list/4005/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4200,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "tw_tvbshuan",
+     "name": "TVBS歡樂台",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/tvbshuanle_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2580
+      }
+     ]
+    },
+    {
+     "id": "tw_jtkt",
+     "name": "靖天卡通",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/jingtiancartoon_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_jykt",
+     "name": "靖洋卡通",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/jingyangcartoon_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2560
+      }
+     ]
+    },
+    {
+     "id": "tw_jtrb",
+     "name": "靖天日本",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/jingtianjapan_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_lhkt",
+     "name": "龙华卡通",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhkt",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhkt",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_lhyp",
+     "name": "龙华洋片",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhyp",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhyp",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_lhrh",
+     "name": "龙华日韩",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhrh",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhrh",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_lhox",
+     "name": "龙华偶像",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhox",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhox",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_38",
+     "name": "龙华经典",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhjd",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhjd",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_39",
+     "name": "龙华戏剧",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhxj",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhxj",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_40",
+     "name": "龙华电影",
+     "sources": [
+      {
+       "url": "https://8.fast.hidns.vip/163189/lhdy",
+       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "https://cdn.qd.je/163189.php?id=lhdy",
+       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": false,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "tw_ftvtw",
+     "name": "民视台湾",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ftvtaiwan_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2470
+      }
+     ]
+    },
+    {
+     "id": "tw_ebcmoney",
+     "name": "东森财经",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvcaijing_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_settw",
+     "name": "三立台湾",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/sanlitaiwan/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2550
+      }
+     ]
+    },
+    {
+     "id": "tw_settw2",
+     "name": "三立都會台",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/sanlidouhui_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继",
+       "ms": 2520
+      }
+     ]
+    },
+    {
+     "id": "tw_ustvnews",
+     "name": "非凡新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/feifannews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2550
+      }
+     ]
+    },
+    {
+     "id": "tw_travel",
+     "name": "亚洲旅游台",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/asiatravel_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2510
+      }
+     ]
+    },
+    {
+     "id": "tw_ttvnews2",
+     "name": "台视新闻",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4013/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 7700
+      },
+      {
+       "url": "http://50.7.38.210:8072/ttvnews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 4100
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4013/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 7900
+      }
+     ]
+    },
+    {
+     "id": "tw_ebc_zonghe",
+     "name": "东森综合",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvzhonghe/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2570
+      }
+     ]
+    },
+    {
+     "id": "tw_ebc_chaoshi",
+     "name": "东森超视",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist1.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2600
+      },
+      {
+       "url": "http://38.64.72.148:80/hls/modn/list/2013/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 3100
+      }
+     ]
+    },
+    {
+     "id": "tw_ebc_dianying",
+     "name": "东森电影",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvmovie/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继",
+       "ms": 2580
+      }
+     ]
+    },
+    {
+     "id": "tw_dali",
+     "name": "大立电视台",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://www.dalitv.com.tw:4568/live/dali/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·尾部8片全200(前段源站已删,探活须取尾)",
+       "ms": 910
+      }
+     ]
+    },
+    {
+     "id": "tw_ccm",
+     "name": "CCM 天映經典",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/Celestial2/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备线",
+       "ms": 3900
+      },
+      {
+       "url": "http://50.7.38.210:8072/Celestial/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 3100
+      }
+     ]
+    },
+    {
+     "id": "tw_bltv",
+     "name": "美丽人生台",
+     "sources": [
+      {
+       "url": "https://5ddce30eb4b55.streamlock.net/bltvhd/bltv1/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·iptv-org",
+       "ms": 1200
+      }
+     ]
+    },
+    {
+     "id": "tw_cgntv",
+     "name": "CGNTV中文台",
+     "sources": [
+      {
+       "url": "https://d3e05csss9c272.cloudfront.net/out/v1/f0bf71c57581470fb9379f603e8f5d83/CGNWebLiveCN.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·iptv-org",
+       "ms": 1200
+      }
+     ]
+    },
+    {
+     "id": "tw_titv",
+     "name": "原视",
+     "sources": [
+      {
+       "url": "https://streamipcfapp.akamaized.net/live/_definst_/live_720/key_b1500.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·iptv-org",
+       "ms": 1200
+      }
+     ]
+    },
+    {
+     "id": "tw_tvbsasia",
+     "name": "TVBS Asia",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4005/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·iptv-org",
+       "ms": 1200
+      }
+     ]
+    },
+    {
+     "id": "tw_wxtv",
+     "name": "WXTV",
+     "sources": [
+      {
+       "url": "https://mobile.ccdntech.com/transcoder/_definst_/vod164_Live/live/chunklist_w1177047531.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·iptv-org",
+       "ms": 1200
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "台湾新闻",
+   "channels": [
+    {
+     "id": "tw_tvbs_taiwan_news",
+     "name": "TVBS新闻",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4027/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 5500
+      },
+      {
+       "url": "http://50.7.38.210:8072/tvbs_n/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3600
+      }
+     ]
+    },
+    {
+     "id": "tw_ebcnews_taiwan_news",
+     "name": "东森新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvnews/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_cti_taiwan_news",
+     "name": "中天新闻",
+     "sources": [],
+     "gw": "yt|yt_cti%22&fields=base",
+     "note": "原台湾面板已下架这条，改走 YouTube 直播网关（yt_cti），需内置隧道"
+    },
+    {
+     "id": "tw_ftvnews_taiwan_news",
+     "name": "民视新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ftvnew_taiwan/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 3700
+      },
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4012/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4400
+      }
+     ]
+    },
+    {
+     "id": "tw_setnews_taiwan_news",
+     "name": "三立iNEWS",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/sanliinews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4200
+      }
+     ]
+    },
+    {
+     "id": "tw_ttvnews2_taiwan_news",
+     "name": "台视新闻",
+     "group": "taiwan",
+     "sources": [
+      {
+       "url": "http://38.64.72.148/hls/modn/list/4013/chunklist0.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 7700
+      },
+      {
+       "url": "http://50.7.38.210:8072/ttvnews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 4100
+      }
+     ]
+    },
+    {
+     "id": "tw_ctv_taiwan_news",
+     "name": "中视新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/zhongshinews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继(备)",
+       "ms": 2530
+      }
+     ]
+    },
+    {
+     "id": "tw_cts_taiwan_news",
+     "name": "华视",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ctshd_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_6_taiwan_news",
+     "name": "寰宇新闻台",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/huanyuxinwen_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·LiTV中继",
+       "ms": 2590
+      }
+     ]
+    },
+    {
+     "id": "tw_ustvnews_taiwan_news",
+     "name": "非凡新闻",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/feifannews_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2550
+      }
+     ]
+    },
+    {
+     "id": "tw_ebcmoney_taiwan_news",
+     "name": "东森财经",
+     "sources": [
+      {
+       "url": "http://50.7.38.210:8072/ettvcaijing_twn/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2590
+      }
+     ]
+    }
+   ],
+   "id": "taiwan_news"
+  },
+  {
+   "id": "taiwan_yt",
+   "name": "台湾电视台 · YouTube 直播",
+   "channels": [
+    {
+     "id": "yt_tvbs",
+     "name": "TVBS新闻",
+     "gw": "yt|yt_tvbs%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129310/ei/PvIsa87GJNWEkucP6b378AY/ip/185.150.190.92/id/rreVsYnQHOc.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr4---sn-p5qlsnd6.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCjlrFKExtnvE6VqeQDopUxlOgVSBxiHvnDOHl34xh9owxsQGCYxwTAJOwEk9d1pCH5jag/spc/nfZ8Zlt8UXB9VmGMaGpa0o0HZ9YG_YYhouDvPhBCF5MEQYxXaYfvNvxatKdX/vprv/1/ns/VqUblN3DmfsbyO2At5k61dUb/reg/0/playlist_type/DVR/initcwndbps/2024500/met/1798107719,/mh/Tn/mm/44/mn/sn-p5qlsnd6/ms/lva/mv/m/mvi/4/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/hhW-E4NeALGjWw/mt/1798107173/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgZE6e5w_hlK51e68h3LD-GolLKb55CGs5MlLTkBXs5hcCIQC5sqoTZnwGYRTX7uUlXlq4TYrVnGJBMyJux5s-mHdO1Q%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhALQ2D80W3ZD6vpGYhM_6OC_dXXCfOYZsHgvjSm15Hv3PAiEAz99ZP_kgyqESFub6Y6v_JyXrt4zr9StELsup4udD7TY%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ebc",
+     "name": "东森新闻",
+     "gw": "yt|yt_ebc%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129331/ei/U_Isa9_xN6-CkucPu7KmiQE/ip/185.150.190.92/id/QXHI2RCghc8.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-p5qlsn76.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCjeeO1_fgZriFEXKouZw_wEAaXbvcOz9D_N08Twf2ty7Q7EPkq-e_duDsz1AB_8wIBdbw/spc/nfZ8ZvYT4tq79Y71EePNvyV2xHXFaWBCW6TsvcDTYOgpkLsvBhORdvzkTAbR/vprv/1/ns/YdLuh0gxNNVWLPD0UEK6IEAb/reg/0/playlist_type/DVR/initcwndbps/2024500/met/1798107740,/mh/3C/mm/44/mn/sn-p5qlsn76/ms/lva/mv/m/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/7zl5jUbWRQYr9w/mt/1798107173/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAK4QFyQ1AnYPExUf4CCYjq-M_zn9kZka7xxGDci2RNFCAiEAieWW5Lyp2hgY_z86DPwlPbJdd-AxgovYB-jd45RAKQE%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAMfSLgp_6H1tdk195Fe-nV8kN-ZuK23r-aIOltmYt0euAiEA_tQ9r8kM6cAotjtw1K8NJi4uefu2kUy0HbdLn0CKIEo%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ebcmoney",
+     "name": "东森财经",
+     "gw": "yt|yt_ebcmoney%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129347/ei/Y_Isa-baMKiLr9gPosq9qQY/ip/185.150.190.92/id/1I2iq41Akmo.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-2op5q5-5m.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyChJmNuROxK3VrgY2_yVXdFBIGw4OszJeJUxYLlm7bLefFbGngZ_zNF9vGEhZM50TxMcqg/spc/nfZ8Zhp6RF-AquQw0Y0w9rtYBfdontXhNh4_xEhdYfYNEbYM7T4qq3s-Zh3v/vprv/1/ns/65u8sOxsfszo66JzkGEP-VIb/reg/0/playlist_type/DVR/initcwndbps/2024500/met/1798107756,/mh/CJ/mm/44/mn/sn-2op5q5-5m/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/ibGJVPR7Bg8tZA/mt/1798107173/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgFLJRJdzRXpusXa33jSNdvuNLqIb3KdARn4UTWMlDu1UCIQDDZypYVHwvxVDxMAgaiowAuRhdDSzL_b_b9cgU7IJ_0Q%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgQIbjwd_nLzyyFQJO0A3n7sWzEmsHCwvWv1NTK93kcc4CIQDwytk7lKUpGBC14mIEdyWXYnt1vyWRf-5bpgsdxYaoSg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_cti",
+     "name": "中天新闻",
+     "gw": "yt|yt_cti%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129363/ei/c_Isa4blMbyLr9gP2sjesQI/ip/185.150.190.92/id/TAYTj8NJeuc.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-2op5q5-5g.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCg_SBsdcIS82YNTLK4sGFAt_wDOkTFTYNoA87eRAWgwvV5dyNezCObsH-qruOoXlalN2A/spc/nfZ8ZkZuSBn20gMgmmb5RqeDzyDZj1JJFBhVtw-6vn5Z_nkWiizggMi1X4cp/vprv/1/ns/FmoQ9SNNzwPYNSBOY0tTzUob/reg/0/playlist_type/DVR/initcwndbps/1837000/met/1798107772,/mh/O8/mm/44/mn/sn-2op5q5-5g/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/DLLQyFvuPfDd3Q/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhANggXt-4aBRBX13S5RSsDL_mRocSVUu_zRDE4W_amraHAiEA5qwIgJddH0Wkqdr3vjyhlrINQd8BPRZ4hChdGtLcTng%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgZlkrImk-jVbPm2dCPlcyiMf7Qh7VGH4OGbQx5nbF-p4CIEIu8-gc_AOtRITkD9QJurst6hGWXqOIbUhaHxn4Mhbu/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ftv",
+     "name": "民视新闻",
+     "gw": "yt|yt_ftv%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129379/ei/g_Isa_e6F4-GkucP6u2N4AE/ip/185.150.190.92/id/Y6RNDUox4MI.1/itag/301/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D299/rqh/1/hls_chunk_host/rr1---sn-qjp5q5-5c.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChjC_rPXkfV6v7QIqXFG_hON9w8eT4f9oLFsSsjNPCC0pzh8EdD9PvYKm_JQt2ht_WN3Q/spc/nfZ8ZgAGo3hUdYTq0iuGUP6Lu95PmGiBXK5Tga-AUia_C9DKGE7RwKZ-5_pk/vprv/1/ns/6DVasFBBoF238_8-n_nBlrsb/reg/0/playlist_type/DVR/initcwndbps/2024500/met/1798107787,/mh/VQ/mm/44/mn/sn-qjp5q5-5c/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/ZRBuY8p5xhd1yQ/mt/1798107173/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhALBJGsj7Me3gmZZD6npRTZZ4A--BfEB6j_CzX981u4Q1AiEA-8NeZ0uZQujsK9hCsjcSB-btZLhirYVcsi51J28NGXA%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhANg7EjHPVYUKBGdyTTIyVRfosvtWSX8CKXNBpHm8IaCNAiAgHPZZ3GKJoVQrxlexdgrXNX4H9tYdzn2YNlGAT9d1sw%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ttv",
+     "name": "台视新闻",
+     "gw": "yt|yt_ttv%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129394/ei/kvIsa_7xNtSQr9gP59XLiAI/ip/185.150.190.92/id/9iRAqBMakXY.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr71---sn-4o.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCjPK0wJW8QJ4TqDzcZ0mSr4bLvjBaENVH1887oUJhKTxmScLmKQsjWIp88HqvXJ3e7s9A/spc/nfZ8ZqD9jYUzJSAp0yb8e3TgijI_VAMxPiNkrJeAbUzt5M6fmytaob5rzYnB/vprv/1/ns/MZa21GyFyugljd28nO43_lob/reg/0/playlist_type/DVR/initcwndbps/2067875/met/1798107802,/mh/Tn/mm/44/mn/sn-4o/ms/lva/mv/m/mvi/71/pl/25/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/rOPvCJNg9keuqg/mt/1798107655/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgHyLNQXyUdJHtWjg-NmpiLhS500p09Ytu9iKe3kYMJ5ACIHt3GoJ7eyhNFASKMmoYPucDCIzRaqDGLjzKG7KQcWkM/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgY1qIqqJkSTCBySBXOJ76DQjVUNQr-uv7YFhIYR45EI8CIQDqj8LvN0T5_WxIuN4xSge2X6WESKVQ5lXqPDG6_nbItQ%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ctv",
+     "name": "中视新闻",
+     "gw": "yt|yt_ctv%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129409/ei/ofIsa9fxMcS3kucPp_7V4Ao/ip/185.150.190.92/id/TCnaIE_SAtM.9/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-2op5q5-5n.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgLE3TCQ_3MABCJLaYBB98XzOvC36XFocqNg1oJAgve2zWF74BW4P1s6EumxgpO-BKMpA/spc/nfZ8Zp2wblVF2R_7-DskQZQhPnLMj6XjRYfBaulZbLyXjuaJbHSYg7xVfwi2/vprv/1/ns/ow8wI5JHmh3VIp2meprY4Agb/reg/0/playlist_type/DVR/initcwndbps/1837000/met/1798107818,/mh/eb/mm/44/mn/sn-2op5q5-5n/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/FsG95kBP7AfNYw/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgcAw1WIyK_rfkfYKnBhXXVYDaZN1bJumieaeveAO09z0CIQCM_yA4BRsldimn-Cvq_cp3AjV7KCizrZh6VZXJkUvbdg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhALUkE0qbA-8h3-dWAtiY8WJWed9ohpRBjl9LzoQTLSM7AiEAj9AsBGALJ3UDvNj6NvzS9iSQgiBcL3hDaFRP7gqDOO4%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_cts",
+     "name": "华视",
+     "gw": "yt|yt_cts%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129425/ei/sfIsa5fGJPrAkucPuZva4As/ip/185.150.190.92/id/KMMHw8rllic.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-p5qlsndk.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/ss/1/siu/1/bui/AZIlyChtkn510CkuwH8Nfi8A0Mvj0FlvyZJQAw4YW4RS6sJFmTfwq_I09n9YRJuxTMYgH8p9yg/spc/nfZ8ZkP4pl_8eVo9w_OJ3pGtVGnHmQeNTCGTYPijpjqSbUFdpKf3qbc6coWU/vprv/1/ns/-x7KoeWT_2aJhgVL4GGlhQ4b/reg/0/playlist_type/LIVE/initcwndbps/1836875/met/1798107833,/mh/rU/mm/44/mn/sn-p5qlsndk/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/Uqle6MYEU3c_9g/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAJVcGycCjJfGlCL_NLCqXGz9Er0ws6htWC_keunsGyeFAiBa7xGHnrTof5QZVK5rqdqTjOhq4NE8gNWIf3uB1eId-A%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAOiH2UlYJQEdooGCdKsYx4g2FBtJHXTO06ezcZVtziO1AiEAlChxtirgyYbk3diiPBAp9Y3O3gmwUPzlQwDj09cLno4%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ghtv",
+     "name": "寰宇新闻台",
+     "gw": "yt|yt_ghtv%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129440/ei/wPIsa8XoK--_kucPhcXq8AE/ip/185.150.190.92/id/H5Lbe3HHg5E.2/itag/95/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D136/rqh/1/hls_chunk_host/rr1---sn-qjp5q5-5h.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCjMOOYMOgOxN3Y02iaPDrSyBeEZam6aKLSi7YTwMtO9_aYoqJBaIztx60xr5pRx8Wtg7g/spc/nfZ8Zu4_nhY-fIcyTPZz546nwhrpFxYaDlpbiBcj6r9adV_pWKTcIirATBGo/vprv/1/ns/buxePB2Nvd9qWD0tk_1Mqn0b/reg/0/playlist_type/DVR/initcwndbps/1836875/met/1798107848,/mh/OB/mm/44/mn/sn-qjp5q5-5h/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/mSksscwLC8hCkg/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgdnGQVBRWPlOrunPEYPPbwPfb-mAW7srKlzGnQNOhkocCIGgXvy48mI8Tk-b_GRG85je3tQWOhu95f9Vd081CGRDX/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgYDDT7OrhnKTOd4C4VbeAaEYyNnZv0i57OBUHHs8WLfQCIQDazM-14NamBrHahhLnUwLidBLV-5-ck-GSZJy_v2QszQ%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ghtv2",
+     "name": "寰宇财经",
+     "gw": "yt|yt_ghtv2%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129455/ei/z_Isa8m6GfuAkucPlvWBoQY/ip/185.150.190.92/id/yAUQQ0DhPxI.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-2op5q5-5t.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChI4mDq-wlWusBSSxDb71z-Ktp_r2bM_U9tFkrQfJiY1DxSJESOM43lQoheRhdpl0Q2-g/spc/nfZ8ZvbKs64_iFEipq26hM3unbVVMz2ZKpeVsq9C8xtp17OG2ZdS-Xp1X6mO/vprv/1/ns/DCjwM-00cGnacK40tiJiaOsb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798107864,/mh/iz/mm/44/mn/sn-2op5q5-5t/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/Y0pGi5CQjqOu8A/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgNX1rQatSZhqLTSu0yJj0nmb1_KWJY3c6P5sm7A-aIDQCIFY7ZZCcIpmfHVz3KpVNiR2jjpnpzPYwDf1kdnjdO-CZ/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAOWxKvv11MeaDxjJI-7T3kqBNsytU55_rnwPYYIsMkvaAiBZbJoz4YopJbDXTY65c-NsGc4lPL2qSZEqR-8j0aptHg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ustv",
+     "name": "非凡新闻",
+     "gw": "yt|yt_ustv%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129471/ei/3_Isa8CSH9PRr9gPv7SxkQE/ip/185.150.190.92/id/eA6Aczd3FZM.12/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-p5qlsn76.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgUiZ9yuMkc2LS2yit84BbZjNV2yGHED_9tZA-zbm7suZnBS10mro-Dh9lVESCUs3i1WA/spc/nfZ8ZiI3rQSXiy3qXULiktcH7VyxbPkMXna0xXAxvlTuM1ajty8_uZYTFiW1/vprv/1/ns/WsG10hkNhnXAwru2FCfYid4b/reg/0/playlist_type/DVR/initcwndbps/1836875/met/1798107880,/mh/nF/mm/44/mn/sn-p5qlsn76/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/zahvnUq5Gq7dBw/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgRhn6oK-8p1eg6b2OuFJe6XdtdrxKp9fvKORRT7oRoKoCIHY3dks_4q0vOunsf-XpydDjVEFCgKsPBrCH0fKuPtyJ/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAMWRu946XA3VmbIKDowwtTFLdQsHTufjeSRwkZtLDCiEAiEAnDOYJGiQybIsvrLy0Vgq6fU1_ZCme17sorxZ8I5zSr4%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_seti",
+     "name": "三立iNEWS",
+     "gw": "yt|yt_seti%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129487/ei/7_Isa678JPrGkucPqqa5kAc/ip/185.150.190.92/id/pF507BLtbqU.12/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-p5qddn7k.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChWLSQfhgfHB1QlRFWxd-6WXgAF0-F0-0DVww2kFnEwZjtpuuG43Hga6NCXt--_xy5IJA/spc/nfZ8ZoSGdBVSewE8TC4zln6C7al4HxcEPhbQ0qxUHdIjvDDyrTPmrYe5oKNz/vprv/1/ns/jYL1OkoXCVff_ZO4M3AxLuQb/reg/0/playlist_type/DVR/initcwndbps/1837000/met/1798107896,/mh/6w/mm/44/mn/sn-p5qddn7k/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/q64gJ-um_r1nAQ/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhALmmhTH7R-d026bxEUQrtsmaDiYTMFo3TYgjcINf9YZ1AiEAuUpqnOdHzL-xcN5Flz2ovblDGYosw1-FHsNmeaj2UuA%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAMJ1mAyxaTxm9bGapVub-w92lCZIxHlp0eAdGVgLG41jAiEA_W88dQojYOEPmSXxSUVPtDUoDBvy-3L3LZO0xhWAi-Y%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_setnews",
+     "name": "三立新闻台",
+     "gw": "yt|yt_setnews%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129503/ei/__Isa-yuB-uLkucP-PDG8Qw/ip/185.150.190.92/id/0pSsOaSxWhE.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-p5qs7n6y.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiO_pGnwGdJUSEnzRWHDbgoBeleIUNo6-vmqdvpR0xdvdRJ5sGGAkzgfHUlQXcJq0Bqsg/spc/nfZ8Zqv2PJSfSG1a05gDnACGkw9IU1Dol4SHHBCYI6qTF7whwYuYHtT4Jeo9/vprv/1/ns/kqrNBJq-oGb-7QsteAUd8Vob/reg/0/playlist_type/DVR/initcwndbps/1837000/met/1798107911,/mh/Nm/mm/44/mn/sn-p5qs7n6y/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/bvTvGV9mZqIWkQ/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAOFk2JOlJ978cVdn-2xE_88hmLVBPE_wDoAxSmFhE4VjAiA9BVpdK2Wyl_0M8OSPCiztLaYaa9otevXTBHBZ5sZR8g%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgDuxaWMhb5fwapF5CpJDNau3WiIaVmYmEg3sT7RQG7OQCIGTrY5NtmevaCuGvfq1m_aGcjoPnVtY3IUdxYPcMXU-Q/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ctv2",
+     "name": "中视新闻2",
+     "gw": "yt|yt_ctv2%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129518/ei/DvMsa_CZKvbUr9gPv-msmQE/ip/185.150.190.92/id/jGFDCCAhUUE.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-2op5q5-5u.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiHNwg6TY32Q85FKVZlkSTpSVuz_XaigHHfwshbJ7RLXDk0SeroqGDgLEauoaf-LG8U0A/spc/nfZ8ZoZ7VgUihFYutasZTXc7mZ0wiMrf9JJHxMC14a9QlVB_MS9_UNRCd1L4/vprv/1/ns/pf5jbIGpECJ5JU2m1pSczLIb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798107927,/mh/eQ/mm/44/mn/sn-2op5q5-5u/ms/lva/mv/m/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/txRluD5nJ8IqEw/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhALvhv2CLFZ67BBK_AvAMURKHMowgO5EYm9nC6xGfF5vsAiB1vX7t5OBMaz7fefSeHdq1Wq0YM0gBXXUbZbTR9bvDgg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgPnKSqRpBFans8TkXFxQc8Dso81jb8lJ6EiKe9AV5oc0CIHDpiNXXSbnS0JtCVmtsgWgD4gE8thzIdAhBQWZrcRP9/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ebcvar",
+     "name": "东森综合台",
+     "gw": "yt|yt_ebcvar%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129534/ei/HvMsa_PDKse_kucPtIvBmAE/ip/185.150.190.92/id/cimbpAZUjzw.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr4---sn-p5qddn7k.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCh1Nh1ORIuQZWK_o5ctms2qhiSq5qTekvXqxUXOUaWy0TTpmM5xCX-Sx6UOLrFqsqKhug/spc/nfZ8ZuCtBZdZ4CDIhWBNs5TAfkohXDlP13cR3uSjgZ_uoQKO7SjgmdWCvfZC/vprv/1/ns/Uj9uMCrJhAHPieOUdP9ShjIb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798107943,/mh/vj/mm/44/mn/sn-p5qddn7k/ms/lva/mv/m/mvi/4/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/d3qnlSMk4dUOCg/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAOSqGGVHG4-IqGIu-HivrMVd5i3rX6KhRhAm8l4I-JHYAiAi0b5hmMLA71eG_8lsFrgQQ4ksNBuDE8JV9CwCVaKNHg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAJaRzzPxZM489VMSiJAJbH7gpB4zBOMXmPuM4DpRndRjAiANrkEefzEXge7DJUYCJAuK3BYinoshxz2hvHn25OByIg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ustv2",
+     "name": "非凡商业台",
+     "gw": "yt|yt_ustv2%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129551/ei/L_Msa_LrKu28kucP983gqQE/ip/185.150.190.92/id/xLqt2p6Dowo.9/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-2op5q5-5g.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCj8llap_7tRk19qok3BqxENXJyhpUzBan4_V6C_qOA4q-L9Ka4cPy-i7w3-I3F30XWbZg/spc/nfZ8Zofc7WeLpJCbNT9WtTWpDke-rqzyJa84vl9JC9j8bRpHAWEDY13Ntbuf/vprv/1/ns/Zk25B5Hion-CPVFrRAdUS2kb/reg/0/playlist_type/DVR/initcwndbps/1837000/met/1798107959,/mh/ZX/mm/44/mn/sn-2op5q5-5g/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/pZENRU_7POF3lg/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhANrwlv_nL5E4Yp9OO93BgId-TRuv2Eyp1nmGh77a9yJeAiBw9UBY_rKvx5voiyQ8eYUZwV-djNGNfXcwd0HsrNq93g%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAJzl9Cd6GLUrOjSPnEN_1UcqBShcoSqQ5IPOflv30172AiEA5BbBzSoueXsxTcEEU5gXoZ6SP7XnDJBoMMRNx3IDxwk%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ctsdrama",
+     "name": "华视戏剧台",
+     "gw": "yt|yt_ctsdrama%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129567/ei/P_Msa96hF_iKr9gPlcv2MA/ip/185.150.190.92/id/o8zhfqIIpj4.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-p5qlsn76.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChm_jCmCsPl5FArAIv0osNKkHZUs6stHoapNAEq629dHVQykRzIFi3wyLET8SFBy4UpRw/spc/nfZ8Zt3_gCiGyG46BH9R016Boc0tjrwLh7YvjSTV0Pampv0vD8l5TISxdsqv/vprv/1/ns/Rnrs9kprgoYiQz2Oruhpt94b/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798107975,/mh/-d/mm/44/mn/sn-p5qlsn76/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/AyeuZ58weV1RmA/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgMFzyvDNk7AU1734pFb2PN2jUJ4Z3xDiRZBLBCIMCYOsCIQDJMkqMygUBfeKPw_NsjYIVEe2QiWjSSmWaoZ0wGYS8Ig%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAKf6B4aCa-e2Z5HA6evb48VitD4s4MNRtL8MocWqqpfdAiEA5VIP2C6nGZpd4zXft31nTLz4DrCQc_hQCx_t4nSYwgo%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_tvbsn",
+     "name": "TVBS选新闻",
+     "gw": "yt|yt_tvbsn%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129582/ei/TvMsa9n1KovhkucPr9vUiAw/ip/185.150.190.92/id/_MyjFg7NRhY.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-2op5q5-5g.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChswePxRVFb_NYRwYA4pHfTseh6SYc4i173-BQwP-GoCGA0mkxgxDrWNBqHV6_ElGNDCw/spc/nfZ8ZqEq_cYSwzztAMnih3opp4nwAUbiMfHsozoYZKubdMl49ERdKpEUSXxn/vprv/1/ns/NtjSBkxYZ17NuRjqcC8gYPob/reg/0/playlist_type/DVR/initcwndbps/1837000/met/1798107991,/mh/pF/mm/44/mn/sn-2op5q5-5g/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/BeHiC8rg5nhJKg/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgTay6JuohDMAwb8Tfnxd3H4ssw1cBE_I28dtT5f7qPo4CIQC4nkxS9rP_UdyeJAxNFxZ1nCY9DuEEnZTZxqFnJBUtjQ%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgETCtbK-h0eeZgNcQ07zcGsf6jSwqA9gNsEifkjZMj0ICIQDmp5BQFsbhDtOYAmgY76bm0tr2_Nr8ch1Bpc_ZSHgMSg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ctsvariety",
+     "name": "华视综艺台",
+     "gw": "yt|yt_ctsvariety%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129598/ei/XvMsa-C8K-SKkucP3qjEsQw/ip/185.150.190.92/id/hZG9_ju6Erc.3/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-qjp5q5-5a.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCir6zqHx0-hUwaTtI4tZ46DP3c7NQxDzTZW1cMvZFGEajfvr3IlCLTP-htWZFmmQ9iueQ/spc/nfZ8Ztrcwvd5dydWSa6QDdRpQ3W6h9YF2ZXRaiHGgdqWyK66oL1HpDZmBl2X/vprv/1/ns/SB5rjeUy6xlUMKNA2_Zwrrcb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108006,/mh/IF/mm/44/mn/sn-qjp5q5-5a/ms/lva/mv/m/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/qneNy2BhyIA7eg/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgBuw12BLNXZ4pWdVxxvuwGAolhAZrErN0WPvYFfLX7D0CICjdXx1ghj-wmy4MQHLD53eNjv1ZEuRsOAo-QRhK_a3y/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgK2zj2KoxFGRf6OGgrlCZw6cJzVtLwM_gdLYDWL9M8oICIAYVJICQSpGMJqcPQHbe3FIakA4KCRlNOZcTh-OroE8Z/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ftvent",
+     "name": "民视综艺",
+     "gw": "yt|yt_ftvent%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129613/ei/bfMsa_PdKqq9kucPmoyh2Qw/ip/185.150.190.92/id/xQwzLc7hWOI.34/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-p5qlsndz.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChsNiSlnO5ZJdikj_RuDVCZ9C5En2J7eu--DuK1BvptAyDMSPsvScivey2uOOCb1yYXzA/spc/nfZ8ZrYy9zgFA1tm1WbFOMFzCVDS9jKUb7hAhV8bF-UdIT3iJDxBmoUlKPgV/vprv/1/ns/nFF4LUzh5zbngcirc9GFqnEb/reg/0/playlist_type/DVR/initcwndbps/1836875/met/1798108021,/mh/JT/mm/44/mn/sn-p5qlsndz/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/zxBNFyaQnZm7gw/mt/1798107410/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgYc4By0t8sVRbXOr0V_5541Af7u5FaP1n9XRTCqBhIKoCIBpJoa69rtpfaj-75aa_rzaUihC2DmhsXoAiqdyWWBIT/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAJw3gNnVChuBrQDYNH-cla7vkDlkoiwXO3rZAOhyJkkAAiAfbuYfscK5w141dXk2yqAVncFi24ejtGVaDZ17jb-dww%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ttvtaigi",
+     "name": "台视台语台",
+     "gw": "yt|yt_ttvtaigi%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129630/ei/fvMsa97hBeqLr9gPlO7CkQE/ip/185.150.190.92/id/muzKo2VjSAY.3/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr52---sn-4o.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCixDAO57n-DZq1Xvh5UeXDBp05-V4kQxxQ9xUESyQyJT7cZJ-lXPKtG0rlnVXzK4uDsBg/spc/nfZ8ZjBkZQsYtM8zU-BJgLjs0RFeunYnWxs_P8tFD2_oMwKtWbtw5QWg7txK/vprv/1/ns/F-zyeR5GQFnJzFt6xFNOvSUb/reg/0/playlist_type/DVR/initcwndbps/1673500/met/1798108038,/mh/Sg/mm/44/mn/sn-4o/ms/lva/mv/m/mvi/52/pl/25/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/hcx44pDGut7vmw/mt/1798107886/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgL8MCHHR5SVqPvMf-aREJl2NAxTU0zc8a_AHC4d70-5MCIQCyzapINFapJjig9FmLJWjz0oK8Jv1bvYdwMOY11NDNVg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgEQf_e0VKil5CsgfkVMa5U2fYSuYiOFlfgkSCdsDfNWkCIQDzL2x8pvpKuOXJcEe6gh8vxQlRpMGrvbnAiqj7BdxFZA%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_tvbsmoney",
+     "name": "TVBS财经台",
+     "gw": "yt|yt_tvbsmoney%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129646/ei/jvMsa-_1BMKAkucPu72j-AE/ip/185.150.190.92/id/0an9taQ7OYM.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-2op5q5-5t.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCje7nttfYJ6gGDX-gP12Zyu1NpW63LKAhl1RfQynIHnGBixsq50UWHOhaemFir74CiQNg/spc/nfZ8Zs8Ksi-U-OzMYKIJitaOoO2BNTjU0bxm57mWO-Y3s5OPi1iJASXj8Fq2/vprv/1/ns/44Dq5jGso6DFmUlkynHWk_kb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108054,/mh/c7/mm/44/mn/sn-2op5q5-5t/ms/lva/mv/m/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/1ZFEFzNf9bF9yg/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAMqfCe1rHmXCeAeCv7h6MOUvgqZUCbgzx173YpWfDoR-AiEAg1RJxwmrJAJSmDGmx2yWzv0OF6o4qBmXQuqdKwQRRnw%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAPkhBA3UuSKynlDiYjHgyrrYHLbu5BzX0WaC8oZm5VxuAiABJdgN3WrCsb3M88MjoMSO7uvG5vCcU1tDgsunOBuQYA%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ftvdrama",
+     "name": "民视戏剧台",
+     "gw": "yt|yt_ftvdrama%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129661/ei/nfMsa7SCMfeBkucPv9yNgAw/ip/185.150.190.92/id/nN8BLLOI05Y.3/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-p5qlsn6z.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiOZ8Gi43ZSLOCl7pppHlJYzUyQerZrb34qMRc-j2HhtCwNSHNaNZo-SZEA8DlFbvZgEg/spc/nfZ8ZvuIoH6orhss1-VfvS_jSn9Kuk54ZOKRz6emHI0CKC6UeC1iXAQCky9z/vprv/1/ns/oyL7SoHDD616IYfUlqqGH9Eb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108069,/mh/_L/mm/44/mn/sn-p5qlsn6z/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/-KitJFURSQMZmQ/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgMU_Kz7kuzMZAoOpK7dWsI5fSjQ1xrGn84Z3nBDWsro4CIQCHKjpDeiTe3lhcQvRz2ZEHC_jhCsDzptb5ROX3UC6jCQ%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAPxRCiJSpM3z-l5PXvTT4Xy7sEUl-DrCowIQ3itQrGZYAiEAzGirEt5yNoemZ3UsMWac89w40u_X-w_fe51zGei8ZIw%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_4gtv",
+     "name": "四季线上4gTV",
+     "gw": "yt|yt_4gtv%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129677/ei/rfMsa4r-BeLEkucPn-mgkQw/ip/185.150.190.92/id/DFqBPb7EW5g.3/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr4---sn-p5qlsnd6.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiLACe6-LZ54zoDRd7Rx6iMD3g5_mqNUHQGHibIVQGx2OB7SNuZ60LZRCdyl-qpihEHpA/spc/nfZ8ZrsOu8GYv4czM1mSYyKn-HrFBxv0wlruqVqgpdgu7Wy5jVDOUpEWGdZn/vprv/1/ns/TjQleDA2Ir4si1VNS8EkPWMb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108085,/mh/Ym/mm/44/mn/sn-p5qlsnd6/ms/lva/mv/m/mvi/4/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/cPz6LmdSIoM5Gg/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIge9ytQT7G44WWF5yZL6g3vDIYrCX71U3fpwCMAjWnaDACIQDtI-ys8Y7z3rrR7trU7hI1AXYffYf9cZREC4IpMVO7xQ%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgEei9zFrWbJkfhdgT_KitgGr2zr2B7P6QJM298-iUccYCIQCA0elsrMLeapSbooc9sEJ0z3oOd0U8DX3o42eDZYYJMA%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ctvdrama",
+     "name": "中视戏剧台",
+     "gw": "yt|yt_ctvdrama%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129693/ei/vfMsa8bqL6q9kucPuYihyQw/ip/185.150.190.92/id/FN_CQ2A5rPo.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-2op5q5-5t.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgpO9GdSjKdR2fS2PUVW_n3z8AhwpWl7dSXyQNILsmakXakEG8iNXkN-S6CV91pmMy9Jg/spc/nfZ8ZnA3h40BDel-QBiLFIaIvhAn5kp929nQkM00TCAmM-QGlV_JorT87zcf/vprv/1/ns/jLWpaLMKnAxCV1mKnYrU-q8b/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108101,/mh/_C/mm/44/mn/sn-2op5q5-5t/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/1Ro4-uNlKqkBMg/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAI6WAevNU18kMt31MaPKwIeplNFUSwO4e1h0GjS5aE4jAiAKurktR1y6ZLX72OYNzHcPTZ5pO6Rm_-iIXaI4oeMXlg%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAP-fL-F7b7tb8QQK1470NgL8XMibE2Ogfl_AYx3a5I3fAiEAodLMfjLmeXbnGMz-gNPPk77C1AgXeEOhWJIYRfAuvoo%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ttvold",
+     "name": "台视时光机",
+     "gw": "yt|yt_ttvold%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129709/ei/zfMsa7mMB7-Lr9gPub358Ac/ip/185.150.190.92/id/_4jgs75w2u0.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-qjp5q5-5q.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChymK9QqgDYatNJH5EVEIVTtxblf7mwxqtpO3jjpqOzG2arEg0C7JhsnhgY1L3SpnOG1w/spc/nfZ8ZqPddwqdV7bi281MqmwhyVoPUIH5xDBkz9kD9nNh4MajWnqycWJn2PBx/vprv/1/ns/WmTe1l90dcGz9Y2gX7_2Si4b/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108118,/mh/4g/mm/44/mn/sn-qjp5q5-5q/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/0g4w-dcWoD77KQ/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAM8hHKOkc8ZYgrwFfuDIG0lGzF4I84IB9DRXH-cC0oY1AiB0XpuQzLGg2wJLip-Wpu6ozhVb8BSuS620D255cbhfMw%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAKmNkoxpHrdMUSnOUSPVbG4Ecp0kLEi5cvR44d1VCbmfAiBtejwHxUNpq6R9k6UtvvfriVb0jTn1PTSrrHhxgfwBjg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_setent",
+     "name": "三立娱乐台",
+     "gw": "yt|yt_setent%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129726/ei/3fMsa__3PLCFkucPksG94Qo/ip/185.150.190.92/id/P6_vlmrVpLk.2/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-2op5q5-5n.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiOp2vV6sVRa_b52urYvhg3xGwUU2LeZpSVdsqTjlhlAOB-H57M7tD7uLsAmWQULv0ltg/spc/nfZ8ZrIj9ovq0s4ow2AklgCya1ayqMkAgZIQyBhmuPyl1zmSR69_ATJhQgh2/vprv/1/ns/dDIebLhFc6A6Bm8ibqxz7Skb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108134,/mh/iN/mm/44/mn/sn-2op5q5-5n/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/08o9bQn8wnET9w/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgCNdZI9xX7xLU0wE-7n2vorBQvqgGT4txv89jjeOD2ksCIHgU0MWcQXDVnBW5o_TRbiZL0VP2ADe3P_2gKrFOa0YG/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAOUJWa1_FtLtkUHN7FM8IjWHqbVMLQNYrhZmqr6hvGxvAiEAo4ZaTX9Cei9uvUQWMV50UE31DIUpRjKYEakiD9tS8sM%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_setdrama",
+     "name": "三立戏剧台",
+     "gw": "yt|yt_setdrama%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129741/ei/7fMsa-mwN-O1kucPhu31gA0/ip/185.150.190.92/id/DKMaphEBoYo.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-qjp5q5-5h.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiYXc5xUJEL_EXuqxjVfXo2aUvbezrODWLgC1zVwf-fTucxSLFlNwaxE2V3GNqEhDsn6Q/spc/nfZ8Zj0NWkSIdVCQe5Tq1PgvdiWizsCcRvmrGjdddMeErczcWuZp3A95jrVc/vprv/1/ns/8X370Yh7FiJ8MnGYi3K7wYsb/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108149,/mh/1g/mm/44/mn/sn-qjp5q5-5h/ms/lva/mv/m/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/paJUpDw28YGDBQ/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgaMa6u8h3778Ad5k3gmQGZ64fxVBaAn4rybu4dQCE-bsCIQCKmXHbORW9phRxkb_evhkkGbz9PDWgWIS_gXyQJPvEGA%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgJW5y6T1rOuuvbzkxEPPy438YOt8H-6HaTBjl6Ztp2B8CIHLbiZKsfK7dfGoWi5UCF8NyaIoLyQc9rkrcU9zSBwLS/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ctvvar",
+     "name": "中视综艺台",
+     "gw": "yt|yt_ctvvar%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129757/ei/_fMsa6GXHrmLkucPtK2-UA/ip/185.150.190.92/id/ADDSmXoPDY8.6/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-p5qs7nsk.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiHJsY1dZoMyAaoHGp1Zb-acNIgfBnNTPGKSj0ZehoU-ckvyt9GYp7zwBDcJpZQKLbyPA/spc/nfZ8ZtbzjFveMXOO8Cfi2-WkiLNdYoXIjeu2fxRZ7YC9NfdwD4jS6m8nxhWJ/vprv/1/ns/5avjY3wO-RiiNevT53ivzuIb/reg/0/playlist_type/DVR/initcwndbps/1828125/met/1798108165,/mh/vc/mm/44/mn/sn-p5qs7nsk/ms/lva/mv/m/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/wz9gXpdBSXbLbQ/mt/1798107895/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAOWsxS2U_g_r0z0qBkbJh0ZIXO3WzBMi8QsCEtU4dSM9AiEAoWSTTtMMRHI0V_RqHHmVVfgcS7LEbHxgyvITdg7JOFc%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgYY4I1fgrPlSkp1wIwqUkW7YawNOsmr6k1iUJU72IucwCIHDhFmA63oD4VaFatPTLtOc5ZKjdNDvBkYjDYAPL5xWd/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_daai",
+     "name": "大爱电视",
+     "gw": "yt|yt_daai%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129773/ei/DfQsa6fTJbCEkucPp9-wiAc/ip/185.150.190.92/id/pM-1ytfQhos.2/itag/301/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D299/rqh/1/hls_chunk_host/rr2---sn-qjp5q5-5x.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/gcr/us/siu/1/bui/AZIlyChA5A5qrAaHdiNtys_7KeKHwWf7qSIkMBJmwAMi4osrEs40BIX4kwzWa0T0EsAMgZhzdw/spc/nfZ8ZvSFtp1iXaNHDr1mTlHhsAWUyuHPFahsrTRodytK6C7zlFFbMw7Bm3yA/vprv/1/ns/7jnxRGWxhw-AoKavO4AMW6Yb/reg/0/playlist_type/DVR/initcwndbps/1828250/met/1798108182,/mh/LJ/mm/44/mn/sn-qjp5q5-5x/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/PUSWxz8zbNNWMA/mt/1798107895/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,gcr,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAKGXNTV4fi_vjP-pOmCd5mVGik3GX2W3SyuXM2_rixefAiAYbj7IG9EU04YzY3JYzmhVUp9ltgT-XCvW2e3KDBWQTw%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhANAhcz9Laudsph6ZGtT6n1iI7KudJ8CnoaUtMrS55iYsAiEApqWU9HFcGsAXKvGp7XiDfE_RYJGn1DVUhOoEt7m_ge8%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_ptsnews",
+     "name": "公视新闻",
+     "gw": "yt|yt_ptsnews%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129789/ei/HfQsa--rJIWCkucP5Ir14AY/ip/185.150.190.92/id/hg4nYb3jE9A.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-qjp5q5-5b.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCg2zUi2tmAwmc9P4GaYN-CdMO8i9yUOmB5_pZ6V-KPwsTgjcWCobvpZpBsGXNGPqB5BFw/spc/nfZ8Zph0-psxjBPx7kzixgVgu39o0bJzaHnr3Yg4hiqAjmHiKPNi_I-XR0IK/vprv/1/ns/EZQFRzLljtUZUevpfEhXsSob/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108197,/mh/ua/mm/44/mn/sn-qjp5q5-5b/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/bp34MNbwJPgIag/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAK58uMTKFfL3cqO7T-FdJRFyK2j7pXK5_xJ4d-lrcv4SAiAjT36VVRffNUVRP5F1N1oQANDdwLlmYnj_aCray1PPZQ%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgSTPhl7XviEy-9EUUh3K_5W2SQkElKh6PUMJPcIxwS4QCIQCUQuHkkxhmRvNPFDo4fXAOoFC1vDgJIakoRbs_EXclOg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_momokids",
+     "name": "momo亲子台",
+     "gw": "yt|yt_momokids%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129853/ei/XfQsa8DxH7CEkucPp9-wiAc/ip/185.150.190.92/id/8s6WrYhHPKA.1/itag/95/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D136/rqh/1/hls_chunk_host/rr3---sn-p5qlsndr.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgsnYYbr0KX7SmkEKHZbEH8Z6WBCFBdJ2AIP0pY-eCppSOqF8LNPVI8CQtx32S_IvjYTQ/spc/nfZ8Zqv80qGGRjnYrG42cLbgTt1BHe-8DPEKQRu47DmpuyL2C3BmuxM54XIq/vprv/1/ns/uRWJnknzDQf9mKbP54ZagfEb/reg/0/playlist_type/DVR/initcwndbps/1828250/met/1798108261,/mh/hr/mm/44/mn/sn-p5qlsndr/ms/lva/mv/m/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/-PJkaUiwuVUWeA/mt/1798107895/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAPOM9VmmDY59UszL7PU_sNZt7CJuDuSqdPajKKh-w1FqAiBvQpFz1vOIXjLMlKi1qIrxNgqSusa1s-3d97vDyUBS_Q%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIga5847bldnUBPKecU0VvfWnvR7-uJF8Lj7xiBefzlE8QCIQCP8GZEgPSem2ZDTK-CyBX74hKFQ19gDzh2Nt7NDJtxHg%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_mirror",
+     "name": "镜新闻",
+     "gw": "yt|yt_mirror%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129869/ei/bfQsa83mJO2Kr9gPxfCMsAs/ip/185.150.190.92/id/kV1Fm3yc5q0.1/itag/301/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D299/rqh/1/hls_chunk_host/rr2---sn-p5qddn7k.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgHxhaHbiUyYkpwY2ru7ggfdIIjCVkqHN2iN2Wev1kznvugIuZXl0pqwNcaYcEbwq2WzQ/spc/nfZ8ZgmlXyPYAeMGDqEHqZCgha4ucfmcxEPnU0KsOTtojPMTXhs7Y-TnU79B/vprv/1/ns/ZXu8nUPNwgp1J-yKNNuSR04b/reg/0/playlist_type/DVR/initcwndbps/1937000/met/1798108277,/mh/ye/mm/44/mn/sn-p5qddn7k/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/7FtIOrjrSaYHFg/mt/1798107654/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgF1J3WQABxx1t2EgFTEVLwWYv_8tKYK_2iWYOJt45K0ECIQD9SGjJ6Fuv_vLhFCY6orfKtEF9700ClUdgM9tpcq7l5g%3D%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgLzW_-nKcrPIhQdGeP6mKEgMESyTP0Zm_BHVzSQrnzVwCIFQCqKaDAKJJglUGUMJIhuHyhuLiGMXtd2m5rVv7HcAH/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_yoyo",
+     "name": "YOYO幼幼台",
+     "gw": "yt|yt_yoyo%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129884/ei/fPQsa56NMeyCkucP9_yd4Qw/ip/185.150.190.92/id/G1dTRxyQoiY.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-2op5q5-5g.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCi7PFzY4df2G7HP3p3SJGNgoM9cVibZLd4dCbB-shlLhFzZdSDNKTWkkbCP4xHAcqxe3w/spc/nfZ8ZkQDF-MfDsQMMHOFyifsF88KQxOI1lS9JnzLC2P8lkCoxA_A5taCStZh/vprv/1/ns/o1jWDFFoL60zd2zX5MR2FtMb/reg/0/playlist_type/DVR/initcwndbps/1828125/met/1798108293,/mh/hO/mm/44/mn/sn-2op5q5-5g/ms/lva/mv/m/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/k5S50oeQHwaGUA/mt/1798107895/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAIbDB3g01iX9jE8-bkvWI3WOJro1VQvBsc4UA9UzPRy2AiEA2LwOFLP4qLUiVCA1UBvJ9rY-_FP2sHi76-P1LmB5cwo%3D/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAIQLh2zvOYQnly-J8NLRwVpyYFHmjr8TZmRXqYqMtNKcAiEArPzMRLQ61OyteJT9HFsc733ZBRv9COjTOOy7U3L5ggY%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "yt_hotdoor",
+     "name": "综艺大热门",
+     "gw": "yt|yt_hotdoor%22&fields=base",
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798129900/ei/jPQsa7C-JP2Kr9gP2NjFoQc/ip/185.150.190.92/id/jizB2UFtsKc.1~45876161/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-p5qlsn76.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgHK0i0iQMa8nTVp7sIepGvfcL532Jt6i_MKzJTZLglDIzcJQ14ocLEOrrDWtXKortQHw/spc/nfZ8ZrTLB_AykVl5nXWuS58pWGjQ6OVUXWhBuAmZjDOCIgElXFEEQwrs2lrP/vprv/1/ns/XfpkIBNOjD5nEMf17EgSOlkb/reg/0/playlist_type/DVR/initcwndbps/1956875/met/1798108308,/mh/qd/mm/44/mn/sn-p5qlsn76/ms/lva/mv/m/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/VR3gwT4YMI9Myg/mt/1798108136/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgdjj1JAohS1YEFzjiit8t0Rmv2MrGMUfbh__YBUU9p7oCIDqXrM_jVjSwa-wkpRRriXIWnJ6-AOis7T0-i74oykyO/lsparams/hls_chunk_host,initcwndbps,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAJg2sg-vGccZWwf35efL4kLDJbBQvgQjY-WJZpImZsAZAiADeBrvCHmN63K3CH3PKfhEExeauGFeZxi5S5tRBjm53g%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "liaoning",
+   "name": "辽宁频道",
+   "channels": [
+    {
+     "id": "ln-辽宁卫视",
+     "name": "辽宁卫视",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_LIAONING-HQ/G_LIAONING-HQ.m3u8",
+       "verified": true,
+       "label": "官方1080p·实测25fps满帧零错误"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000058&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.126:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10400,
+       "label": "组播转发·裸流(实测可播)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10800,
+       "label": "实测·辽宁联通组播代理(hywy)·解码11.5fps"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000058.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      }
+     ]
+    },
+    {
+     "id": "ln-辽宁都市",
+     "name": "辽宁都市",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.154:1234",
+       "label": "组播代理fb4wd·实测丢包9.3%(本组最优)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
+       "label": "组播代理hywy·实测丢包10.7%"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.154:1234",
+       "label": "组播代理175·实测丢包13.0%"
+      },
+      {
+       "url": "http://42.176.185.28:9901/tsfile/live/1005_1.m3u8",
+       "label": "辽宁联通IPTV网关·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://39.135.129.164/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221226760/index.m3u8",
+       "label": "辽宁移动OTT·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000068&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000068.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    },
+    {
+     "id": "ln-辽宁影视剧",
+     "name": "辽宁影视剧",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnys.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnys.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000070&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.25:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10200,
+       "label": "实测·辽宁联通组播代理(hywy)·解码9.8fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.25:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 12600,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码9.9fps"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000070.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      }
+     ]
+    },
+    {
+     "id": "ln-辽宁体育",
+     "name": "辽宁体育",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnty.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnty.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000072&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.164:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 9900,
+       "label": "实测·辽宁联通组播代理(hywy)·解码11.8fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.164:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 9200,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码11.8fps"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000072.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      }
+     ]
+    },
+    {
+     "id": "ln-辽宁公共",
+     "name": "辽宁公共",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.168:1234",
+       "label": "组播代理175·实测丢包26.8%(本组最优)"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.168:1234",
+       "label": "组播代理fb4wd·实测丢包29.1%"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.168:1234",
+       "label": "组播代理hywy·实测丢包31.1%"
+      },
+      {
+       "url": "http://42.176.185.28:9901/tsfile/live/1010_1.m3u8",
+       "label": "辽宁联通IPTV网关·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://39.135.129.164/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221226766/index.m3u8",
+       "label": "辽宁移动OTT·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000077.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000077&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    },
+    {
+     "id": "ln-辽宁生活",
+     "name": "辽宁生活",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnsh.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnsh.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000073&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.150:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 10300,
+       "label": "实测·辽宁联通组播代理(175)·解码12.2fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.150:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 11100,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码8.3fps"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000073.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      }
+     ]
+    },
+    {
+     "id": "ln-辽宁教育青少",
+     "name": "辽宁教育青少",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnjy.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnjy.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000075&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.241:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 8900,
+       "label": "实测·辽宁联通组播代理(hywy)·解码11.6fps"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.241:1234",
+       "verified": true,
+       "slow": true,
+       "ms": 9900,
+       "label": "实测·辽宁联通组播代理(fb4wd)·解码13.0fps"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000075.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      }
+     ]
+    },
+    {
+     "id": "ln-辽宁经济",
+     "name": "辽宁经济",
+     "group": "liaoning",
+     "sources": [
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.156:1234",
+       "label": "组播代理hywy·实测丢包30.2%(本组最优)"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.156:1234",
+       "label": "组播代理fb4wd·实测丢包30.2%"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.156:1234",
+       "label": "组播代理175·实测丢包32.0%"
+      },
+      {
+       "url": "http://42.176.185.28:9901/tsfile/live/1009_1.m3u8",
+       "label": "辽宁联通IPTV网关·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://39.135.129.164/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221226735/index.m3u8",
+       "label": "辽宁移动OTT·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://120.76.248.139/live/bfgd/4200000076.m3u8",
+       "verified": true,
+       "label": "北方广电官方1080p·清单已验(经阿里云)"
+      },
+      {
+       "url": "http://httplive.slave.bfgd.com.cn:14311/playurl?playtype=live&protocol=http&accesstoken=R5F2408FEU3198804BK78052214IE73560DFP2BF4M340CE68V0Z339CBW1626D4D261E46FEA&playtoken=ABCDEFGH&programid=4200000076&redirect=1",
+       "verified": true,
+       "label": "北方广电官方1080p·裸流(需国内线路)"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    }
+   ]
+  },
+  {
+   "id": "unicom",
+   "name": "联通IPTV",
+   "channels": [
+    {
+     "id": "uni-CCTV-1 综合",
+     "name": "CCTV-1 综合",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4000
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5900,
+       "slow": true
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv1hd.m3u8",
+       "label": "实测",
+       "verified": true,
+       "ms": 3700
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.27:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅9fps",
+       "ms": 10560,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.27:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅3fps",
+       "slow": true,
+       "ms": 37260
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-10 科教",
+     "name": "CCTV-10 科教",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3400
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2500,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.138:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅10fps",
+       "ms": 9650,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.138:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅4fps",
+       "slow": true,
+       "ms": 16730
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-11 戏曲",
+     "name": "CCTV-11 戏曲",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-11-HQ/G_CCTV-11-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4400
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1029_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2400,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.178:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅3fps",
+       "ms": 13970,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-12 社会与法",
+     "name": "CCTV-12 社会与法",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3700
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2900,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.139:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅7fps",
+       "ms": 10040,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.139:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅3fps",
+       "slow": true,
+       "ms": 12940
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-13 新闻",
+     "name": "CCTV-13 新闻",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4000
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-14 少儿",
+     "name": "CCTV-14 少儿",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-14-HQ/G_CCTV-14-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4300
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.140:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 9400,
+       "slow": true
+      },
+      {
+       "url": "http://122.136.195.178:8085/hls/14/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "国内中转(慢)",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 5800,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-15 音乐",
+     "name": "CCTV-15 音乐",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4200
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true
+      },
+      {
+       "url": "http://122.136.195.178:8085/hls/15/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 12000,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.179:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅10fps",
+       "ms": 12680,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.179:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅2fps",
+       "slow": true,
+       "ms": 37280
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-16 奥林匹克",
+     "name": "CCTV-16 奥林匹克",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/cctv16hd.m3u8",
+       "label": "实测1080p·25fps满帧零错误"
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 6100,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.182:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅10fps",
+       "ms": 10200,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.182:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅7fps",
+       "slow": true,
+       "ms": 12890
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-17 农业农村",
+     "name": "CCTV-17 农业农村",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1900,
+       "slow": true
+      },
+      {
+       "url": "http://122.136.195.178:8085/hls/17/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "国内中转(慢)",
+       "ms": 4200,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.230:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅5fps",
+       "slow": true,
+       "ms": 12210
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-2 财经",
+     "name": "CCTV-2 财经",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4300,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.135:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅6fps",
+       "ms": 10230,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.135:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅2fps",
+       "ms": 13030,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-3 综艺",
+     "name": "CCTV-3 综艺",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3300
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4600
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2800,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.170:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅3fps",
+       "slow": true,
+       "ms": 11270
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-4 中文国际",
+     "name": "CCTV-4 中文国际",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4600
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)·实测仅4fps",
+       "ms": 5730,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.201:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅6fps",
+       "slow": true,
+       "ms": 12570
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-5 体育",
+     "name": "CCTV-5 体育",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-5-HQ/G_CCTV-5-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2700,
+       "slow": true
+      },
+      {
+       "url": "http://ottproxy2.ist.ooo/livehls/MOB-U1-NO/03.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 6300,
+       "slow": true
+      },
+      {
+       "url": "http://122.136.195.178:8085/hls/5/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "国内中转(慢)",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 11500,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-6 电影",
+     "name": "CCTV-6 电影",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4700,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.172:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅10fps",
+       "ms": 13400,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.172:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅4fps",
+       "slow": true,
+       "ms": 12240
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-7 国防军事",
+     "name": "CCTV-7 国防军事",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-7-HQ/G_CCTV-7-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4300
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.136:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅1fps",
+       "slow": true,
+       "ms": 13340
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-8 电视剧",
+     "name": "CCTV-8 电视剧",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4900,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.173:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅4fps",
+       "slow": true,
+       "ms": 37300
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-9 纪录",
+     "name": "CCTV-9 纪录",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-9-HQ/G_CCTV-9-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3900
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 2900
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.137:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅8fps",
+       "ms": 9750,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.137:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅4fps",
+       "slow": true,
+       "ms": 21010
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-世界地理",
+     "name": "CCTV-世界地理",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1088_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "label": "实测·联通源站 世界地理",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://107.150.60.122/live/sjdl.m3u8",
+       "label": "实测·备用节点 4.7Mbps",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-兵器科技",
+     "name": "CCTV-兵器科技",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/gfjs.m3u8",
+       "label": "实测·CCTV7兵器面面观 13.2Mbps",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://192.151.150.154/live/gfjs.m3u8",
+       "label": "实测·同频道备用节点",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-央视台球",
+     "name": "CCTV-央视台球",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/ystq.m3u8",
+       "label": "实测·台标央视台球 7.8Mbps",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://192.151.150.154/live/ystq.m3u8",
+       "label": "实测·同频道备用节点",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-央视文化精品",
+     "name": "CCTV-央视文化精品",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/ysjp.m3u8",
+       "label": "实测·台标央视文化精品 14.6Mbps",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://192.151.150.154/live/ysjp.m3u8",
+       "label": "实测·同频道备用节点",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-女性时尚",
+     "name": "CCTV-女性时尚",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.51:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅4fps",
+       "ms": 10020,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.51:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅3fps",
+       "slow": true,
+       "ms": 37810
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-怀旧剧场",
+     "name": "CCTV-怀旧剧场",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1091_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1620,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-第一剧场",
+     "name": "CCTV-第一剧场",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1086_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2900,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.38:1234",
+       "slow": true,
+       "verified": true,
+       "ms": 16540,
+       "label": "组播转发(帧率低)"
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-风云剧场",
+     "name": "CCTV-风云剧场",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/fyjc.m3u8",
+       "label": "实测·备用节点 10.2Mbps",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1090_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5650,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-风云足球",
+     "name": "CCTV-风云足球",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.52:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 9280,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.52:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "slow": true,
+       "ms": 32740
+      }
+     ]
+    },
+    {
+     "id": "uni-CCTV-风云音乐",
+     "name": "CCTV-风云音乐",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1089_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2200,
+       "slow": true
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4800,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.47:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 27930,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-辽宁体育",
+     "name": "辽宁体育",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnty.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnty.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.164:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 11490,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-辽宁公共",
+     "name": "辽宁公共",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.168:1234",
+       "label": "组播代理175·实测丢包26.8%(本组最优)"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.168:1234",
+       "label": "组播代理fb4wd·实测丢包29.1%"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.168:1234",
+       "label": "组播代理hywy·实测丢包31.1%"
+      },
+      {
+       "url": "http://42.176.185.28:9901/tsfile/live/1010_1.m3u8",
+       "label": "辽宁联通IPTV网关·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://39.135.129.164/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221226766/index.m3u8",
+       "label": "辽宁移动OTT·省内可达(本机不可测)"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    },
+    {
+     "id": "uni-辽宁北方",
+     "name": "辽宁北方",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.151:1234",
+       "label": "组播代理fb4wd·实测丢包11.4%(本组最优)"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.151:1234",
+       "label": "组播代理175·实测丢包12.7%"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.151:1234",
+       "label": "组播代理hywy·本轮实测无数据"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    },
+    {
+     "id": "uni-辽宁卫视",
+     "name": "辽宁卫视",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_LIAONING-HQ/G_LIAONING-HQ.m3u8",
+       "verified": true,
+       "label": "官方1080p·实测25fps满帧零错误"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 10800,
+       "slow": true
+      },
+      {
+       "url": "http://116.2.161.99:4010/rtp/232.0.0.126:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)·实测仅6fps",
+       "slow": true,
+       "ms": 11070
+      }
+     ]
+    },
+    {
+     "id": "uni-辽宁影视剧",
+     "name": "辽宁影视剧",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnys.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnys.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.25:1234",
+       "verified": true,
+       "unicom": true,
+       "label": "组播转发(帧率低)",
+       "ms": 10520,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "uni-辽宁教育青少",
+     "name": "辽宁教育青少",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnjy.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnjy.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.241:1234",
+       "label": "实测·家宽可达裸流",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.241:1234",
+       "label": "实测·同源备用入口",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "uni-辽宁生活",
+     "name": "辽宁生活",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/lnsh.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包(576p·源站上限)"
+      },
+      {
+       "url": "http://192.151.150.154/live/lnsh.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.150:1234",
+       "label": "实测·家宽可达裸流",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.150:1234",
+       "label": "实测·同源备用入口",
+       "verified": true,
+       "unicom": false,
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "uni-辽宁经济",
+     "name": "辽宁经济",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.156:1234",
+       "label": "组播代理hywy·实测丢包30.2%(本组最优)"
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.156:1234",
+       "label": "组播代理fb4wd·实测丢包30.2%"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.156:1234",
+       "label": "组播代理175·实测丢包32.0%"
+      },
+      {
+       "url": "http://42.176.185.28:9901/tsfile/live/1009_1.m3u8",
+       "label": "辽宁联通IPTV网关·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://39.135.129.164/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221226735/index.m3u8",
+       "label": "辽宁移动OTT·省内可达(本机不可测)"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    },
+    {
+     "id": "uni-辽宁都市",
+     "name": "辽宁都市",
+     "group": "unicom",
+     "sources": [
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.154:1234",
+       "label": "组播代理fb4wd·实测丢包9.3%(本组最优)"
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
+       "label": "组播代理hywy·实测丢包10.7%"
+      },
+      {
+       "url": "http://175.164.169.147:8188/rtp/232.0.0.154:1234",
+       "label": "组播代理175·实测丢包13.0%"
+      },
+      {
+       "url": "http://42.176.185.28:9901/tsfile/live/1005_1.m3u8",
+       "label": "辽宁联通IPTV网关·省内可达(本机不可测)"
+      },
+      {
+       "url": "http://39.135.129.164/hwottcdn.ln.chinamobile.com/PLTV/3/224/3221226760/index.m3u8",
+       "label": "辽宁移动OTT·省内可达(本机不可测)"
+      }
+     ],
+     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）"
+    }
+   ]
+  },
+  {
+   "id": "cctv",
+   "name": "央视频道",
+   "channels": [
+    {
+     "id": "cctv1",
+     "name": "CCTV-1 综合",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4000
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5900,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv2",
+     "name": "CCTV-2 财经",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4300,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv3",
+     "name": "CCTV-3 综艺",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3300
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv3hd.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·30fps备用"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2800,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv4",
+     "name": "CCTV-4 中文国际",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4600
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)·实测仅4fps",
+       "ms": 2790,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv5",
+     "name": "CCTV-5 体育",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-5-HQ/G_CCTV-5-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2700,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv6",
+     "name": "CCTV-6 电影",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4700,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv7",
+     "name": "CCTV-7 国防军事",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-7-HQ/G_CCTV-7-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4300
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv7hd.m3u8",
+       "label": "实测",
+       "verified": true,
+       "ms": 2800
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv8",
+     "name": "CCTV-8 电视剧",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3500
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4900,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv9",
+     "name": "CCTV-9 纪录",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-9-HQ/G_CCTV-9-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3900
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv9hd.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2900
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv10",
+     "name": "CCTV-10 科教",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3400
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2500,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv11",
+     "name": "CCTV-11 戏曲",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-11-HQ/G_CCTV-11-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3280
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv12",
+     "name": "CCTV-12 社会与法",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3700
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2900,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv13",
+     "name": "CCTV-13 新闻",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4000
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
+      },
+      {
+       "url": "http://74.91.26.218:82/live/cctv13hd.m3u8",
+       "label": "实测",
+       "verified": true,
+       "ms": 3200
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv14",
+     "name": "CCTV-14 少儿",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-14-HQ/G_CCTV-14-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4300
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv15",
+     "name": "CCTV-15 音乐",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 4200
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv16",
+     "name": "CCTV-16 奥林匹克",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/cctv16hd.m3u8",
+       "label": "实测1080p·25fps满帧零错误"
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3310,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "cctv17",
+     "name": "CCTV-17 农业农村",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 0,
+       "noaudio": false,
+       "ms": 3800
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1900,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv5p",
+     "name": "CCTV-5+ 体育赛事",
+     "group": "cctv",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/cctv5p.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/cctv5p.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://104.152.209.49:8181/720p/cctv5p.m3u8",
+       "verified": true,
+       "label": "720p·实测零错误"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1023_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5620,
+       "slow": true
+      }
+     ],
+     "note": ""
+    },
+    {
+     "id": "cctv-dyjc",
+     "name": "CCTV-第一剧场",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/dyjc.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/dyjc.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1086_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5720,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "cctv-fyjc",
+     "name": "CCTV-风云剧场",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/fyjc.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/fyjc.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1090_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 6110,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "cctv-fyyy",
+     "name": "CCTV-风云音乐",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/fyyy.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/fyyy.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1089_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2200,
+       "slow": true
+      },
+      {
+       "url": "http://221.7.49.226:50085/tsfile/live/0017_8.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4800,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "cctv-fyzq",
+     "name": "CCTV-风云足球",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/fyzq.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/fyzq.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1087_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通常规宽带节点(央视付费包)",
+       "ms": 1360
+      }
+     ]
+    },
+    {
+     "id": "cctv-hjjc",
+     "name": "CCTV-怀旧剧场",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/hjjc.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/hjjc.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1091_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 6150,
+       "slow": true
+      }
+     ]
+    },
+    {
+     "id": "cctv-sjdl",
+     "name": "CCTV-世界地理",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/sjdl.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/sjdl.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1088_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "verified": true,
+       "unicom": true,
+       "label": "实测·联通常规宽带节点(央视付费包)",
+       "ms": 2200
+      }
+     ]
+    },
+    {
+     "id": "cctv-bqkj",
+     "name": "CCTV-兵器科技",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/gfjs.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/gfjs.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      }
+     ]
+    },
+    {
+     "id": "cctv-whjp",
+     "name": "CCTV-央视文化精品",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/ysjp.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/ysjp.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      }
+     ]
+    },
+    {
+     "id": "cctv-wsjk",
+     "name": "CCTV-卫生健康",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/wsjk.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·央视付费频道"
+      },
+      {
+       "url": "http://192.151.150.154/live/wsjk.m3u8",
+       "verified": true,
+       "label": "实测25fps满帧零丢包·备用镜像"
+      }
+     ]
+    },
+    {
+     "id": "cctv4k",
+     "name": "CCTV-4K 超高清",
+     "sources": [
+      {
+       "url": "http://107.150.60.122/live/cctv4k.m3u8",
+       "label": "境外线路A·4K",
+       "verified": true
+      },
+      {
+       "url": "http://104.152.209.49:8181/720p/cctv4k.m3u8",
+       "label": "境外线路B·4K降档",
+       "verified": true
+      },
+      {
+       "url": "http://38.75.136.137:98/gslb/dsdqpub/cctv4k.m3u8?auth=testpub",
+       "label": "境外线路C·4K",
+       "verified": true
+      }
+     ]
+    },
+    {
+     "id": "cctv8k",
+     "name": "CCTV-8K 超高清",
+     "sources": [
+      {
+       "url": "http://192.151.150.154/live/cctv8k.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 3300,
+       "slow": true
+      },
+      {
+       "url": "http://38.75.136.137:98/gslb/dsdqpub/cctv8k.m3u8?auth=testpub",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 3700,
+       "slow": true
+      },
+      {
+       "url": "http://104.152.209.49:8181/720p/cctv8k.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 4800,
+       "slow": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "adult",
+   "name": "🔞 台湾成人台",
+   "channels": [
+    {
+     "id": "ad_88",
+     "name": "松视1台",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/88.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2040
+      }
+     ]
+    },
+    {
+     "id": "ad_89",
+     "name": "松视2台",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/89.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2029
+      }
+     ]
+    },
+    {
+     "id": "ad_90",
+     "name": "松视3台",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/90.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2330
+      }
+     ]
+    },
+    {
+     "id": "ad_87",
+     "name": "香蕉台 HD",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/117.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2000
+      }
+     ]
+    },
+    {
+     "id": "ad_87_adult",
+     "name": "香蕉",
+     "group": "tw_adult",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/87.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·720p/30fps满帧(同源站)",
+       "ms": 900
+      }
+     ]
+    },
+    {
+     "id": "ad_86",
+     "name": "潘朵拉完美",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/86.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 2280
+      }
+     ]
+    },
+    {
+     "id": "ad_85",
+     "name": "Amazing 彩虹台（惊艳）",
+     "sources": [
+      {
+       "url": "http://15.204.105.50:25461/live/G2s9zK2n9m/xDtwVfWM8T/85.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测",
+       "ms": 1990
+      }
+     ]
+    },
+    {
+     "id": "ad_aw2",
+     "name": "奧視2台",
+     "sources": [
+      {
+       "url": "http://125.227.210.55:1022/VideoInput/play.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "新台·待确认",
+       "ms": 3000
+      }
+     ]
+    },
+    {
+     "id": "ad_aw3",
+     "name": "奧視3台",
+     "sources": [
+      {
+       "url": "http://125.227.210.55:1023/VideoInput/play.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "新台·待确认",
+       "ms": 3000
+      }
+     ]
+    },
+    {
+     "id": "ad_sg",
+     "name": "Sex girl",
+     "sources": [
+      {
+       "url": "http://125.227.210.55:3031/VideoInput/play.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "新台·待确认",
+       "ms": 3000
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "adult_eu",
+   "name": "🔞 欧美成人台",
+   "channels": [
+    {
+     "id": "eu_0",
+     "name": "Playboy",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629248.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 Playboy 兔标",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_1",
+     "name": "DORCEL TV",
+     "sources": [
+      {
+       "url": "http://88.212.7.11/live/test_dorcel_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629186.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629239.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629256.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629279.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_dorcel_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 DORCEL · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_2",
+     "name": "HUSTLER TV",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629272.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 HUSTLER",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629277.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 HUSTLER",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629235.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 HUSTLER",
+       "ms": null
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47169.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·kstv 服务器 · 台标对版",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_3",
+     "name": "Private",
+     "sources": [
+      {
+       "url": "http://77.46.130.252:99/private",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629139.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629244.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629253.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/810236.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47176.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·kstv 服务器 · 台标对版",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_4",
+     "name": "Redlight HD",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629143.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 REDLIGHT HD",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629275.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 REDLIGHT HD",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629282.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 REDLIGHT HD",
+       "ms": null
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47174.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·kstv 服务器 · 台标对版",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_5",
+     "name": "Penthouse",
+     "sources": [
+      {
+       "url": "http://31.43.191.125:8080/live/restream/restream/158580.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PENTHOUSE",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_6",
+     "name": "Penthouse Gold",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629144.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PENTHOUSE GOLD",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_7",
+     "name": "Brazzers",
+     "sources": [
+      {
+       "url": "http://193.239.187.102/BRAZZERS/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.7.11/live/test_brazzers_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629192.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629226.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629184.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_brazzers_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 BRAZZERS · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_8",
+     "name": "EROX",
+     "sources": [
+      {
+       "url": "http://88.212.7.11/live/test_erox_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROX",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_erox_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 EROX · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_9",
+     "name": "Passion XXX",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629123.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629153.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629200.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629214.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629331.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47179.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·kstv 服务器 · 台标对版",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_10",
+     "name": "21 Sextury",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629205.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 21 SEXTURY",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_11",
+     "name": "Pierre Woodman",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629241.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PIERRE WOODMAN",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_12",
+     "name": "Vivid Red",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629232.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 VIVID RED",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629401.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 VIVID RED",
+       "ms": null
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47168.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·kstv 服务器 · 台标对版",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_14",
+     "name": "Pink Club TV",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629219.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PINK CLUB TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629249.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PINK CLUB TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629271.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PINK CLUB TV",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_15",
+     "name": "Evil Angel",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629155.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EVIL ANGEL",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_16",
+     "name": "Babes TV",
+     "sources": [
+      {
+       "url": "http://88.212.7.11/live/test_basbes_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BABES TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629158.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BABES TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629161.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BABES TV",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_basbes_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 BABES · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_17",
+     "name": "Blacked Raw",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629288.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BLACKED RAW",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_18",
+     "name": "Dusk",
+     "sources": [
+      {
+       "url": "http://88.212.7.11/live/test_dusk_sd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DUSK",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629173.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DUSK",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_dusk_sd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 DUSK · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_19",
+     "name": "Balkan Erotic",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629262.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BALKAN EROTIC",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629274.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BALKAN EROTIC",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_20",
+     "name": "Alba XXX",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/810235.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 ALBA XXX",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_21",
+     "name": "Erotic 1",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629119.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROTIC 1",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_22",
+     "name": "Erotic 2",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629160.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROTIC 2",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629258.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROTIC 2",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_23",
+     "name": "Erotic 8",
+     "sources": [
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629289.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROTIC 8",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_95",
+     "name": "EROXXX",
+     "sources": [
+      {
+       "url": "http://88.212.7.11/live/test_eroxxx_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROXXX",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_eroxxx_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 EROXXX · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_96",
+     "name": "EXTASY",
+     "sources": [
+      {
+       "url": "http://88.212.7.11/live/test_extasy_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EXTASY",
+       "ms": null
+      },
+      {
+       "url": "http://212.102.38.45/live/test_extasy_hd_hevc/playlist.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测·备用服务器 EXTASY · 1.8s",
+       "ms": 1800
+      }
+     ]
+    },
+    {
+     "id": "eu_101",
+     "name": "Blue Hustler",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47260.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "新台·抽帧台标确认",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_102",
+     "name": "Sexy Hot",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47231.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "新台·抽帧台标确认",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_103",
+     "name": "Meiden Van Holland Hard",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47233.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "新台·抽帧台标确认",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "eu_104",
+     "name": "Playhouse",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47250.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "新台·抽帧台标确认 PLAYHOUSE",
+       "ms": 1500
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

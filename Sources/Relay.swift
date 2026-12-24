@@ -1,4 +1,5 @@
 import Foundation
+import Darwin   // usleep：同主机并发闸门的短等待
 
 /// 播放列表本地改写中继。
 ///
@@ -153,8 +154,67 @@ final class PlaylistRelay {
 
     /// 清单缓存的两档有效期：`freshSec` 内直接用；
     /// `staleSec` 内**先回旧的再后台更新**（回的时候内核一秒都不等）。
-    private static let freshSec: Double = 1.6
-    private static let staleSec: Double = 6
+    ///
+    /// **2026-12-24 夜 · 台湾成人/欧美「播一播就卡」的真正根子（实测）**
+    ///
+    /// 拿松视那批面板（台湾成人 7 台的唯一来源）实测：同一秒里连打 3 次清单，
+    /// 回的是 `403 / 403 / 403`，整个面板对这台 IP 直接封；分片反而 17/17 全 200。
+    /// 也就是说——**是「清单刷得太勤」把用户家 IP 打进了黑名单，不是片拉不动**。
+    /// 播放器每过一个片长就要重读一次清单（10 秒片的源就是每 10 秒一次），
+    /// 中继原来只缓存 1.6 秒，等于每次刷新都原样打到上游 → 面板判成爬虫 → 403 →
+    /// 内核拿不到新片 → 停住等 → 用户看到「播一播就卡」，再严重点整区全黑。
+    ///
+    /// 所以两档都按「片长」重新定：
+    /// · `freshSec` 3 秒：10 秒片的源，播放器 10 秒才来一次，3 秒内的直接回，请求量砍掉 2/3。
+    ///   短于一个片长是必须的——不能把「新出的那片」也一起挡在缓存里。
+    /// · `staleSec` 15 秒：上游抽风/被限时先用旧的顶住，让画面继续走，
+    ///   同时后台去拿新的。顶不住 15 秒就是源真没了，那就该让上层换源，而不是干等。
+    private static let freshSec: Double = 3.0
+    private static let staleSec: Double = 15
+
+    /// 上游被判「明确拒绝 / 被限流」之后，这段时间内**不再打它**，只用手上那份清单顶。
+    ///
+    /// 403（面板把客户端拒了）和 509（带宽配额用尽）都是「同一出口再打多少次都一样」的错，
+    /// 越重试封得越久。退避期内一律回缓存，过期了才再试一次——用最小的请求量等它解封。
+    private var backoff: [String: Date] = [:]
+    private static let backoffRefusedSec: Double = 12
+    private static let backoffFailSec: Double = 5
+
+    /// 同一主机最多同时几条请求在飞。
+    ///
+    /// 台湾成人那批 7 个台全挂在同一块面板上，而面板实测只给 1~2 路。
+    /// 中继这边「清单 + 预取 2 片 + 正在取的 1 片」很容易同时对它发 4 条，
+    /// 面板立刻回 403 —— 这是自己把自己打死的典型。全局封顶 2 条。
+    private var hostInFlight: [String: Int] = [:]
+    private static let hostMaxInFlight = 2
+
+    /// 每条清单的 `#EXT-X-TARGETDURATION`（秒）。缓存有效期要按它算：
+    /// YouTube 那批是 1 秒一片，播放器一秒就来要一次清单，缓存 3 秒等于卡住它；
+    /// 台湾/欧美是 10 秒一片，缓存 3 秒反而把上游请求砍掉 2/3（面板就不会封我们）。
+    private var targetDur: [String: Double] = [:]
+
+    /// 占一个「同主机」的名额。等不到（本机并发打满）也照样放行 ——
+    /// 这里是软限制，目的是别把面板打成 403，绝不能反过来把播放卡死。
+    private func hostAcquire(_ u: URL) -> String? {
+        guard let h = u.host?.lowercased(), !h.isEmpty else { return nil }
+        lock.lock()
+        let deadline = Date().addingTimeInterval(2.5)
+        while (hostInFlight[h] ?? 0) >= Self.hostMaxInFlight, Date() < deadline {
+            lock.unlock()
+            usleep(25_000)
+            lock.lock()
+        }
+        hostInFlight[h] = (hostInFlight[h] ?? 0) + 1
+        lock.unlock()
+        return h
+    }
+
+    private func hostRelease(_ h: String?) {
+        guard let h else { return }
+        lock.lock()
+        hostInFlight[h] = max((hostInFlight[h] ?? 1) - 1, 0)
+        lock.unlock()
+    }
     /// 正在后台更新的隧道 id，防同一个 id 叠一堆请求打上游
     private var refreshing: Set<String> = []
     /// 下一次请求这个 id 时必须绕过缓存去上游（后台刷新用）
@@ -438,7 +498,21 @@ final class PlaylistRelay {
         lock.lock()
         let hit = cache[id]
         let force = forceFresh.remove(id) != nil
+        let blocked = backoff[id]
+        let td = targetDur[id] ?? 6
         lock.unlock()
+        // 缓存有效期按片长算（见 targetDur 注释）：1 秒片给 0.6 秒，10 秒片给 3 秒。
+        let freshSec = min(Self.freshSec, max(0.6, td * 0.35))
+        // 上游刚被判「明确拒绝 / 限流」：退避期内一律用手上那份清单顶住，一次都不去打它。
+        // 这是「别把用户家 IP 打成 403」的关键一步 —— 面板封的是出口，不是你这一条连接。
+        if !force, let b = blocked, b > Date(),
+           let h = hit, h.status == 200, !h.body.isEmpty,
+           Date().timeIntervalSince(h.at) < Self.staleSec {
+            Diag.shared.addThrottled("上游退避中，先用上一份清单 · \(id)",
+                                     key: "relay.backoff.\(id)", seconds: 30)
+            reply(fd, 200, h.type, h.body)
+            return
+        }
         if !force, let hit {
             let age = Date().timeIntervalSince(hit.at)
             if let to = hit.redirect {
@@ -447,7 +521,7 @@ final class PlaylistRelay {
                     return
                 }
             } else if hit.status == 200, !hit.body.isEmpty {
-                if age < Self.freshSec {
+                if age < freshSec {
                     reply(fd, hit.status, hit.type, hit.body)
                     return
                 }
@@ -484,6 +558,20 @@ final class PlaylistRelay {
         // 403 = 源站已经把这台客户端拒了。这两种换端口、换 CF 入口都没用
         // （同一台机器、同一个出口配额），白等 9 秒还不如直接失败让内核跳下一条源。
         let hardRefused = (res.status == 509 || res.status == 403)
+
+        // 403 隔半秒再来一次。
+        //
+        // 实测台湾成人那批面板（15.204.105.50）的 403 是「每秒最多几请求」的闸门，
+        // 不是永久拒绝：隔一会儿再来就放行，而分片一直是 200。原来把它当硬死直接放弃，
+        // 于是清单再也拿不到 → 播放器没新片 → 卡住。这里只补一次、绝不多打
+        // （多打就是把面板惹毛、把用户家的 IP 封掉，那是整区全灭）。
+        if hardRefused, res.status == 403 {
+            usleep(500_000)
+            let again = fetch(res.finalURL, using: nil)
+            if (200..<400).contains(again.status), !again.body.isEmpty {
+                res = again
+            }
+        }
 
         // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
         //
@@ -583,6 +671,31 @@ final class PlaylistRelay {
             markFailId(id)
             Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
                                      key: "relay.fail.\(id)", seconds: 60)
+
+            // **2026-12-24 夜 · 这一步是「播一播卡住」的直接解药。**
+            //
+            // 以前上游一回 403/502 就直接给内核 502：播放器手里没有新片，
+            // 停在片边界干等，等到它的重读次数用尽就判这条源死、跳片或整台重开。
+            // 而实测松视那批面板是「封几秒又放行」的短时闸门（分片 17/17 全 200，
+            // 只有清单被 403）——也就是说这时候源其实是好的，只是不让你刷太勤。
+            //
+            // 现在：把上游关小黑屋一段（403/509 更久），同时立刻把上一份清单交回内核，
+            // 让画面继续往前走；等它解封了，下一次刷新自然又拿到新片。
+            lock.lock()
+            if status == 403 || status == 509 {
+                backoff[id] = Date().addingTimeInterval(Self.backoffRefusedSec)
+            } else {
+                backoff[id] = Date().addingTimeInterval(Self.backoffFailSec)
+            }
+            let prev = cache[id]
+            lock.unlock()
+            if let prev, prev.status == 200, !prev.body.isEmpty,
+               Date().timeIntervalSince(prev.at) < Self.staleSec {
+                Diag.shared.addThrottled("上游 \(status) · 先用上一份清单顶住 · \(u.host ?? "")",
+                                         key: "relay.keep.\(id)", seconds: 30)
+                reply(fd, 200, prev.type, prev.body)
+                return
+            }
         }
         if status == 509 {
             Diag.shared.addThrottled("源站带宽配额已用尽（509）· \(u.host ?? "") · 换下一条源，等它自己恢复",
@@ -634,16 +747,22 @@ final class PlaylistRelay {
             reply(fd, 502, "text/plain", Data("empty playlist".utf8))
             return
         }
+        // 记下这条清单的片长（缓存有效期按它算，见 targetDur 注释）
+        computeTargetDur(text, id: id)
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
                                 key: "relay.\(id)", seconds: 5)
         clearFailId(id)
         let payload = Data(fixed.utf8)
         lock.lock()
+        // 这条源刚成功拿到清单：退避作废，下次照常来拿新的
+        backoff.removeValue(forKey: id)
         cache[id] = CacheEntry(at: Date(), body: payload, type: "application/vnd.apple.mpegurl",
                               status: 200, redirect: nil)
         if cache.count > 200 {
-            // 别让缓存无限长（每条直播都会反复刷新）
-            for (k, v) in cache where Date().timeIntervalSince(v.at) > 30 { cache.removeValue(forKey: k) }
+            // 别让缓存无限长（每条直播都会反复刷新）。
+            // 先收出名单再删：在 for-in 里直接改字典会踩「边遍历边改」。
+            let stale = cache.filter { Date().timeIntervalSince($0.value.at) > 30 }.map(\.key)
+            for k in stale { cache.removeValue(forKey: k) }
         }
         lock.unlock()
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
@@ -692,10 +811,22 @@ final class PlaylistRelay {
         // 就是这么被打死的）。这种情况立刻退回 302，交给内核自己决定。
         let hardRefused = (res.status == 403 || res.status == 509)
         if hardRefused {
-            Diag.shared.addThrottled("分片被源站拒绝（\(res.status)），不重试 · \(u.host ?? "")",
-                                     key: "seg.refuse.\(id)", seconds: 30)
-            replyRedirect(fd, u.absoluteString)
-            return
+            // 403 隔半秒补一次：台湾成人那批面板的 403 是「同一秒请求太多」的短闸门，
+            // 不是永久拒绝——实测分片本身 17/17 都 200，只是打太密才被拒。
+            // 只补一次，绝不多打（多打就是把面板惹毛、把用户家的 IP 封掉）。
+            if res.status == 403, deadline.timeIntervalSinceNow > 3 {
+                usleep(500_000)
+                let again = fetchSegment(u, budget: deadline)
+                if (200..<400).contains(again.status), !again.body.isEmpty {
+                    res = again
+                }
+            }
+            if res.status == 403 || res.status == 509 {
+                Diag.shared.addThrottled("分片被源站拒绝（\(res.status)），不重试 · \(u.host ?? "")",
+                                         key: "seg.refuse.\(id)", seconds: 30)
+                replyRedirect(fd, u.absoluteString)
+                return
+            }
         }
 
         // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
@@ -907,6 +1038,8 @@ final class PlaylistRelay {
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         let sem = DispatchSemaphore(value: 0)
+        let gate = hostAcquire(req.url ?? u)
+        defer { hostRelease(gate) }
         sessionFor(req.url).dataTask(with: req) { data, resp, err in
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
@@ -1036,6 +1169,8 @@ final class PlaylistRelay {
         }
         let sem = DispatchSemaphore(value: 0)
         var out = FetchResult(finalURL: u)
+        let gate = hostAcquire(req.url ?? u)
+        defer { hostRelease(gate) }
         sessionFor(req.url).dataTask(with: req) { data, resp, err in
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
@@ -1106,6 +1241,18 @@ final class PlaylistRelay {
     }
 
     /// gzip / deflate 兜底解码（部分源站不看 Accept-Encoding 直接压）
+    /// 从清单原文里取 `#EXT-X-TARGETDURATION`，存进 `targetDur[id]`。
+    /// 只用来定「这份清单能在缓存里待多久」，取不到就用默认 6 秒。
+    private func computeTargetDur(_ text: String, id: String) {
+        var v = 6.0
+        if let r = text.range(of: "#EXT-X-TARGETDURATION:") {
+            let tail = text[r.upperBound...]
+            let num = tail.prefix { $0.isNumber || $0 == "." }
+            if let d = Double(num), d > 0, d < 120 { v = d }
+        }
+        lock.lock(); targetDur[id] = v; lock.unlock()
+    }
+
     private static func decodeText(_ data: Data) -> String? {
         if let s = String(data: data, encoding: .utf8), s.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#") {
             return s

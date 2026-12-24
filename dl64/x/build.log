@@ -1,0 +1,59 @@
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:98:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:100:18: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.unlock()
+                 ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:111:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:115:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:118:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/HeadProbe.swift:220:27: warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+            for try await b in stream {
+                          ^
+                          _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift:992:13: warning: variable 'cArgs' was never mutated; consider changing to 'let' constant
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift:1017:13: warning: variable 'cArgs' was never mutated; consider changing to 'let' constant
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:1300:13: warning: initialization of immutable value 'srcKept' was never used; consider replacing with assignment to '_' or removing it
+        let srcKept = max(segs.count, 1)
+        ~~~~^~~~~~~
+        _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SelfCheck.swift:172:27: warning: immutable value 'su' was never used; consider replacing with '_' or removing it
+                      let su = URL(string: segs) else {
+                      ~~~~^~
+                      _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift:1149:13: warning: variable 'plain' was never mutated; consider changing to 'let' constant
+        var plain = ranked
+        ~~~ ^
+        let
+warning: User supplied UIDeviceFamily key in the Info.plist will be overwritten. Please use the build setting TARGETED_DEVICE_FAMILY and remove UIDeviceFamily from your Info.plist. (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+note: Using codesigning identity override: 
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-Owholemodule, expected -Onone (in target '_MPVKit-GPL' from project 'MPVKit')
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-Owholemodule, expected -Onone (in target '_FFmpeg-GPL' from project 'MPVKit')
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
