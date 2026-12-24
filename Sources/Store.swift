@@ -345,6 +345,10 @@ final class LiveStore: ObservableObject {
         // 它们不能像实测源一样直接开——不通时要让用户对着黑屏等满一整个首帧预算。
         var probeSet = Set<String>()
         for s in ch.sources where s.probe == true || (s.verified == false) { if let u = s.url { probeSet.insert(u) } }
+        // 因「顿挫」自动换源的次数：每次点开这台最多换 1 次。
+        // 换太勤会更糟 —— 每次换源都要重新连、重新等首帧，用户体感是「更卡」，
+        // 而且这批烂源本来就一个比一个烂（辽宁四台实测丢包 9%~31%），换来换去只是白折腾。
+        var choppySwaps = 0
 
         // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
         if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
@@ -723,6 +727,19 @@ final class LiveStore: ObservableObject {
                     Diag.shared.add("\(ch.name)：全部线路都有花屏，留在最后一条继续播")
                     return
                 }
+                if st == .choppy {
+                    // 链路在抖：有下一条就换，但每次点开这台只换这一次。
+                    // 全部源都抖时不折腾（换源要重连重等首帧，换来换去体感更差），留着继续播。
+                    Fast.shared.markBad(ch.id, url, kind: "choppy")
+                    if i + 1 < urls.count, choppySwaps < 1 {
+                        choppySwaps += 1
+                        status = "这条线路有顿挫 · 自动换下一条"
+                        break
+                    }
+                    status = "播放中 · 这台线路都偏抖"
+                    Diag.shared.add("\(ch.name)：这台所有线路都顿挫，留在当前这条继续播（不反复重连）")
+                    return
+                }
                 if st == .looping {
                     // 画面在原地重播：这条源的清单不往前走，留着只会一直重播同一段
                     Fast.shared.markBad(ch.id, url, kind: "loop")
@@ -860,6 +877,9 @@ final class LiveStore: ObservableObject {
         case badQuality
         /// 帧是满的、进度也在动，但位置反复往回跳 —— 源那段清单没往前走，播来播去同一段
         case looping
+        /// 「播一播顿一下就好」：链路在抖，缓冲反复中断、或帧率只到目标的一半。
+        /// 画面在走、位置也在走，上面几条一条都判不出来 —— 用户全区的体感问题就出在这。
+        case choppy
     }
 
     private func monitor(_ gen: Int) async -> LiveState {
@@ -868,6 +888,14 @@ final class LiveStore: ObservableObject {
         var qualityFlagged = false
         // 低帧率（残流）累计：出画后连续 8 秒帧率 < 4fps 就判这条源画面是冻的
         var lowFps = 0.0
+        // ——「顿挫」窗口（2026-12-24）——
+        // 20 秒为一个观察窗：窗内进入缓冲 ≥3 次、或累计缓冲 ≥4 秒 → 这条链路在抖，换下一条。
+        // 另外帧率掉到这条流自己峰值的一半以下并持续 10 秒（25fps 掉到 13fps）也算。
+        // 这两种情形画面都在走、位置也在走，旧判定全漏。
+        var choppyFrom = Date()
+        var stallBase = engine.cacheStalls
+        var waitBase = engine.cacheWaitSec
+        var lowRate = 0.0
         while gen == playGen && !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if gen != playGen || Task.isCancelled { return .alive }
@@ -908,6 +936,27 @@ final class LiveStore: ObservableObject {
                     }
                 } else if !engine.buffering {
                     lowFps = 0
+                }
+                // 顿挫（画面在走、就是时不时停一下）
+                if Date().timeIntervalSince(choppyFrom) >= 20 {
+                    let ds = engine.cacheStalls - stallBase
+                    let dw = engine.cacheWaitSec - waitBase
+                    if ds >= 3 || dw >= 4 {
+                        Diag.shared.add("这条线路在抖：20 秒内停了 \(ds) 次、共 \(String(format: "%.1f", dw)) 秒 → 换下一条")
+                        return .choppy
+                    }
+                    choppyFrom = Date(); stallBase = engine.cacheStalls; waitBase = engine.cacheWaitSec
+                }
+                if engine.baseFps >= 12, engine.vfFps > 0,
+                   engine.vfFps < engine.baseFps * 0.55, engine.vfFps < 20, !engine.buffering {
+                    lowRate += 0.5
+                    if lowRate > 10, !qualityFlagged {
+                        qualityFlagged = true
+                        Diag.shared.add("这条线路只跑 \(String(format: "%.1f", engine.vfFps))fps（这条流本来 \(String(format: "%.0f", engine.baseFps))fps），画面在拖 → 换下一条")
+                        return .choppy
+                    }
+                } else if !engine.buffering {
+                    lowRate = 0
                 }
                 if Date().timeIntervalSince(engine.lastProgress) > 20 { return .dropped }
                 if engine.badQuality && !qualityFlagged {

@@ -198,6 +198,22 @@ final class MPVEngine: ObservableObject {
     /// 缓存填充度 0~100（`cache-buffering-state`）。给自检页看，用来分辨慢源。
     private(set) var bufferPercent = 0
 
+    /// ——「播一播顿一下就好」的量化（2026-12-24 补）——
+    /// 上一代 monitor 只认「帧率塌到 4 以下」和「连续缓冲 25 秒」，中间那档
+    /// （25fps 掉到 10~14fps、或每十几秒缓冲一两次）一条都判不出来，用户看到的就是
+    /// 「播着播着顿一下，然后自己好了」——所有区所有台都这样，根因在跨境/丢包链路，
+    /// 但能不能自动跳开烂链路的源，得先把「顿挫」量出来。
+    /// 本代累计「进入缓冲」的次数（paused-for-cache 0→1 的跳变）
+    private(set) var cacheStalls = 0
+    /// 本代累计缓冲时长（秒）——缓冲期间的墙钟时间，不含正常播放
+    private(set) var cacheWaitSec: Double = 0
+    /// 本代出画后观测到的最高解码帧率，当作这条流的目标基准（25/30）。判「掉一半」靠它。
+    private(set) var baseFps: Double = 0
+    /// 上一拍的缓冲态，用来数跳变
+    private var wasBuffering = false
+    /// 上一拍的墙钟时刻（数缓冲时长用）
+    private var lastPollAt = Date()
+
     var failToken: Int { failSeq }
 
     deinit { tick?.invalidate() }
@@ -415,8 +431,20 @@ final class MPVEngine: ObservableObject {
             let cur = self.getString(h, "path") ?? ""
             DispatchQueue.main.async {
                 self.bufferPercent = max(0, min(100, bufPct))
+                // 顿挫量化：进来一次缓冲算「停一次」，缓冲时长按实际拍间隔累加。
+                // 轮询有背压（上拍没回来这拍跳过），所以间隔不能按固定 0.25 算，取真实墙钟差。
+                let now = Date()
+                let dt = max(0, min(1.0, now.timeIntervalSince(self.lastPollAt)))
+                self.lastPollAt = now
+                if waiting {
+                    self.cacheWaitSec += dt
+                    if !self.wasBuffering { self.cacheStalls += 1 }
+                }
+                self.wasBuffering = waiting
                 self.buffering = waiting
                 self.vfFps = fps
+                // 目标帧率基准：出画后取观测峰值（25/30），用来判「掉了一半」
+                if self.frameReady, fps > self.baseFps, fps < 121 { self.baseFps = fps }
                 // path 对不上 = 内核还没切到这一代（或者根本没有 path 属性，老内核按可用处理）
                 // 注意：内核报的 path 是我们真正下发的地址 —— 需要中继改写的源
                 // （台湾那批相对地址）下发的是 `http://127.0.0.1:port/pl/<id>`，不是原始地址。
@@ -533,6 +561,11 @@ final class MPVEngine: ObservableObject {
         qualityFrom = Date.distantPast
         badQuality = false
         vfFps = 0
+        cacheStalls = 0
+        cacheWaitSec = 0
+        baseFps = 0
+        wasBuffering = false
+        lastPollAt = Date()
 
         guard mpv != nil else {
             // 内核还在起：以前这里直接 return，loadfile 就丢了，

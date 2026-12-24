@@ -177,3 +177,67 @@ Swift 端 `struct GroupDTO: Codable { var id: String }` 是非可空类型，
 ### 下轮验收
 装 1.10.4(55) 后看设置页三行：`当前清单版本 v98`、`分组 8 个 166 台`、`包里清单 v98 · 8 区 / 166 台`。
 只要「包里自带版本」还是 0，就是我又漏了什么东西，别再往上叠版本。
+
+---
+
+## 2026-12-24 · 1.10.7(58) · YouTube 区「直链 6 小时过期」根治（常驻重签服务）
+
+### 问题
+「台湾新闻 · YouTube」12 台的直链是 YouTube 现签的，约 6 小时作废。以前清单里写死，
+一过期整区黑；用户又不可能每 6 小时等我重新部署一次。
+
+### 真相（这轮实测确认的五条）
+1. **频道比视频 id 稳**：清单里存的 video id 是「某一场直播」，结束就变。必须用
+   `https://www.youtube.com/channel/<CID>/live` 取「此刻正在播的那场」。
+   12 个台的 channel id 已固化到 relay 的 relay.json。
+2. **解析必须带 JS 运行时**：yt-dlp 2026.12 对 YouTube 走 n-challenge，无 node 直接
+   `No video formats found`。容器里自带 node 的办法：下 node-v22.11.0-linux-x64.tar.xz
+   用 python tarfile+lzma 解开（容器没有 curl/xz）。
+3. **必须加 `--remote-components ejs:github`**：只放 yt_dlp_ejs 包目录不够，
+   yt-dlp 要「distribution 记录」+ 远程组件，否则报
+   `[jsc] Remote component challenge solver script (node) was skipped`。
+4. **tv 客户端 + cookies 就够**，不需要 PO token（pot 提示可忽略）。
+5. **App 本来就有「网关」这条动态入口**（Gw.swift），且网关解析出来的地址排在候选第一位。
+   所以不用新做一套分发：把一个 PocketBase 记录当作「动态直链容器」，App 每次取到的都是
+   15 分钟内重签的那条。
+
+### 架构（三层，都在平台内）
+```
+YouTube 频道 (/live)
+   ↑ 每 15 分钟，12 台串行
+[relay 容器]  zakatv-ytrelay-x7k2（python + yt-dlp + node + 用户 cookies）
+   ↓ 写 PocketBase
+[记录站]      zakatv-yt-probe-x7k2（全栈站，listRule 公开读，updateRule 限 owner）
+   ↑ App 用网关取：/api/collections/yt_chan/records?filter=key="yt_tvbs"&fields=base
+[App]         gw 值写成 `yt|<key>%22&fields=base`，走新的 AppConfig.gwYt
+```
+
+### App 端改动（58）
+1. `AppConfig`：新增 `gwYt`，读 `app-config.json` 的 `gw_yt`，可随站点刷新（不用重装改入口）
+2. `Gw`：`yt|` 前缀 → 用 gwYt 作 base；`split()` 先剥前缀
+3. `SelfCheck`：带 gw 的台先解析网关，拿新鲜地址当首条再测（否则永远判「连接超时」）
+
+### 清单 v101
+- `taiwan_yt` 12 台：`gw = "yt|<key>%22&fields=base"`，**sources 清空**
+  （旧直链 6 小时必死，留着只会让探活白等 6 秒 × 12）
+- 其余 7 个区一行未动
+
+### 站点配置
+`zakatv-src/app-config.json` 增加：
+```
+"gw_yt": "https://zakatv-yt-probe-x7k2.web.zaka.live/api/collections/yt_chan/records?filter=key=%22"
+```
+`gw_base`（台湾台/成人线的老网关）保持原样 —— 两条线是两个服务，混用会互相搞死。
+
+### 验收数据（本轮实测）
+- relay 一轮：`cycle done: 12 / 12`，每台 `source/yt_live_broadcast`、`exp in 359 min`
+- 清单抽查：12/12 全 200，含 `#EXT-X-MEDIA-SEQUENCE`（真直播流），4~11KB
+- 网关 URL（App 同款 UA）：200 / 1420B，`items[0].base` 即新鲜直链
+- 直链直取：200 / 9001B / 0.055s
+
+### 已知边界（下轮要先看这里）
+- **cookies 会过期**：用户账号导出的 cookies 失效后 relay 全线 MISS（`No video formats`），
+  表现是 12 台一起黑。届时让用户重新导一次 `youtube.com_cookies.txt` 换上即可。
+- relay 容器的 node 装在 `/app/vendor`，重建容器后需重新下载（约 30 秒，代码已自动处理）。
+- 每台 15 分钟一轮是因为频道可能断流/换场；直链寿命 6 小时，间隔再拉长也行，但断流恢复会变慢。
+- 平台若把 relay 判崩溃暂停，YouTube 区会在 6 小时后逐渐全黑 —— 症状是「先是某几台，后全黑」。
