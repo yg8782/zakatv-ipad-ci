@@ -1056,7 +1056,7 @@ final class PlaylistRelay {
                         if st.seamFound {
                             seeking = false
                             let how = st.gaveUp
-                                ? "没找到关键帧，按时间轴接上"
+                                ? "\(st.gaveUpReason)，直接接上"
                                 : "PTS \(st.seamPTS)，丢掉回退段 \(st.droppedKB) KB"
                             Diag.shared.addThrottled("裸流续接已对齐 · \(how) · \(host):\(port)",
                                                      key: "raw.seam.\(host):\(port)", seconds: 20)
@@ -1093,7 +1093,7 @@ final class PlaylistRelay {
                 if st.seamFound {
                     seeking = false
                     let how = st.gaveUp
-                        ? "没找到关键帧，按时间轴接上"
+                        ? "\(st.gaveUpReason)，直接接上"
                         : "PTS \(st.seamPTS)，丢掉回退段 \(st.droppedKB) KB"
                     Diag.shared.addThrottled("裸流续接已对齐 · \(how) · \(host):\(port)",
                                              key: "raw.seam.\(host):\(port)", seconds: 20)
@@ -2157,6 +2157,9 @@ final class TsStitcher {
 
     private(set) var seamFound = false
     private(set) var gaveUp = false
+    private(set) var gaveUpReason = ""
+    /// 对上缝时是不是从关键帧起的（false = 兜底按时间轴硬接）
+    private(set) var seamAtKeyframe = false
     private(set) var seamPTS = "—"
     var droppedKB: Int { dropped >> 10 }
 
@@ -2174,6 +2177,13 @@ final class TsStitcher {
         gaveUp = false
         dropped = 0
         carry.removeAll(keepingCapacity: true)
+        // 手上没有视频 PTS 基准时不能寻缝：起播那一段如果全是非 PES 头
+        // （极少见，但别拿 0 当基准去比对），直接接上，别把整段当回退丢掉。
+        if lastPTS == nil {
+            seamFound = true
+            gaveUp = true
+            gaveUpReason = "没有可对齐的基准"
+        }
     }
 
     /// 正常转发这一段（只顺手记下 PTS，字节原样）
@@ -2225,12 +2235,14 @@ final class TsStitcher {
                             seamPkt = i
                             seamPTS = String(format: "%.2fs", Double(pts) / 90000)
                             lastPTS = pts
+                            seamAtKeyframe = true
                             break
                         }
                         if dropped >= keylessLimit {
                             seamPkt = i
                             seamPTS = String(format: "%.2fs（非关键帧）", Double(pts) / 90000)
                             lastPTS = pts
+                            seamAtKeyframe = false
                             break
                         }
                     }
@@ -2246,6 +2258,7 @@ final class TsStitcher {
                 // 丢太多（服务端给的历史太长 / 一直找不到关键帧）：放弃对缝，直接接上
                 seamFound = true
                 gaveUp = true
+                gaveUpReason = "回退段超过 8MB 没追上"
             }
             return Data()
         }
