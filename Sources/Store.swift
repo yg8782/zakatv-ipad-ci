@@ -385,10 +385,16 @@ final class LiveStore: ObservableObject {
         // 每次都要白等这两秒才起播。已验证的台直接开，省掉整轮。
         // 其余台也只探前 6 条、1.2 秒封顶（探活只用来提前排除明确不通的，不下生死结论）。
         let hasVerified = Fast.shared.verified(ch.id) != nil
+        // YouTube 台整轮探活跳过 —— 这不是「优化」，是实测出来的白等：
+        // 家宽到 googlevideo 直连必超时（必须走节点），探活 100% 回「无结论」；
+        // 解析接口那条又只回 JSON。真机日志里 12 台每台都卡在
+        // 「探 3 条 → 0 条有数据 / 3 条慢待试」白等 1.6~2.7 秒才起播。
+        // 直接交给内核 + 隧道，点开就出画面。
+        let isYTChannel = ch.gw.map { GwResolver.isYouTube($0) } ?? false
         // 单条源也要扫一遍。以前单源且没标「待测」就跳过这轮、直接交给内核 ——
         // 而点播池（播十秒就停那批）恰恰多是单源台，于是每次都完美绕过检查，
         // 用户看到的就是「点开播十秒定住」。扫描代价只有几百毫秒，比让他等十秒划算。
-        if !hasVerified {
+        if !hasVerified && !isYTChannel {
             // **同一台主机最多只探 2 条**：台湾/成人那些源大半挂同一块面板，
             // 而面板本身限连接数（实测只给 1~2 路）。以前一次性并发探 6 条 +
             // 再并发测速 4 条 = 同一块面板瞬间吃十个连接，直接被回 403，
@@ -1058,6 +1064,9 @@ final class LiveStore: ObservableObject {
                 u = "http://" + String(u.dropFirst(8))
             }
             guard u.hasPrefix("http://") || u.hasPrefix("https://") else { return }
+            // 解析接口（YouTube 那条 JSON 查询地址）永远不是媒体流：拿它起播只能白等一轮，
+            // 十秒后 `Failed to recognize file format` 断流。清单/候选/缓存三层都得挡。
+            if GwResolver.isGatewayEndpoint(u) { return }
             if seen.contains(u) { return }
             // 直链自己写着到期时间（googlevideo 的 /expire/）：已过期或 5 分钟内就到期，
             // 拿它起播只会先黑一段再跳。直接跳过 —— 新的那条由上面的网关解析补进来。

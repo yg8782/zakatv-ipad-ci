@@ -284,6 +284,9 @@ final class PlaylistRelay {
     private static func needsRelay(_ url: String) -> Bool {
         let u = url.lowercased()
         guard u.hasPrefix("http") else { return false }
+        // 解析接口（YouTube 那条 JSON 查询地址）不是清单也不是流：进中继只会白绕一圈，
+        // 中继还会把非清单响应 302 回原地址，内核跟着去拉 JSON。
+        if GwResolver.isGatewayEndpoint(url) { return false }
         if u.contains("m3u8") || u.contains(".m3u") || u.contains("of-4gtv") || u.contains("playlist") {
             return true
         }
@@ -581,6 +584,16 @@ final class PlaylistRelay {
         let looksPlaylist = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
 
         if !looksPlaylist {
+            // 解析接口回的是 JSON —— 绝不能 302 回原地址让内核去拉：
+            // 内核跟着 302 拿到的是一坨文本，报 `Failed to recognize file format`，
+            // 表现就是「出画面一下、播十秒断流、再换源」。直接判这条不通，让起播跳下一条。
+            if GwResolver.isGatewayEndpoint(finalURL.absoluteString), (200..<400).contains(status) {
+                markFailId(id)
+                Diag.shared.addThrottled("解析接口被当播放地址 · 已拦下 · \(finalURL.host ?? "")",
+                                         key: "relay.gwend.\(id)", seconds: 60)
+                reply(fd, 502, "text/plain", Data("gateway endpoint".utf8))
+                return
+            }
             // 不是列表：把最终地址交回内核，它自己去拉（不在这里转发大文件）
             if (200..<400).contains(status) {
                 lock.lock()
@@ -1255,7 +1268,15 @@ final class PlaylistRelay {
         //   · 下界 3 片、最多 8 片（8 片×10 秒=80 秒缓冲，足够吸收卡顿，也不会把延迟拉大，
         //     起播位置由 live-edge 决定，跟窗口长度无关）
         let srcKept = max(segs.count, 1)
-        let windowCap = min(8, max(3, srcKept))
+        // 薄源（源站这一轮只回 1~3 片）单独一档，跟得上就靠本机缓存兜。
+        //
+        // 以前这里一刀切 `min(8, max(3, srcKept))`：源回 2 片就只给 2~3 片窗口，
+        // 每轮刷新等于把整个窗口换掉，内核手上那份一秒前就作废 →
+        // `hls: skipping 1 segments ahead, expired from playlists` 反复出现 →
+        // 音画错位 → `音画时间轴已错位，整台重开重新对齐`（真机日志里华视 20 秒内连跳 4 次）。
+        // 这类源的片我们本来就有缓存（segBody 留 30 秒），窗口留 6 片：
+        // 内核要的那片永远在窗口里，老的从本机缓存供，不再因为源站删片而崩时间轴。
+        let windowCap = srcKept <= 3 ? 6 : min(8, max(3, srcKept))
         var total = st.durations.reduce(0.0) { $0 + durOf($1) }
         while st.segs.count > windowCap, st.segs.count > 2 {
             total -= durOf(st.durations[0])

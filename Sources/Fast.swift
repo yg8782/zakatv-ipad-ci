@@ -116,12 +116,23 @@ final class Fast {
     func verified(_ channelId: String) -> String? {
         prune()
         guard let e = ok[channelId] else { return nil }
+        // 旧版本把「YouTube 解析接口地址」也记成了能播（中继把非清单响应当 302 回了原地址，
+        // 内核跟着拉到一坨 JSON，界面上还闪过一帧）。那种记录留着 = 每次点开先起播一条
+        // 播十秒必断的地址，然后把整台的重播机会浪费掉：论坛日志里「2 条候选、起播
+        // …records?filter=key=…&s=3、10 秒后断流」就是它。看见就地清掉。
+        if GwResolver.isGatewayEndpoint(e.url) {
+            ok[channelId] = nil
+            save()
+            return nil
+        }
         return e.url
     }
 
     /// 真出画面了才记：同时把它从「不通」里清掉（源恢复很常见）
     func remember(_ channelId: String, _ url: String) {
         prune()
+        // 解析接口不是媒体地址，记下来只会让下一轮起播先撞它，纯负收益。
+        guard !GwResolver.isGatewayEndpoint(url) else { return }
         ok[channelId] = Ok(url: url, at: Date().timeIntervalSince1970)
         bad[url] = nil
         save()

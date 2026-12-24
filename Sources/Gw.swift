@@ -31,6 +31,28 @@ final class GwResolver {
     private func baseFor(_ gw: String) -> String {
         Self.isYouTube(gw) ? AppConfig.gwYt : base
     }
+
+    /// 解析接口**本身**的地址（YouTube 那条解析库的 JSON 查询地址）。
+    ///
+    /// 它回的是 `{"items":[{"base":"https://manifest.googlevideo.com/..."}]}`，不是媒体流。
+    /// 2026-12-24 真机日志里这个地址被当成播放地址起播过两次：
+    /// 「起播 https://…/api/collections/yt_chan/records?filter=key=…&s=3」→ 播十秒后
+    /// `Failed to recognize file format` 断流，中视新闻更是在这条上白等 5 秒才跳下一条。
+    ///
+    /// 源头是「已验证线路」表里存过它（上一版确实拿它起播成功过一次，因为中继把
+    /// 非清单响应 302 回了原地址，内核跟着去拉 JSON）。三层都要挡：候选、缓存、中继。
+    ///
+    /// 只挡 YouTube 解析库这一类：台湾线那条 `live.php?...&id=` 是设计上的长线兜底，
+    /// 由网关自己 302 到当前有效 key，是**能用**的，别一起打死。
+    static func isGatewayEndpoint(_ url: String) -> Bool {
+        guard !url.isEmpty else { return false }
+        let u = url.lowercased()
+        if u.contains("/api/collections/yt_chan") { return true }
+        if u.contains("fields=base") && u.contains("filter=key") { return true }
+        let b = AppConfig.gwYt.lowercased()
+        if !b.isEmpty, u.hasPrefix(b) { return true }
+        return false
+    }
     /// key 轮换比这快得多。以前存 90 分钟，等于把一份可能已经作废的地址当命根子用一整集；
     /// 现在 15 分钟重问，而且播不出来会主动丢掉（drop）立刻问当前 key。
     private let ttl: TimeInterval = 15 * 60
