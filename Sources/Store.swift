@@ -182,7 +182,7 @@ final class LiveStore: ObservableObject {
         // 这段时间点台就命中不了记忆、只能全量真拉 —— 用户体感就是「刚进来特别慢」。
         // 裸流是端口快探（不打源站）开 5 路；网关只是问网关（不打流）开 4 路；普通流 3 路。
         let workers = allRaw ? 5 : (allGw ? 4 : 3)
-        heatTask = Task { @MainActor [weak self] in
+        heatTask = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
             var hits = 0
             await withTaskGroup(of: Int.self) { grp in
@@ -238,6 +238,10 @@ final class LiveStore: ObservableObject {
         }
 
         let list = await candidates(ch)
+        // YouTube 那批：家里到 googlevideo 物理不通，直连探活必然超时。
+        // 探它只会白等（进区一次 12 台 × 4 秒，主线程被挤到卡 10 秒），
+        // 真正能不能播由起播时走隧道现拉决定，这里直接不探。
+        if !list.isEmpty, list.allSatisfy({ Tunnel.isForced($0) }) { return false }
         let cap = list.contains { Net.isRaw($0) } ? 4 : 3
         var n = 0
         for u in list {
