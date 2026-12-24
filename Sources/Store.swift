@@ -1059,15 +1059,25 @@ final class LiveStore: ObservableObject {
             }
             guard u.hasPrefix("http://") || u.hasPrefix("https://") else { return }
             if seen.contains(u) { return }
+            // 直链自己写着到期时间（googlevideo 的 /expire/）：已过期或 5 分钟内就到期，
+            // 拿它起播只会先黑一段再跳。直接跳过 —— 新的那条由上面的网关解析补进来。
+            if let left = GwResolver.linkRemaining(u), left < 300 { return }
             if !force && !Net.isDynamic(u) && Fast.shared.isBad(u) { return }
             seen.insert(u)
             out.append(u)
         }
 
-        // 1 网关解析好的直链（预热已提前问过；没有就后台补一次，不作阻塞）
+        // 1 网关解析好的直链。
+        //   以前这里是「有缓存就用，没有就只丢个后台任务、不阻塞」——第一次点开缓存必定空，
+        //   于是直接滑到清单里那条写死的直链上。而 YouTube 那批直链 6 小时就作废：
+        //   23 点以后再点就是黑屏等超时，用户看到的就是「还得有人刷清单」。
+        //   现在：YouTube 台必须等一次现签（正常 0.2~0.5 秒，超时封顶 4 秒），
+        //   拿到的就是此刻有效的直链；真解析不到才退回清单直链（且过期的那条已被跳过）。
         if let gw = ch.gw, !gw.isEmpty {
             if let c = GwResolver.shared.cached(gw) {
                 push(c)
+            } else if let u = await GwResolver.shared.resolveWithin(gw, seconds: 4) {
+                push(u)
             } else {
                 Task { _ = await GwResolver.shared.resolve(gw) }
             }
@@ -1105,7 +1115,9 @@ final class LiveStore: ObservableObject {
         for u in plain { push(u) }
 
         // 3 网关动态入口：兜底，不受黑名单约束，保证「有网关号就一定有条路可试」
-        if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) {
+        //   YouTube 台除外：它那条「入口」是解析库的一条 JSON 查询地址，
+        //   拿它当媒体地址起播只会拉到一坨文本，白占一轮候选。
+        if let gw = ch.gw, !GwResolver.isYouTube(gw), let line = GwResolver.shared.longLine(gw) {
             push(line, force: true)
         }
 
@@ -1114,7 +1126,9 @@ final class LiveStore: ObservableObject {
             for src in ch.sources {
                 if let raw = src.url { push(raw, force: true) }
             }
-            if let gw = ch.gw, let line = GwResolver.shared.longLine(gw) { push(line, force: true) }
+            if let gw = ch.gw, !GwResolver.isYouTube(gw), let line = GwResolver.shared.longLine(gw) {
+                push(line, force: true)
+            }
         }
 
         // 避免无限长：最多 6 条

@@ -13,10 +13,23 @@ final class GwResolver {
 
     /// YouTube 那条线走另一个网关：清单里写成 `yt|...` 前缀。
     /// 它返回的不是一条固定地址，而是「此刻正在播的那场」的临时直链。
+    ///
+    /// 2026-12-24 真机日志：清单里明明写着 `yt|` 前缀，App 却拼出老网关
+    /// `43.143.112.172/fytv/live.php?id=yt_tvbs%22&fields=base`（那个站早已 404），
+    /// 12 台全黑。只认一个 `yt|` 前缀太脆 —— 前缀少一个字符就把整批打回老网关。
+    /// 所以现在按「key 本身是不是 YouTube 台」判：yt| / yt_ / yt- 都算，
+    /// 只要判成 YouTube，就绝不再往老的 live.php 上拼。
     private static let ytPrefix = "yt|"
 
+    static func isYouTube(_ gw: String) -> Bool {
+        if gw.hasPrefix(ytPrefix) { return true }
+        var g = gw
+        if let bar = g.firstIndex(of: "|") { g = String(g[..<bar]) }
+        return g.hasPrefix("yt_") || g.hasPrefix("yt-") || g == "yt"
+    }
+
     private func baseFor(_ gw: String) -> String {
-        gw.hasPrefix(Self.ytPrefix) ? AppConfig.gwYt : base
+        Self.isYouTube(gw) ? AppConfig.gwYt : base
     }
     /// key 轮换比这快得多。以前存 90 分钟，等于把一份可能已经作废的地址当命根子用一整集；
     /// 现在 15 分钟重问，而且播不出来会主动丢掉（drop）立刻问当前 key。
@@ -35,8 +48,25 @@ final class GwResolver {
 
     func cached(_ gw: String) -> String? {
         lock.lock(); defer { lock.unlock() }
-        if let e = cache[gw], Date().timeIntervalSince(e.at) < ttl { return e.url }
+        if let e = cache[gw], Date().timeIntervalSince(e.at) < ttl {
+            // 光看「问了多久」不够：解析库里那条自己也可能已经到期（服务端那一轮没刷成功）。
+            // 离到期不足 5 分钟的当没有，让下面重新问一次，别拿它去撞首帧。
+            if let left = Self.linkRemaining(e.url), left < 300 {
+                cache[gw] = nil
+                return nil
+            }
+            return e.url
+        }
         return nil
+    }
+
+    /// googlevideo 直链里的 `/expire/<unix 秒>`：过了这个点再拉必然 403/404。
+    /// 只认这个明确字段；面板 token、社区 HLS 的 query 一律不判，免得误伤正常源。
+    static func linkRemaining(_ url: String) -> TimeInterval? {
+        guard let r = url.range(of: "/expire/") else { return nil }
+        let digits = url[r.upperBound...].prefix(while: { $0.isNumber })
+        guard let ts = Double(digits), ts > 1_600_000_000 else { return nil }
+        return ts - Date().timeIntervalSince1970
     }
 
     /// 解析（带缓存 + 合并并发请求）。返回当前有效直链。
@@ -107,7 +137,22 @@ final class GwResolver {
         req.timeoutInterval = 5
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        return await OneShotFetcher().run(req)
+        let got = await OneShotFetcher().run(req)
+        let short = id.components(separatedBy: "%").first ?? id
+        if let u = got {
+            if let left = Self.linkRemaining(u) {
+                // 让日志自己说清楚：这条还能用多久。23 点以后再点开，这里应该显示
+                // 「剩 3xx 分钟」而不是 0 —— 显示 0 才说明服务端那一轮没刷成功。
+                Diag.shared.addThrottled("解析 \(short) · 直链剩 \(max(0, Int(left / 60))) 分钟",
+                                         key: gw, seconds: 60)
+                if left < 60 { return nil }
+            }
+            return u
+        }
+        // 解析不通就说清楚是哪一环：网关入口回不出地址，跟「流本身播不了」是两回事
+        Diag.shared.addThrottled("解析不通 · \(short) · \(URL(string: b)?.host ?? "网关")",
+                                 key: "gwfail_" + gw, seconds: 120)
+        return nil
     }
 }
 

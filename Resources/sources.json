@@ -1,7 +1,7 @@
 {
- "version": 107,
- "updated": "2026-12-24T05:41:52+08:00",
- "note": "v107：中天新闻改走 YouTube 网关、下掉已成死源的中天综合；清掉 php.jdshipin / cfss.cc 等确认 0 字节的源",
+ "version": 109,
+ "updated": "2026-12-24T17:30:00+08:00",
+ "note": "v108：欧美区按真实台标重建源（清掉全部串台的错编号），删掉无源可对台的 Vivid TV Europe | v109: YouTube 12 台注入实测直链, gw 改干净写法",
  "groups": [
   {
    "id": "taiwan",
@@ -756,73 +756,169 @@
     {
      "id": "yt_tvbs",
      "name": "TVBS新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125153/ei/AeIsa47KG9S_kucPv765yAw/ip/185.150.190.92/id/m_dhMSvUCIc.7/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-p5qddn7k.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCjkuODvB-ZlG-QFARaVunTL-Ctkx5h6kmDe6ExXrhgsoqPM4XhHKO8YhZyHKwMj2klMzg/spc/nfZ8ZuV2m3O_2aksEIQ5-9fTiEJ42YJnmIpXPyAb7ksAcnwp6rG54WkP6PaE/vprv/1/ns/dOHyb2Dy-QP8xSL8FnOH1YYb/reg/0/playlist_type/DVR/met/1798103562,/mh/V0/mm/44/mn/sn-p5qddn7k/ms/lva/mv/u/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/jUF88OVJgdj3Zw/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhAPld1ohQs-LPAQ8SPX0uEcT9bDKs2yYxQ15RQNeBkxBnAiAn8Xhcq2ByAlf_unNyhIhDLD9yB8H69Lm7XHEoUqlupQ%3D%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgJHv0ijiMyE_8dlJvBtkpoS9VCoo6P9Py1P4FXrd2erECIQCIft7AwiicV9vk05MjFMVCnJCwHJqAoWgPrHbErhJEwQ%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_tvbs%22&fields=base"
     },
     {
      "id": "yt_ebc",
      "name": "东森新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125169/ei/EeIsa4zTNO6_kucP6-KH-As/ip/185.150.190.92/id/V1p33hqPrUk.78/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-2op5q5-5t.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCgAeFPxW3bhNemDbV5QWZ04xeZCMXvDuqIFtJsOwD8zrxDvd4BfhmAGbnkmN45cBSO2Pg/spc/nfZ8ZupyHZehajH1ji0n9dhSGQ26K3pF2x3J3hV9k52BVhtJqomKFO-YmhVe/vprv/1/ns/NGX89BqW20sqGeJH4Q_e3zAb/reg/0/playlist_type/DVR/met/1798103578,/mh/56/mm/44/mn/sn-2op5q5-5t/ms/lva/mv/u/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/y88HsRif_hV2Yw/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhALszaFLNyhaxxxrKTV9cPiNzJNVTr1nvjV6M5YxeA42FAiEA26-sAVQ7LzSoAdjCCx9HQNp77r5k2M1cFqtUr9JbjT0%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhANQVQoYBzwjb6_95Os0Wj3aTk3v3x9sJKMP0-iRNR3tNAiEAxV-wU5bMOaY5TuPh7EJbv5oNtfCXh5tcXuvW23q5qFY%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ebc%22&fields=base"
     },
     {
      "id": "yt_ebcmoney",
      "name": "东森财经",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125185/ei/IeIsa_b8IOOAkucPrIComAE/ip/185.150.190.92/id/1I2iq41Akmo.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-2op5q5-5m.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyCglFatzYNNY_Gw5dQ7sdHwooVwuDRNLUW4HRbKKutLv6UMU6yYzrkhP6RST7VomBJf6hQ/spc/nfZ8ZpBe4bfzwwmF6W4TqhS3EDCCUBSbRX-kkLBYWSfiP6i_Z0xxY6y0DbeX/vprv/1/ns/3jXcsa9mTG_RSdeiX0A3mvEb/reg/0/playlist_type/DVR/met/1798103594,/mh/CJ/mm/44/mn/sn-2op5q5-5m/ms/lva/mv/u/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/G72YIczNKeEQ_g/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgA3zpQPE5-laRxLJKQqG8Hgkv9eYrDNlooR8UGExkNYkCIQCqNga1ASJNyolWIOE0ulijZ8k6qcfIAThD_2xEOFls_g%3D%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIhAIG89tyXMN-6B6mdJNCFaYsLTYCjWIGYqpXOlK2tjY7bAiBWR8yCDv9tadR_sKgk6FEOkyPwOKDKyRb5nvQUvstBJA%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ebcmoney%22&fields=base"
     },
     {
      "id": "yt_cti",
      "name": "中天新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125205/ei/NeIsa_qaG76Gr9gPoqyJ2AE/ip/185.150.190.92/id/vr3XyVCR4T0.4/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr4---sn-p5qddn7k.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/siu/1/bui/AZIlyChbdH6Zv2goy2ujk02jG6w3cHv5uESRtNlAKp5XoS3qNyh8Aq0uV0bsGJBw2sqsqGJiMg/spc/nfZ8Zowq0HQZGCKUzlNs2Mj2-jSj1OiTLfkZdc4Z9e0y6QaGnWXNCB2TtJq2/vprv/1/ns/xiHJHmElpntcQPBPANMVO1ob/reg/0/playlist_type/DVR/met/1798103614,/mh/40/mm/44/mn/sn-p5qddn7k/ms/lva/mv/u/mvi/4/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/ICE-bVd1RZ4sGQ/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgExn0ygIH4F7HNYnWSgZGFhT6PkUDVugqQH0IurlXh4gCIQC79x3jtATUJ_4PWAxSul1UrQYNF4lBTCoXDIhNZBDUGQ%3D%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRAIgYbs9YfUyvFZp5lkl-O4quk2souTj9JnW96n_XhmGX6ICIAjtzW6nxYj8kvDIbJbnSsWwPuUxhmxGj2Tnd3meeYfL/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_cti%22&fields=base"
     },
     {
      "id": "yt_ftv",
      "name": "民视新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125222/ei/RuIsa5eOApC1kucPgaWX8QE/ip/185.150.190.92/id/ylYJSBUgaMA.8/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-p5qs7nsk.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiAN2IlBMufRjJ3rGtxuC-hlE4MR0253bwDf9ELydkjeVkJUdkFqmbX7x0jGYF7R7VXgA/spc/nfZ8ZsQtpOzCpqNsX34CYgwQvVbe3xESExn77ifUCfOlpXiVoDn8v70SyHIb/vprv/1/ns/vbxpszZJXCp0RIaS82ZJY5kb/reg/0/playlist_type/DVR/met/1798103630,/mh/iR/mm/44/mn/sn-p5qs7nsk/ms/lva/mv/u/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/YA9Lcj4frK8AbQ/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAMXfkTdnN_U7rb487arg2KpMV9hE9Io0qPWHEw8vbM1DAiEAp0_PWw0oZbggmk1ownAF6tDQoVk2G_CbQzwp_9ECLT4%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgIzAqBf5HgzNyrZDKjHesxS9yL-OV5ylnbo2WJqBFY3cCIQDLRiO7Lz7z8egYGvArrvvYyY48uBxkfkM8tknFBYcZcQ%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ftv%22&fields=base"
     },
     {
      "id": "yt_ttv",
      "name": "台视新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125237/ei/VeIsa9TcIbiLr9gP17XggQw/ip/185.150.190.92/id/9iRAqBMakXY.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr5---sn-2op5q5-5f.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCh92MJ78rvrTVLBQX7JRIfc0v9EsYONAwGkjj5HWvfv2yaP8nj-uw0Gx2hP-vffwcx5AQ/spc/nfZ8ZqjucF_CsqC1BNZuiYLuwuHh1qRexKzen2f1LWittZ4VG-3lc1FTFP64/vprv/1/ns/TYCFEJfc1Gsr1Of5O8yL4-sb/reg/0/playlist_type/DVR/met/1798103645,/mh/Tn/mm/44/mn/sn-2op5q5-5f/ms/lva/mv/u/mvi/5/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/h9-kpiL8foHr8w/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgfazEKZZoKq8eSo-vMQKHx8JAMQLOnoVIfij1URwJz1gCIQCOvXjBazybpr-Othdc0sQOtTASclQezK2nJMFptr1p3Q%3D%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAIOBAZsE_vgu9d-oG1f2JPbwZro_xXAMmSCU9-umJDKqAiEA5kNq2Q_o6xzbh86Og9A7H6RRgOR66hrrAwRWkyi8lsk%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ttv%22&fields=base"
     },
     {
      "id": "yt_ctv",
      "name": "中视新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125254/ei/ZuIsa8XEA9LBkucP0_asoAE/ip/185.150.190.92/id/TCnaIE_SAtM.9/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr1---sn-2op5q5-5n.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChzFsQfqfoWzcGhsWp_SRU4pdnDdos9g4FScYs2w9nSOGL41WP_YnoD0cDZrqGDDNUw2A/spc/nfZ8Zi2FZlwCq-SSJgPQLkk6kTW0WplyMCvrFHGQpA99JQsHxHI-eLiORWS3/vprv/1/ns/KoYxXeKl7Tin73vd5Co6ZAwb/reg/0/playlist_type/DVR/met/1798103662,/mh/eb/mm/44/mn/sn-2op5q5-5n/ms/lva/mv/u/mvi/1/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/O2-Ksm6TDNpRhg/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIgMgoj9wMkmp9k6vA2OJacb2XT2ePhrVCv0IkR9juPGq4CIQCz_cqMJvO5KQIRt-EFk99d88Kf0ZsLEGjPsXU4t2qXkQ%3D%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgTPGtqj78b6_Wvwxg5VxGHanlCWShUdAycM4zo-4ll_ECIQDa7DNIwO_RE5a3JEeQaBl7gCHN9LxPXk6zUFgikPb-5A%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ctv%22&fields=base"
     },
     {
      "id": "yt_cts",
      "name": "华视",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125269/ei/deIsa_7MJZKGkucPqr61iQE/ip/185.150.190.92/id/KMMHw8rllic.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-p5qs7n6y.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/ss/1/siu/1/bui/AZIlyCjbAAeezsyCOWj70qVn6fyjpWe9K_w2EqqL6msYI2j58crXyFeEMMHRb_iUY44o2XDzXA/spc/nfZ8ZnKZ5Cv66Zj3D1tzu_Vj8dugmzwetSk12SAZMiSO_keGYFnOJTjkIkep/vprv/1/ns/J-eWyfuLmQglUybqljTbIJMb/reg/0/playlist_type/LIVE/met/1798103677,/mh/rU/mm/44/mn/sn-p5qs7n6y/ms/lva/mv/u/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/0-o_R8WF6n7fsA/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhALV_8JD2tHC9BAEm6Je8Bbo-Bk44n_KNZgYjHQCUfwfjAiEAuKVTUb0I0HMmdQEUbfdevwXlGGZGTRbCciXFZPPXlos%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAOA4DS4r6lmBAIA3WRAh0IRcQ_wa8qhGRL0UJfg1Gz8JAiEAzBJ7M1ZGDUC0EECE89ZSgssRLzdFDNlpNuhWTvZkLbg%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_cts%22&fields=base"
     },
     {
      "id": "yt_ghtv",
      "name": "寰宇新闻台",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125285/ei/heIsa9PgDqWBkucP5J72wQE/ip/185.150.190.92/id/H5Lbe3HHg5E.2/itag/95/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D136/rqh/1/hls_chunk_host/rr3---sn-2op5q5-5u.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChDXfTPsLhLN_8oMxW28SZP983_f0GX3GjruNqe0exNLIaaLjiXa7ZxyzSO0Sn5-qrelg/spc/nfZ8ZtGYs5FOys-scd-LqAU3MSLwt9iJ4Ot9jD3s2JrjDi-_pJww4nIWWdFx/vprv/1/ns/fvjdTeAhK58OUNPXy5q85JAb/reg/0/playlist_type/DVR/met/1798103693,/mh/OB/mm/44/mn/sn-2op5q5-5u/ms/lva/mv/u/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/hzXPt9BXa3zW4Q/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRQIhALh-bA84nlXBtmM8UpG1DtN23upQqOZpG1mMhTzBd5Z2AiApCH1LIuy-cMD_AcZjbccnoW1AxhpogKgL0viW7_a_mQ%3D%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAKz3hcQeVCdaXO5td0JdVe6oFEo1PzfWl_ZkGFyNoDd1AiEAoZAOvLZ02DJPO8hwnRtCfL2F5LYPVfUiHBDteY6jBEk%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ghtv%22&fields=base"
     },
     {
      "id": "yt_ghtv2",
      "name": "寰宇财经",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798125301/ei/leIsa4uHLtiIkucPhuiX8Ao/ip/185.150.190.92/id/yAUQQ0DhPxI.1/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-2op5q5-5t.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCgyqOYEU5Su0flGIox4lHEXWY1n77GdOeDXeX66t6o5p_eTC-ZaCIwWux3-v8QozcsfrA/spc/nfZ8ZuY0gg09cqYZE35WkSsTBzpvLyMCMtNgot6oYtFt61LcncPS7kCvjfJi/vprv/1/ns/8KupCZGwluWfX9zxuIgNJGob/reg/0/playlist_type/DVR/met/1798103710,/mh/iz/mm/44/mn/sn-2op5q5-5t/ms/lva/mv/u/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/e1oZ4YZ0XZ0Rlg/mt/1798102970/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAIz-NsaCC2-znU4f_1h7z0Fa2612OmesFyxm-i3TuVRyAiEAmL8KLtbqtphTZQ7Fb_AaZfNYNwaM_-HjPcc2lsAG9G0%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgYpctOJ3l_dcZYUxTb901GwLoMI0mL1gzsljBxw_M0s4CIQDi-Q8UoloTdf_CBShuBNqi4u9-LMIfPcH7n0uEf0N1dw%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ghtv2%22&fields=base"
     },
     {
      "id": "yt_ustv",
      "name": "非凡新闻",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798124222/ei/Xt4sa5CPOczNkucP8oeB-As/ip/185.150.190.92/id/eA6Aczd3FZM.12/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr2---sn-2op5q5-5t.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyChQPJcco5yaj1gqdO99FtKye6YGvwJ_YEkgmcNoe7gQspYsot5cPypyfMTOlr1fvQt5FQ/spc/nfZ8Zi-AAb86RIleVy-E862LAoHzuVSsnmITncCUn-eve1osC5QBV1Fkr8OM/vprv/1/ns/l__UlS43P7f97MMqTxHjXgIb/reg/0/playlist_type/DVR/met/1798102631,/mh/nF/mm/44/mn/sn-2op5q5-5t/ms/lva/mv/u/mvi/2/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/uncVbxWkzanDcw/mt/1798102258/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRAIgE4e77Sxf9gclT32-OGLQnk1_X__e-DYa9HIFWmkUyyQCIHCYuiqkU-U7EXRGd-IGJKkCRi9RuyRNUtbLSweMAOvW/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRQIgHyR19_ztXYv2lNB8bo9FK7OIWVzy1ugtlPp1EIQAqgcCIQCgeqOT7MJEgMhg8I9wa6_jSj1OOE55jXODPrJpchfPng%3D%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_ustv%22&fields=base"
     },
     {
      "id": "yt_seti",
      "name": "三立iNEWS",
-     "sources": [],
+     "sources": [
+      {
+       "url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1798124238/ei/bt4sa8CWA_u4kucP2IvukAw/ip/185.150.190.92/id/pF507BLtbqU.12/itag/96/source/yt_live_broadcast/requiressl/yes/ratebypass/yes/live/1/sgoap/gir%3Dyes%3Bitag%3D140/sgovp/gir%3Dyes%3Bitag%3D137/rqh/1/hls_chunk_host/rr3---sn-p5qddn7k.googlevideo.com/xpc/EgVo2aDSNQ%3D%3D/playlist_duration/30/manifest_duration/30/ss/1/siu/1/bui/AZIlyCiumJkqYrdpBTqJpmInrzHos7ziuiKqZM6ctWP5hsZChMuWl-7HYbzCFgOHGs0oHVnCOA/spc/nfZ8Zjplk5ruwlKV46pEiGvwR_9_a_t3YBrz4FjCwHDLTx1oWyiZR4FjwR4m/vprv/1/ns/ASNapHwdIllsL1z8Ww8ktXYb/reg/0/playlist_type/DVR/met/1798102646,/mh/6w/mm/44/mn/sn-p5qddn7k/ms/lva/mv/u/mvi/3/pl/26/rms/lva,lva/dover/11/pacing/0/epbp/1/keepalive/yes/fexp/51565116/n/WastlS2t2-P4Ng/mt/1798102258/sparams/expire,ei,ip,id,itag,source,requiressl,ratebypass,live,sgoap,sgovp,rqh,xpc,playlist_duration,manifest_duration,ss,siu,bui,spc,vprv,ns,reg,playlist_type/sig/AE0s2JYwRgIhAM7UwF6hqqUOfTvTL7frPFT_kITLYWUr5xIJ9heRuXSTAiEAjI7vFbFCUNW9kB4klmqt9_frmpHrRV5zDyf4FShF4zU%3D/lsparams/hls_chunk_host,met,mh,mm,mn,ms,mv,mvi,pl,rms/lsig/APaTxxMwRgIhAJ2zgDcbREdnkOWVaB6gr5NdkWEje7bkGAGJZImpIA3VAiEAmNQzMBTonuupGBy311XYEq29dSAoX0SK2NvxUCDeiBU%3D/playlist/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "YouTube直播·实时",
+       "ms": 800
+      }
+     ],
      "gw": "yt|yt_seti%22&fields=base"
     }
    ]
@@ -3089,9 +3185,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629248.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 Playboy 兔标",
        "ms": null
       }
      ]
@@ -3104,28 +3200,35 @@
        "url": "http://88.212.7.11/live/test_dorcel_hd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 DORCEL TV·直连IP 90秒满帧",
-       "ms": 2120
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629257.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629256.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 DORCEL",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629186.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629239.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629256.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629279.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 DORCEL",
        "ms": null
       }
      ]
@@ -3135,31 +3238,24 @@
      "name": "HUSTLER TV",
      "sources": [
       {
-       "url": "http://31.43.191.125:8080/live/restream/restream/158501.m3u8",
-       "verified": false,
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629272.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "兜底·实测台标对版(158501)，源站限流可能中断",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629235.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 HUSTLER",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629277.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 HUSTLER",
        "ms": null
       },
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629272.m3u8",
-       "verified": false,
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629235.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 HUSTLER",
        "ms": null
       }
      ]
@@ -3172,21 +3268,35 @@
        "url": "http://77.46.130.252:99/private",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 PRIVATE·直连IP 裸流90秒满帧",
-       "ms": 2400
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629253.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PRIVATE",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629139.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629244.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629253.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/810236.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PRIVATE",
        "ms": null
       }
      ]
@@ -3196,31 +3306,24 @@
      "name": "Redlight HD",
      "sources": [
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629275.m3u8",
-       "verified": false,
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629143.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 REDLIGHT HD",
        "ms": null
       },
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629143.m3u8",
-       "verified": false,
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629275.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 REDLIGHT HD",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629282.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629236.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 REDLIGHT HD",
        "ms": null
       }
      ]
@@ -3230,17 +3333,10 @@
      "name": "Penthouse",
      "sources": [
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629144.m3u8",
-       "verified": false,
+       "url": "http://31.43.191.125:8080/live/restream/restream/158580.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629309.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PENTHOUSE",
        "ms": null
       }
      ]
@@ -3250,10 +3346,10 @@
      "name": "Penthouse Gold",
      "sources": [
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629279.m3u8",
-       "verified": false,
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629144.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PENTHOUSE GOLD",
        "ms": null
       }
      ]
@@ -3266,21 +3362,35 @@
        "url": "http://193.239.187.102/BRAZZERS/index.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 BRAZZERS TV Europe·直连IP 90秒满帧",
-       "ms": 2200
+       "label": "台标实测 BRAZZERS",
+       "ms": null
       },
       {
        "url": "http://88.212.7.11/live/test_brazzers_hd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 BRAZZERS EUROPE·直连IP 90秒满帧",
-       "ms": 2110
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629192.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
+       "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629226.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 BRAZZERS",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629184.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BRAZZERS",
        "ms": null
       }
      ]
@@ -3293,14 +3403,7 @@
        "url": "http://88.212.7.11/live/test_erox_hd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 EROX HD·直连IP 90秒满帧",
-       "ms": 2140
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629145.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 EROX",
        "ms": null
       }
      ]
@@ -3310,38 +3413,38 @@
      "name": "Passion XXX",
      "sources": [
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629153.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629214.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629331.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629123.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629153.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629200.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629214.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629331.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PASSION XXX",
        "ms": null
       }
      ]
@@ -3352,9 +3455,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629205.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 21 SEXTURY",
        "ms": null
       }
      ]
@@ -3365,16 +3468,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629241.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629228.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PIERRE WOODMAN",
        "ms": null
       }
      ]
@@ -3385,36 +3481,16 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629232.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 VIVID RED",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629401.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/761153.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      }
-     ]
-    },
-    {
-     "id": "eu_13",
-     "name": "Vivid TV Europe",
-     "sources": [
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629278.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 VIVID RED",
        "ms": null
       }
      ]
@@ -3425,9 +3501,23 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629219.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 PINK CLUB TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629249.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PINK CLUB TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629271.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 PINK CLUB TV",
        "ms": null
       }
      ]
@@ -3438,16 +3528,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629155.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629125.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 EVIL ANGEL",
        "ms": null
       }
      ]
@@ -3460,14 +3543,21 @@
        "url": "http://88.212.7.11/live/test_basbes_hd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 BABESTV·直连IP 90秒满帧",
-       "ms": 2100
+       "label": "台标实测 BABES TV",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629158.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 BABES TV",
+       "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629161.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 BABES TV",
        "ms": null
       }
      ]
@@ -3478,16 +3568,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629288.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629166.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 BLACKED RAW",
        "ms": null
       }
      ]
@@ -3500,14 +3583,14 @@
        "url": "http://88.212.7.11/live/test_dusk_sd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 DUSK·直连IP 90秒满帧",
-       "ms": 430
+       "label": "台标实测 DUSK",
+       "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629173.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 DUSK",
        "ms": null
       }
      ]
@@ -3517,24 +3600,17 @@
      "name": "Balkan Erotic",
      "sources": [
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629184.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
-       "ms": null
-      },
-      {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629262.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 BALKAN EROTIC",
        "ms": null
       },
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629274.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 BALKAN EROTIC",
        "ms": null
       }
      ]
@@ -3545,16 +3621,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/810235.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "实测·用户端可播(302→185.245.0.223)",
-       "ms": null
-      },
-      {
-       "url": "http://31.43.191.125:8080/live/restream/restream/158678.m3u8",
-       "verified": false,
-       "unicom": false,
-       "label": "兜底·实测台标对版(158678)，源站限流可能中断",
+       "label": "台标实测 ALBA XXX",
        "ms": null
       }
      ]
@@ -3565,9 +3634,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629119.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 EROTIC 1",
        "ms": null
       }
      ]
@@ -3577,10 +3646,17 @@
      "name": "Erotic 2",
      "sources": [
       {
-       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629158.m3u8",
-       "verified": false,
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629160.m3u8",
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 EROTIC 2",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629258.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "台标实测 EROTIC 2",
        "ms": null
       }
      ]
@@ -3591,9 +3667,9 @@
      "sources": [
       {
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629289.m3u8",
-       "verified": false,
+       "verified": true,
        "unicom": false,
-       "label": "Cloudflare 那条(国内实测 502)·最后兜底",
+       "label": "台标实测 EROTIC 8",
        "ms": null
       }
      ]
@@ -3606,8 +3682,8 @@
        "url": "http://88.212.7.11/live/test_eroxxx_hd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 ERO XXX HD·直连IP 90秒满帧",
-       "ms": 2230
+       "label": "台标实测 EROXXX",
+       "ms": null
       }
      ]
     },
@@ -3619,8 +3695,8 @@
        "url": "http://88.212.7.11/live/test_extasy_hd_hevc/playlist.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "实测台标 EXTASY HD·直连IP 90秒满帧",
-       "ms": 2040
+       "label": "台标实测 EXTASY",
+       "ms": null
       }
      ]
     }
