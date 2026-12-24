@@ -238,7 +238,14 @@ enum SelfCheck {
         var total = 0
         for g in groups {
             for ch in g.channels {
-                let urls = ch.sources.compactMap { $0.url }.filter { !$0.isEmpty }
+                var urls = ch.sources.compactMap { $0.url }.filter { !$0.isEmpty }
+                // 有网关的台（YouTube 那批直链只有 6 小时寿命）：
+                // 先问网关要「此刻正在播」的地址，再拿它当首条去测 —— 否则自检测的是
+                // 清单里那条早过期的死链，报告会把能播的台全判红。
+                if let gw = ch.gw, !gw.isEmpty,
+                   let live = await GwResolver.shared.resolveWithin(gw, seconds: 6) {
+                    urls.insert(live, at: 0)
+                }
                 guard let first = urls.first else { continue }
                 let h = URL(string: first)?.host ?? "-"
                 buckets[h, default: []].append(Job(group: g.name, channel: ch.name,

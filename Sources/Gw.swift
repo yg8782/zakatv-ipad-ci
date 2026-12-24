@@ -10,6 +10,14 @@ final class GwResolver {
 
     /// 网关入口（随包兜底一份，运行时可从站点刷新）
     private var base: String { AppConfig.gwBase }
+
+    /// YouTube 那条线走另一个网关：清单里写成 `yt|...` 前缀。
+    /// 它返回的不是一条固定地址，而是「此刻正在播的那场」的临时直链。
+    private static let ytPrefix = "yt|"
+
+    private func baseFor(_ gw: String) -> String {
+        gw.hasPrefix(Self.ytPrefix) ? AppConfig.gwYt : base
+    }
     /// key 轮换比这快得多。以前存 90 分钟，等于把一份可能已经作废的地址当命根子用一整集；
     /// 现在 15 分钟重问，而且播不出来会主动丢掉（drop）立刻问当前 key。
     private let ttl: TimeInterval = 15 * 60
@@ -18,9 +26,11 @@ final class GwResolver {
     private let lock = NSLock()
 
     static func split(_ gw: String) -> (s: Int, id: String) {
-        let parts = gw.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+        var g = gw
+        if g.hasPrefix(ytPrefix) { g = String(g.dropFirst(ytPrefix.count)) }
+        let parts = g.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
         if parts.count == 2 { return (Int(parts[0]) ?? 3, String(parts[1])) }
-        return (3, gw)
+        return (3, g)
     }
 
     func cached(_ gw: String) -> String? {
@@ -60,9 +70,10 @@ final class GwResolver {
     /// 网关长线：不带具体 key 的入口，播放时由网关自己 302 到此刻有效的那条。
     /// 清单里那条直链的 key 轮换掉以后，这条还能把台救回来（最后兜底）。
     func longLine(_ gw: String) -> String? {
-        guard !base.isEmpty else { return nil }
+        let b = baseFor(gw)
+        guard !b.isEmpty else { return nil }
         let (s, id) = Self.split(gw)
-        return base + id + "&s=" + String(s)
+        return b + id + "&s=" + String(s)
     }
 
     /// 丢掉这台记着的地址。播不出来时必须调：否则下一次起播还是拿同一条死地址，
@@ -90,7 +101,8 @@ final class GwResolver {
 
     private func ask(_ gw: String) async -> String? {
         let (s, id) = Self.split(gw)
-        guard let url = URL(string: base + id + "&s=" + String(s)) else { return nil }
+        let b = baseFor(gw)
+        guard !b.isEmpty, let url = URL(string: b + id + "&s=" + String(s)) else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 5
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")

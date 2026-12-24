@@ -5,6 +5,9 @@ import Foundation
 enum AppConfig {
 
     static var gwBase: String = ""
+    /// YouTube 直播的专用网关：那批直链每 6 小时就作废，必须由服务端现签。
+    /// 跟 gwBase 分开是硬要求 —— 两条线的入口不是同一个服务，混用会把台湾台一起搞死。
+    static var gwYt: String = ""
     static var site: String = "https://zakatv-src.web.zaka.live"
 
     static func loadBundled() {
@@ -14,6 +17,7 @@ enum AppConfig {
             return
         }
         if let v = obj["gw_base"] as? String { gwBase = v }
+        if let v = obj["gw_yt"] as? String { gwYt = v }
         if let v = obj["site"] as? String, !v.isEmpty { site = v }
         applyTunnelHosts(obj["tunnel_hosts"])
     }
@@ -36,11 +40,16 @@ enum AppConfig {
             // 走节点的域名表也跟着站点下发：运营商今天掐这批 Cloudflare IP、明天可能换一批，
             // 改配置就行，不用因为一条源连不上就重装整个 App。
             applyTunnelHosts(obj["tunnel_hosts"])
-            guard let base = obj["gw_base"] as? String, !base.isEmpty else { return }
+            let base = obj["gw_base"] as? String
+            let yt = obj["gw_yt"] as? String
             DispatchQueue.main.async {
-                if gwBase != base {
+                if let base, !base.isEmpty, gwBase != base {
                     gwBase = base
                     Diag.shared.add("网关入口已更新")
+                }
+                if let yt, !yt.isEmpty, gwYt != yt {
+                    gwYt = yt
+                    Diag.shared.add("YouTube 网关入口已更新")
                 }
             }
         }.resume()
