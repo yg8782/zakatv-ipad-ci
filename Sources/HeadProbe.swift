@@ -158,6 +158,7 @@ final class HeadProbe {
         cfg.timeoutIntervalForRequest = timeout
         cfg.timeoutIntervalForResource = timeout + 0.5
         cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        cfg.zakaRoute(for: u)
         let s = URLSession(configuration: cfg)
         defer { s.finishTasksAndInvalidate() }
         guard let (stream, resp) = try? await s.bytes(for: r) else { return false }
@@ -180,6 +181,7 @@ final class HeadProbe {
         cfg.timeoutIntervalForRequest = 2.5
         cfg.timeoutIntervalForResource = 4.0
         cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        cfg.zakaRoute(for: base)
         let s = URLSession(configuration: cfg)
         defer { s.finishTasksAndInvalidate() }
 
@@ -249,6 +251,7 @@ final class HeadProbe {
                 cfg.timeoutIntervalForRequest = timeout
                 cfg.timeoutIntervalForResource = timeout
                 cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+                cfg.zakaRoute(for: self.req)
                 let s = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
                 self.session = s
                 s.dataTask(with: self.req).resume()

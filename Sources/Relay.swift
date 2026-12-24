@@ -233,6 +233,17 @@ final class PlaylistRelay {
         startListener()
     }
 
+    // MARK: - 出口选择
+
+    /// 必须出境的地址（YouTube 直播那批）走本地隧道；其余一律直连。
+    /// 实测同一批分片：直连 6.8~12 Mbps，走节点只剩 0.4~4.8 Mbps —— 对普通境外源，多一跳就是减速。
+    private func sessionFor(_ u: URL?) -> URLSession {
+        guard let u,
+              Tunnel.shared.shouldProxy(u.absoluteString),
+              let ps = Tunnel.shared.proxiedSession else { return session }
+        return ps
+    }
+
     // MARK: - 对外
 
     /// 需要改写的地址就换成本机中继地址，其余原样返回（一行没改的直接透传，零开销）。
@@ -771,7 +782,7 @@ final class PlaylistRelay {
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         let sem = DispatchSemaphore(value: 0)
-        session.dataTask(with: req) { data, resp, err in
+        sessionFor(req.url).dataTask(with: req) { data, resp, err in
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
                 if let fu = h.url { out.finalURL = fu }
@@ -900,7 +911,7 @@ final class PlaylistRelay {
         }
         let sem = DispatchSemaphore(value: 0)
         var out = FetchResult(finalURL: u)
-        session.dataTask(with: req) { data, resp, err in
+        sessionFor(req.url).dataTask(with: req) { data, resp, err in
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
                 if let fu = h.url { out.finalURL = fu }

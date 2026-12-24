@@ -1,0 +1,496 @@
+import Foundation
+import Darwin
+import CryptoKit
+
+// MARK: - 节点池
+//
+// 用户自己的机场（只有必须走境外的台才用：YouTube 直播那批）。
+// 为什么不给其它区用：实测同一批分片，直连 6.8~12 Mbps，走节点只剩 0.4~4.8 Mbps ——
+// 走代理对境外的普通源是减速不是加速。只有 googlevideo 这种「家里物理到不了」的才必须走。
+
+struct SsNode {
+    let host: String
+    let port: UInt16
+    let label: String
+}
+
+enum SsPool {
+    static let password = "bba532be-4cb6-4dfd-9d10-4035335e8532"
+    static let method = "chacha20-ietf-poly1305"
+
+    /// 台湾优先：台湾新闻的直播源在台湾，出口离源站最近
+    static let nodes: [SsNode] = [
+        SsNode(host: "tw03.network-cdn-gw-yd.net", port: 46613, label: "台湾3"),
+        SsNode(host: "tw02.network-cdn-gw-yd.net", port: 46612, label: "台湾2"),
+        SsNode(host: "tw04.network-cdn-gw-yd.net", port: 46614, label: "台湾4"),
+        SsNode(host: "tw05.network-cdn-gw-yd.net", port: 46615, label: "台湾5"),
+        SsNode(host: "tw1.network-cdn-gw-yd.net", port: 46611, label: "台湾1"),
+        SsNode(host: "hk3.network-cdn-gw-yd.net", port: 21388, label: "香港3"),
+        SsNode(host: "hkp1.network-cdn-gw-yd.net", port: 49911, label: "香港1"),
+        SsNode(host: "jp01.network-cdn-gw-yd.net", port: 48821, label: "日本1"),
+        SsNode(host: "usp01.network-cdn-gw-yd.net", port: 44416, label: "美国1"),
+    ]
+
+    /// 节点域名走阿里云 GTM，公共 DNS 常常只回 CNAME（要 ECS 才有 A 记录）。
+    /// 域名解析不出来时直接打这个实测通的入口，端口照节点自己的。
+    static let fallbackIP = "82.38.81.14"
+}
+
+// MARK: - Shadowsocks 协议（chacha20-ietf-poly1305）
+
+enum SsCrypto {
+    /// EVP_BytesToKey(MD5)：D_i = MD5(D_{i-1} + password)，取 32 字节
+    static func masterKey(_ password: String) -> SymmetricKey {
+        let pw = Data(password.utf8)
+        var out = Data()
+        var prev = Data()
+        while out.count < 32 {
+            var h = Insecure.MD5()
+            h.update(data: prev)
+            h.update(data: pw)
+            prev = Data(h.finalize())
+            out.append(prev)
+        }
+        return SymmetricKey(data: Data(out.prefix(32)))
+    }
+
+    /// HKDF-SHA1(master, salt, "ss-subkey") → 32 字节会话子密钥
+    static func subkey(_ master: SymmetricKey, salt: Data) -> SymmetricKey {
+        HKDF<Insecure.SHA1>.deriveKey(inputKeyMaterial: master,
+                                      salt: salt,
+                                      info: Data("ss-subkey".utf8),
+                                      outputByteCount: 32)
+    }
+}
+
+/// 一个方向的 AEAD 流：nonce 是 12 字节小端计数器，每加解密一块 +1
+final class SsAEAD {
+    private let key: SymmetricKey
+    private var counter: UInt64 = 0
+
+    init(key: SymmetricKey) { self.key = key }
+
+    private func nextNonce() -> ChaChaPoly.Nonce? {
+        var bytes = [UInt8](repeating: 0, count: 12)
+        var c = counter
+        for i in 0..<8 {
+            bytes[i] = UInt8(c & 0xff)
+            c >>= 8
+        }
+        counter += 1
+        return try? ChaChaPoly.Nonce(data: Data(bytes))
+    }
+
+    func seal(_ plain: Data) -> Data? {
+        guard let n = nextNonce() else { return nil }
+        guard let box = try? ChaChaPoly.seal(plain, using: key, nonce: n) else { return nil }
+        return box.ciphertext + box.tag
+    }
+
+    func open(_ blob: Data) -> Data? {
+        guard blob.count >= 16, let n = nextNonce() else { return nil }
+        let ct = Data(blob.prefix(blob.count - 16))
+        let tag = Data(blob.suffix(16))
+        guard let box = try? ChaChaPoly.SealedBox(nonce: n, ciphertext: ct, tag: tag) else { return nil }
+        return try? ChaChaPoly.open(box, using: key)
+    }
+}
+
+/// 发送方向：首包 = salt，之后每块 = [2字节长度加密][数据加密]
+final class SsWriter {
+    private let salt: Data
+    private let aead: SsAEAD
+
+    init(password: String) {
+        var s = Data()
+        var g = SystemRandomNumberGenerator()
+        for _ in 0..<32 { s.append(UInt8.random(in: 0...255, using: &g)) }
+        salt = s
+        aead = SsAEAD(key: SsCrypto.subkey(SsCrypto.masterKey(password), salt: s))
+    }
+
+    /// 首包：salt + 加密后的目标地址（ATYP + 地址 + 端口）
+    func handshake(_ target: Data) -> Data {
+        var out = salt
+        out.append(encode(target))
+        return out
+    }
+
+    func encode(_ data: Data) -> Data {
+        var out = Data()
+        var i = 0
+        while i < data.count {
+            let end = min(i + 0x3FFF, data.count)
+            let chunk = Data(data[i..<end])
+            var lenBE = UInt16(chunk.count).bigEndian
+            let lenData = Data(bytes: &lenBE, count: 2)
+            if let e = aead.seal(lenData) { out.append(e) }
+            if let e = aead.seal(chunk) { out.append(e) }
+            i = end
+        }
+        return out
+    }
+}
+
+/// 接收方向：先取 32 字节 salt，之后按 [长度][数据] 逐块解
+final class SsReader {
+    private let master: SymmetricKey
+    private var aead: SsAEAD?
+    private var buf = Data()
+    private var pendingLen: Int?
+
+    init(password: String) { master = SsCrypto.masterKey(password) }
+
+    func feed(_ d: Data) -> Data {
+        buf.append(d)
+        var out = Data()
+
+        if aead == nil {
+            guard buf.count >= 32 else { return out }
+            let salt = Data(buf.prefix(32))
+            buf.removeFirst(32)
+            aead = SsAEAD(key: SsCrypto.subkey(master, salt: salt))
+        }
+        guard let a = aead else { return out }
+
+        while true {
+            if pendingLen == nil {
+                guard buf.count >= 18 else { break }
+                let head = Data(buf.prefix(18))
+                buf.removeFirst(18)
+                guard let ld = a.open(head), ld.count == 2 else { break }
+                pendingLen = Int(ld[ld.startIndex]) << 8 | Int(ld[ld.startIndex + 1])
+            }
+            guard let n = pendingLen else { break }
+            guard buf.count >= n + 16 else { break }
+            let blob = Data(buf.prefix(n + 16))
+            buf.removeFirst(n + 16)
+            pendingLen = nil
+            guard let p = a.open(blob) else { break }
+            out.append(p)
+        }
+        return out
+    }
+}
+
+// MARK: - 阻塞 socket 小工具
+
+enum SsIO {
+    static func setNoSigPipe(_ fd: Int32) {
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+    }
+
+    static func writeAll(_ fd: Int32, _ d: Data) -> Bool {
+        if d.isEmpty { return true }
+        var off = 0
+        return d.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return true }
+            while off < raw.count {
+                let n = send(fd, base + off, raw.count - off, 0)
+                if n > 0 { off += n; continue }
+                if n < 0 && errno == EINTR { continue }
+                return false
+            }
+            return true
+        }
+    }
+
+    static func readSome(_ fd: Int32, max: Int = 65536) -> Data? {
+        var b = [UInt8](repeating: 0, count: max)
+        while true {
+            let n = recv(fd, &b, max, 0)
+            if n > 0 { return Data(b[0..<n]) }
+            if n == 0 { return nil }
+            if errno == EINTR { continue }
+            return nil
+        }
+    }
+
+    static func readExactly(_ fd: Int32, _ n: Int) -> Data? {
+        if n <= 0 { return Data() }
+        var out = Data()
+        while out.count < n {
+            guard let d = readSome(fd, max: n - out.count) else { return nil }
+            out.append(d)
+        }
+        return out
+    }
+
+    /// 带超时的 connect（非阻塞 + poll）：节点挂了不拖住整条隧道
+    static func connect(_ host: String, _ port: UInt16, timeout: Double) -> Int32? {
+        var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM,
+                             ai_protocol: IPPROTO_TCP, ai_addrlen: 0, ai_canonname: nil,
+                             ai_addr: nil, ai_next: nil)
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, String(port), &hints, &list) == 0, let first = list else { return nil }
+        defer { freeaddrinfo(first) }
+
+        var cur: UnsafeMutablePointer<addrinfo>? = first
+        while let ai = cur {
+            let fd = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
+            if fd >= 0 {
+                setNoSigPipe(fd)
+                let flags = fcntl(fd, F_GETFL, 0)
+                _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+                let rc = Darwin.connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen)
+                if rc == 0 {
+                    _ = fcntl(fd, F_SETFL, flags)
+                    return fd
+                }
+                if errno == EINPROGRESS {
+                    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    if poll(&pfd, 1, Int32(max(0.2, timeout) * 1000)) > 0 {
+                        var err: Int32 = 0
+                        var len = socklen_t(MemoryLayout<Int32>.size)
+                        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len)
+                        if err == 0 {
+                            _ = fcntl(fd, F_SETFL, flags)
+                            return fd
+                        }
+                    }
+                }
+                close(fd)
+            }
+            cur = ai.pointee.ai_next
+        }
+        return nil
+    }
+}
+
+// MARK: - 本地 SOCKS5 隧道
+//
+// 为什么走「本地 SOCKS5 + 系统网络栈」而不是自己写 TLS：
+// iOS 的 URLSession 支持 connectionProxyDictionary，把它的出口指到这里的 127.0.0.1，
+// TLS / HTTP2 / 重定向全交给系统，我们只管 SOCKS5 → Shadowsocks 这一段。
+// 播放器那边一行都不用改：它拉的还是本机中继，中继去拉 googlevideo 时才走隧道。
+
+final class Tunnel {
+    static let shared = Tunnel()
+
+    private(set) var port: UInt16 = 0
+    private var listenFD: Int32 = -1
+    private var nodeIndex = 0
+    private let lock = NSLock()
+    private var session: URLSession?
+    private var started = false
+
+    private init() {}
+
+    /// 必须走隧道的地址：YouTube 直播直链与它的分片
+    static func isForced(_ url: String) -> Bool {
+        let u = url.lowercased()
+        return u.contains("googlevideo.com") || u.contains("youtube.com")
+            || u.contains("ytimg.com") || u.contains("ggpht.com")
+    }
+
+    func shouldProxy(_ url: String) -> Bool {
+        guard port != 0 else { return false }
+        return Tunnel.isForced(url)
+    }
+
+    var proxiedSession: URLSession? {
+        lock.lock()
+        if let s = session { lock.unlock(); return s }
+        let p = port
+        lock.unlock()
+        guard p != 0 else { return nil }
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 10
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        cfg.connectionProxyDictionary = [
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": Int(p),
+        ] as [AnyHashable: Any]
+
+        let s = URLSession(configuration: cfg)
+        lock.lock(); session = s; lock.unlock()
+        return s
+    }
+
+    func start() {
+        lock.lock()
+        if started { lock.unlock(); return }
+        started = true
+        lock.unlock()
+
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            Diag.shared.add("YouTube 隧道：socket 失败")
+            return
+        }
+        SsIO.setNoSigPipe(fd)
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+        let brc = withUnsafePointer(to: &addr) { p -> Int32 in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                bind(fd, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard brc == 0, listen(fd, 32) == 0 else {
+            Diag.shared.add("YouTube 隧道：监听失败（\(errno)）")
+            close(fd)
+            return
+        }
+
+        var bound = sockaddr_in()
+        var blen = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &bound) { p -> Int32 in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                getsockname(fd, sa, &blen)
+            }
+        }
+        lock.lock()
+        port = UInt16(bigEndian: bound.sin_port)
+        listenFD = fd
+        let p = port
+        lock.unlock()
+
+        Diag.shared.add("YouTube 隧道就绪 · 127.0.0.1:\(p)")
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            self?.acceptLoop(fd)
+        }
+    }
+
+    private func acceptLoop(_ fd: Int32) {
+        while true {
+            var sa = sockaddr()
+            var len = socklen_t(MemoryLayout<sockaddr>.size)
+            let c = accept(fd, &sa, &len)
+            if c < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            SsIO.setNoSigPipe(c)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                self?.handle(c)
+            }
+        }
+    }
+
+    /// SOCKS5（无认证，仅 CONNECT）
+    private func handle(_ fd: Int32) {
+        var handed = false
+        defer { if !handed { close(fd) } }
+
+        guard let g = SsIO.readExactly(fd, 2), g[0] == 5 else { return }
+        let nm = Int(g[1])
+        if nm > 0, SsIO.readExactly(fd, nm) == nil { return }
+        guard SsIO.writeAll(fd, Data([5, 0])) else { return }
+
+        guard let r = SsIO.readExactly(fd, 4), r[0] == 5, r[1] == 1 else { return }
+        let atyp = r[3]
+        var target = Data()
+        var host = "?"
+
+        switch atyp {
+        case 1:
+            guard let ip = SsIO.readExactly(fd, 4) else { return }
+            target.append(1)
+            target.append(ip)
+            host = ip.map { String($0) }.joined(separator: ".")
+        case 3:
+            guard let l = SsIO.readExactly(fd, 1) else { return }
+            let n = Int(l[0])
+            guard let d = SsIO.readExactly(fd, n) else { return }
+            host = String(data: d, encoding: .utf8) ?? "?"
+            target.append(3)
+            target.append(UInt8(n))
+            target.append(d)
+        case 4:
+            guard let ip = SsIO.readExactly(fd, 16) else { return }
+            target.append(4)
+            target.append(ip)
+        default:
+            return
+        }
+
+        guard let pb = SsIO.readExactly(fd, 2) else { return }
+        target.append(pb)
+        // 先回「连上了」，真正的上游延迟由播放器自己的缓冲吸收
+        guard SsIO.writeAll(fd, Data([5, 0, 0, 1, 0, 0, 0, 0, 0, 0])) else { return }
+
+        guard let up = openTunnel(target) else {
+            Diag.shared.addThrottled("YouTube 隧道：节点都连不上（\(host)）", key: "tunnel-fail", seconds: 30)
+            return
+        }
+        handed = true
+        bridge(fd: fd, up: up)
+    }
+
+    private struct Upstream {
+        let fd: Int32
+        let writer: SsWriter
+        let reader: SsReader
+    }
+
+    private func openTunnel(_ target: Data) -> Upstream? {
+        let nodes = SsPool.nodes
+        lock.lock()
+        let base = nodeIndex
+        lock.unlock()
+
+        for i in 0..<nodes.count {
+            let node = nodes[(base + i) % nodes.count]
+            var fd = SsIO.connect(node.host, node.port, timeout: 3.0)
+            if fd == nil {
+                fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 3.0)
+            }
+            guard let conn = fd else { continue }
+
+            let w = SsWriter(password: SsPool.password)
+            let r = SsReader(password: SsPool.password)
+            guard SsIO.writeAll(conn, w.handshake(target)) else {
+                close(conn)
+                continue
+            }
+            lock.lock(); nodeIndex = (base + i) % nodes.count; lock.unlock()
+            Diag.shared.addThrottled("YouTube 隧道 · \(node.label)", key: "tunnel-node", seconds: 60)
+            return Upstream(fd: conn, writer: w, reader: r)
+        }
+        return nil
+    }
+
+    private func bridge(fd: Int32, up: Upstream) {
+        let writer = up.writer
+        let reader = up.reader
+        DispatchQueue.global(qos: .utility).async {
+            while let d = SsIO.readSome(fd) {
+                if !SsIO.writeAll(up.fd, writer.encode(d)) { break }
+            }
+            close(up.fd)
+        }
+        DispatchQueue.global(qos: .utility).async {
+            while let d = SsIO.readSome(up.fd) {
+                let plain = reader.feed(d)
+                if !plain.isEmpty, !SsIO.writeAll(fd, plain) { break }
+            }
+            close(fd)
+        }
+    }
+}
+
+// MARK: - 给探活/中继用的小工具
+
+extension URLSessionConfiguration {
+    /// 这条地址要出境就走隧道，其余一律不动（多一跳只会更慢）
+    func zakaRoute(for u: URL?) {
+        guard let u, Tunnel.shared.shouldProxy(u.absoluteString), Tunnel.shared.port != 0 else { return }
+        connectionProxyDictionary = [
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": Int(Tunnel.shared.port),
+        ] as [AnyHashable: Any]
+    }
+}

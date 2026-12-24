@@ -140,3 +140,40 @@
   **不再**有「N 条不通直接跳」把 2k 剔掉
 - 若仍有 `Segment ... skipping` → 说明这片是真拉不下来，看有没有「分片取不到，退回直连」
 - push 一次只跑 intel 一条通道，别再造 3 个并发构建
+
+## 1.10.4(55) — 「装了新版还是老清单」的真根因（v97 那版没治到点上）
+
+### 现场
+用户装 1.10.3(54) 后，App 设置页显示：
+`当前清单版本 v93 / 分组 6 个 146 台`、`包里自带版本 v0`、来自「线上」。
+包里明明有 v97、8 区、166 台，他却只有 6 区，两个新区（台湾新闻 / 台湾新闻 · YouTube）永远不出现。
+
+### 根因（一个字段毁掉整份清单）
+`Resources/sources.json` 里第 2 个分区「台湾新闻」**少了 `id` 字段**。
+Swift 端 `struct GroupDTO: Codable { var id: String }` 是非可空类型，
+合成的 Decodable 用 `container.decode(String.self, forKey: .id)`，缺键直接抛
+`keyNotFound` → `SourceRepo.decode` 返回 nil → 整份清单报废。
+
+于是：
+1. `builtin()` 落到 `guard ... else` 分支，返回 `version: 0` → 设置页「包里自带版本 v0」
+2. `remoteCached(builtinVersion: 0)` 的版本门槛 `p.version >= 0` 永远成立 → 本机旧缓存 v93 被采用
+3. 线上那份 v98/v97 也是同一个缺 id 的 JSON → `fetchRemote` 同样解码失败（`解析失败`），
+   永远不写新缓存 → 用户无论装几次新版、点几次「检查并更新清单」都是 v93
+
+### 改动
+1. **清单 v98**：补齐「台湾新闻」的 `id`；台 id 全局去重（新分区复用了台湾频道的 11 个 id，
+   加上成人区两台「香蕉」同 id，SwiftUI 列表 id 重复会串行/错行）；去掉遗留的 `v:93` 干扰字段
+2. **Models.swift 全部改宽容解码**：`PlaylistDTO` / `GroupDTO` / `ChannelDTO` 全部自定义
+   `init(from:)` + `decodeIfPresent`，缺字段只丢那一个，缺 id 用名字兜底，绝不整份报废；
+   `version` 兼容数字和字符串
+3. **设置页新增一行「包里清单：v98 · 8 区 / 166 台」**，解码失败直接写明原因
+   （以前只显示 v0，看不出是没找到文件还是解码失败）
+4. **CI `scripts/check_playlist.py` 重写**：按 App 的解码规则逐字段校验——分区缺 id/重名、
+   台缺 id/重名、源缺 url 一律不出包，并打印「Swift 解码等价校验通过」
+5. **CI 取线上清单改为先校验再采用**：线上不合格就退回仓库内那份（build-ipa / build-intel 都改了），
+   不会再出现「线上是坏清单 → 打进包 → 用户装了还是旧分区」
+6. 线上 `zakatv-src.web.zaka.live/sources.json` 已同步成 v98（8 区 166 台，id 齐全，CF 未缓存）
+
+### 下轮验收
+装 1.10.4(55) 后看设置页三行：`当前清单版本 v98`、`分组 8 个 166 台`、`包里清单 v98 · 8 区 / 166 台`。
+只要「包里自带版本」还是 0，就是我又漏了什么东西，别再往上叠版本。

@@ -11,6 +11,9 @@ struct ZakaTVApp: App {
         // 中继还在往那条连接上写几 MB 的分片 → 必中。整个进程忽略 SIGPIPE，
         // 之后 send 只会返回 -1（EPIPE），由我们自己的代码收尾。
         _ = signal(SIGPIPE, SIG_IGN)
+        // YouTube 那批台家里直连到不了 googlevideo，隧道必须先就绪（本地 SOCKS5，
+        // 只对 googlevideo/youtube 的地址生效，其它区一行都不碰）。
+        Tunnel.shared.start()
         AppConfig.loadBundled()
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
