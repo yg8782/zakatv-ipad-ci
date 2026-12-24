@@ -71,11 +71,7 @@ final class LiveStore: ObservableObject {
 
         Task { @MainActor in
             AppConfig.refresh()
-            Prefs.remoteChecked = Date()
-            if let remote = await SourceRepo.fetchRemote(), remote.version > self.playlist.version {
-                self.playlist = remote
-                Diag.shared.add("线上清单已切到 v\(remote.version) · \(remote.groups.count) 组 / \(remote.groups.reduce(0) { $0 + $1.channels.count }) 台")
-            }
+            _ = await syncPlaylist(force: true)
             if let g = self.playlist.groups.first(where: { $0.id == self.groupId }) {
                 self.preheat(g)
             }
@@ -133,6 +129,35 @@ final class LiveStore: ObservableObject {
         groupId = id
         Prefs.lastGroup = id
         if let g = groups.first(where: { $0.id == id }) { preheat(g) }
+    }
+
+    // MARK: 线上清单同步
+
+    /// 跟线上清单对齐，返回一句人话（设置页直接显示）。
+    ///
+    /// 以前只有 init 里拉一次：App 一直在后台挂着、或者没彻底退出重开，
+    /// 线上发了新分区（v97 的「台湾新闻 · YouTube」）用户永远看不到。
+    /// 现在三个入口都走这里：启动、回到前台、设置里手动点。
+    @discardableResult
+    func syncPlaylist(force: Bool = false) async -> String {
+        if !force {
+            let since = Date().timeIntervalSince(Prefs.remoteChecked)
+            if since >= 0, since < 300 { return "刚同步过" }
+        }
+        Prefs.remoteChecked = Date()
+        guard let r = await SourceRepo.fetchRemote() else {
+            return "没取到线上清单（网络或站点问题，稍后再点一次）"
+        }
+        let total = r.groups.reduce(0) { $0 + $1.channels.count }
+        guard r.version > playlist.version else {
+            return "已是最新（线上 v\(r.version)，本机 v\(playlist.version)）"
+        }
+        let before = playlist.version
+        playlist = r
+        Diag.shared.add("线上清单已切到 v\(r.version) · \(r.groups.count) 组 / \(total) 台")
+        // 当前区在新清单里还在就重新预热，新加的分组/新换的源立刻生效
+        if let g = groups.first(where: { $0.id == groupId }) { preheat(g) }
+        return "已更新 v\(before) → v\(r.version)（\(r.groups.count) 个区 / \(total) 台）"
     }
 
     // MARK: 预热：进区先把这批台「此刻哪条线路真能出数据」探一遍

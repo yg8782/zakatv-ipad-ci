@@ -76,20 +76,33 @@ enum SourceRepo {
     }
 
     /// 拉线上清单（版本不低于本地才用）
-    static func fetchRemote() async -> PlaylistDTO? {
+    ///
+    /// 两处必须是现在这样（改了线上清单用户却看不到，就是这两处造成的）：
+    /// 1. `cachePolicy = .reloadIgnoringLocalCacheData`——以前走 URLSession 共享缓存，
+    ///    线上发了 v97、本机还拿旧响应（甚至直接命中缓存不联网），于是新分区永远不出现。
+    /// 2. 失败重试一次——家宽偶发抖一下，不该让整版新清单作废。
+    static func fetchRemote(retries: Int = 1) async -> PlaylistDTO? {
         guard let url = URL(string: "https://zakatv-src.web.zaka.live/sources.json") else { return nil }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 12
-        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return nil }
-            guard let p = decode(data) else { return nil }
-            try? data.write(to: remoteCacheURL)
-            return p
-        } catch {
-            return nil
+        var lastErr = "未知"
+        for attempt in 0...max(0, retries) {
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 15
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                guard let http = resp as? HTTPURLResponse else { lastErr = "无响应"; continue }
+                guard http.statusCode == 200 else { lastErr = "HTTP \(http.statusCode)"; continue }
+                guard let p = decode(data) else { lastErr = "清单解析失败 \(data.count) 字节"; continue }
+                try? data.write(to: remoteCacheURL)
+                return p
+            } catch {
+                lastErr = error.localizedDescription
+            }
+            if attempt < retries { try? await Task.sleep(nanoseconds: 800_000_000) }
         }
+        Diag.shared.add("线上清单没取到 · \(lastErr)")
+        return nil
     }
 }
 

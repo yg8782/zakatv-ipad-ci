@@ -42,6 +42,7 @@ struct ZakaTVApp: App {
 
 struct RootView: View {
     @StateObject private var store = LiveStore()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showLists = true
     @State private var showSettings = false
     @State private var passAsk: GroupDTO? = nil
@@ -86,6 +87,15 @@ struct RootView: View {
         .sheet(isPresented: $showSettings) {
             SettingsSheet(store: store)
         }
+        // 回到前台就对一次线上清单：以前只在启动拉一次，App 一直挂着不退出，
+        // 线上发了新分区也永远看不到（这就是「没看见新开的区」的根因）。
+        .onChange(of: scenePhase) { ph in
+            guard ph == .active else { return }
+            Task { @MainActor in
+                let msg = await store.syncPlaylist()
+                if msg.hasPrefix("已更新") { Diag.shared.add(msg) }
+            }
+        }
         .sheet(item: $passAsk, onDismiss: { passWrong = false }) { g in
             PasswordSheet(groupName: g.name, wrong: $passWrong) { pw in
                 if pw == Prefs.adultPass {
@@ -122,6 +132,10 @@ struct Sidebar: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("ZakaTV").font(.system(size: 21, weight: .heavy))
                 Text("iPad · 直播盒子").font(.system(size: 10)).foregroundColor(.gray)
+                // 把清单版本摆在脸上：以后「改了我看不到」一眼就能定位是没拉到新清单
+                Text("清单 v\(store.playlist.version) · \(store.groups.count) 个区")
+                    .font(.system(size: 9))
+                    .foregroundColor(.init(white: 0.55))
             }
             .padding(.horizontal, 12)
             .padding(.top, 16)
@@ -679,19 +693,10 @@ struct SettingsSheet: View {
                     if !remoteMsg.isEmpty {
                         Text(remoteMsg).font(.system(size: 12)).foregroundColor(.secondary)
                     }
-                    Button("检查线上源更新") {
+                    Button("检查并更新清单") {
                         Task { @MainActor in
                             remoteMsg = "正在检查…"
-                            if let r = await SourceRepo.fetchRemote() {
-                                if r.version > store.playlist.version {
-                                    store.playlist = r
-                                    remoteMsg = "已更新到 v\(r.version)"
-                                } else {
-                                    remoteMsg = "已是最新（线上 v\(r.version)）"
-                                }
-                            } else {
-                                remoteMsg = "没取到，稍后再试"
-                            }
+                            remoteMsg = await store.syncPlaylist(force: true)
                         }
                     }
                 }
