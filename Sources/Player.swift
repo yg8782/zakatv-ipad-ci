@@ -875,7 +875,11 @@ final class MPVEngine: ObservableObject {
         avJumpHits = 0
         // 已经重新对齐过两次还错位，说明是这条源本身的时间轴就乱，别无限重开
         guard hadPicture, avRealigns < 2 else {
-            Diag.shared.add("音画时间轴持续错位（已重开 \(avRealigns) 次），不再重开 · \(uiURL)")
+            // 重开两次还是错位：这条源的时间轴本身就是乱的，再重开只会再错一次。
+            // 以前这里只记一行日志就停在那儿 —— 用户看到的是「画面和声音一直对不上」。
+            // 现在标 badQuality 交给外层换下一条（有下一条就切，没有就留着播，不按黑屏）。
+            Diag.shared.add("音画时间轴持续错位（已重开 \(avRealigns) 次），换下一条 · \(uiURL)")
+            badQuality = true
             return
         }
         avRealigns += 1

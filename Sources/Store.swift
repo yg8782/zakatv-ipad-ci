@@ -761,7 +761,13 @@ final class LiveStore: ObservableObject {
                     // 实测辽宁影视剧这条家宽转发裸流，首帧要 11.9 秒才出来（1920×1080，
                     // 拉的是真流，不是死源）。以前给 8 秒，等于把能播的台自己判超时跳掉 ——
                     // 用户看到的就是「辽宁区怎么点都是黑的」。
-                    budget = attempt == 1 ? 14.0 : 10.0
+                    //
+                    // 走用户节点的裸流（台湾奧視2/3、Sex girl）另算：中继要挨个试台湾节点
+                    // （香港节点 CONNECT 成功但拿不到数据，实测），首帧可能 6~12 秒才到。
+                    // 给 14 秒会把「第二个候选才通」的台判死，所以这类给 20 秒。
+                    let viaNode = URL(string: url)?.host.map { Tunnel.shared.isForcedHost($0) } ?? false
+                    budget = viaNode ? (attempt == 1 ? 20.0 : 14.0)
+                                     : (attempt == 1 ? 14.0 : 10.0)
                 } else if Net.isDynamic(url) {
                     // 网关转发源（live.php?id=&s=）实测首帧 3.5~21 秒，普遍 5~9 秒才出画面。
                     // 以前给 10 秒，边界上那些 9.6~10.4 秒的台每回都被判超时跳走 ——

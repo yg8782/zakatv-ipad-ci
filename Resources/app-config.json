@@ -1,6 +1,13 @@
 {
  "gw_base": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=",
  "site": "https://zakatv-src.web.zaka.live",
+ "taiwan_hosts": [
+  "125.227.210.55"
+ ],
+ "raw_relay_hosts": [
+  "kstv.us",
+  "206.212.244.188"
+ ],
  "tunnel_hosts": [
   "8.fast.hidns.vip",
   "cdn.qd.je",

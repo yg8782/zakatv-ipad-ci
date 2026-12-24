@@ -38,11 +38,25 @@ enum SsPool {
     /// 也就是说：YouTube 随便挑台湾都够，但龙华在台湾3 上只有 3.65Mbps，擦着 3.2Mbps 的线走高跷，
     /// 台湾1 更是只有 1Mbps（必欠载）。所以强制出境的主机按「主机是谁」分两套顺序，别一锅端。
     static func order(forHost host: String) -> [SsNode] {
+        order(forHost: host, preferTaiwan: false)
+    }
+
+    /// 只认台湾来源的目标主机：台湾节点必须排最前。
+    ///
+    /// 实测（1.10.18/69 真机日志）：125.227.210.55 走香港1/香港3，SOCKS 握手成功、
+    /// CONNECT 也成功，但上游一个字节都不给 —— 这台只对台湾 IP 开口。
+    /// 香港节点比台湾快 30ms 也没用：快而拿不到数据等于零。
+    static func order(forHost host: String, preferTaiwan: Bool) -> [SsNode] {
         let h = host.lowercased()
         let isYT = h.contains("googlevideo") || h.contains("youtube") || h.contains("ytimg") || h.contains("ggpht")
-        let prefer = isYT
-            ? ["台湾2", "台湾4", "台湾1", "香港3", "香港1", "台湾3", "日本1", "台湾5", "美国1"]
-            : ["香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "日本1", "台湾5", "美国1"]
+        let prefer: [String]
+        if preferTaiwan {
+            prefer = ["台湾1", "台湾2", "台湾4", "台湾5", "台湾3", "香港1", "香港3", "日本1", "美国1"]
+        } else if isYT {
+            prefer = ["台湾2", "台湾4", "台湾1", "香港3", "香港1", "台湾3", "日本1", "台湾5", "美国1"]
+        } else {
+            prefer = ["香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "日本1", "台湾5", "美国1"]
+        }
         var out: [SsNode] = []
         for label in prefer {
             if let n = nodes.first(where: { $0.label == label }), !out.contains(where: { $0.label == label }) {
@@ -578,7 +592,7 @@ final class Tunnel {
     /// 现在每个主机按自己那套顺序试，连不上的节点拉黑 2 分钟，不让它每次白等 3 秒。
     private func openTunnel(_ target: Data, host: String) -> Upstream? {
         sweepLatency()   // 开机 5 分钟后自动重扫；这里是「到点才动」，不影响当前这次
-        let pref = SsPool.order(forHost: host)
+        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host))
         lock.lock()
         let now = Date()
         let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
@@ -622,6 +636,28 @@ final class Tunnel {
             return Upstream(fd: conn, writer: w, reader: r, label: node.label)
         }
         return nil
+    }
+
+    /// 给裸流转发用的候选节点顺序：台湾主机台湾优先，连不上的排到最后（不拉黑，还得给别的台用）。
+    ///
+    /// 跟 `openTunnel` 的区别：那里「TCP 通 + 隧道握手成功」就算选中，
+    /// 但台湾那批机器是「握手成功、目标不给数据」，所以裸流这条路要在**内核同一条连接内**
+    /// 依次换节点重试（见 Relay.serveRaw 的节点循环），这里只负责给顺序。
+    func rawTunnelNodes(_ host: String) -> [SsNode] {
+        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host))
+        lock.lock()
+        let now = Date()
+        let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
+        let lat = nodeLatency
+        lock.unlock()
+        func score(_ n: SsNode) -> Double {
+            let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
+            // 台湾专属目标：非台湾节点加 1.5 秒罚分，保证「台湾几个都试完」才轮到香港
+            let penal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + penal
+        }
+        let ranked = pref.sorted { score($0) < score($1) }
+        return ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
     }
 
     private func bridge(fd: Int32, up: Upstream) {

@@ -327,7 +327,11 @@ final class PlaylistRelay {
         // 裸流（.ts）如果是「只对台湾 IP 开放」的那批（125.227.210.55），
         // 内核自己连一定超时 —— 必须由中继经本地 SOCKS 把字节流整条搬回来。
         // 判据用 isForcedHost：站点配置下发的那张表，改配置就能增删，不用重装 App。
-        if Net.isRaw(url), let h = URL(string: url)?.host, Tunnel.shared.isForcedHost(h) {
+        // 第二类：上游会周期性掐断的裸流（kstv 那批，一条连接只给约 10MB）。
+        // 它们直连能出画面，但内核每次重连都会重置解码器 → 音画失步 / 花屏。
+        // 交给中继续接，内核看到的是一条不断的长流。
+        if Net.isRaw(url), let h = URL(string: url)?.host,
+           Tunnel.shared.isForcedHost(h) || AppConfig.isRawRelayHost(h) {
             return "http://127.0.0.1:\(port)/raw/\(id)"
         }
         return "http://127.0.0.1:\(port)/pl/\(id)"
@@ -370,6 +374,8 @@ final class PlaylistRelay {
         // 这批地址直连是被运营商/源站掐死的，裸流尤其不能交回内核 ——
         // 内核是直连的，隧道只挂在 App 自己身上，所以必须进中继由我们转。
         if let h = URL(string: url)?.host, Tunnel.shared.isForcedHost(h) { return true }
+        // 上游会断的裸流也要进中继（wrap 里走 /raw/）：断了由我们续，不让内核重连
+        if let h = URL(string: url)?.host, AppConfig.isRawRelayHost(h) { return true }
         if u.contains("m3u8") || u.contains(".m3u") || u.contains("of-4gtv") || u.contains("playlist") {
             return true
         }
@@ -805,106 +811,243 @@ final class PlaylistRelay {
     /// 为什么必须绕这一圈：mpv 是直连的，App 的隧道只作用于「App 自己发起的请求」。
     /// 台湾那 3 台（奧視2/3、Sex girl）的端口只对台湾 IP 开放，直连永远超时，
     /// 唯一能通的路就是用户在台湾的节点 —— 借 SOCKS 把整条 TS 流拉回来再喂给内核。
+    /// 一条裸流上游通道：直连时 reader/writer 为 nil；走用户节点时负责加解密。
+    private final class RawPipe {
+        let fd: Int32
+        private let writer: SsWriter?
+        private let reader: SsReader?
+
+        init(fd: Int32, writer: SsWriter? = nil, reader: SsReader? = nil) {
+            self.fd = fd
+            self.writer = writer
+            self.reader = reader
+        }
+
+        func write(_ d: Data) -> Bool {
+            guard let w = writer else { return SsIO.writeAll(fd, d) }
+            return SsIO.writeAll(fd, w.encode(d))
+        }
+
+        /// 读一块明文。nil = 上游结束（EOF 或读超时）。
+        func read() -> Data? {
+            while let raw = SsIO.readSome(fd) {
+                guard let rd = reader else { return raw }
+                let plain = rd.feed(raw)
+                if plain.isEmpty { continue }
+                return plain
+            }
+            return nil
+        }
+    }
+
+    /// 裸流转发。内核拿到的是 `http://127.0.0.1:port/raw/<id>`，字节由这里搬。
+    ///
+    /// 两条路，都是真机日志逼出来的：
+    ///
+    /// **A. 只对台湾 IP 开放的主机**（125.227.210.55）→ 经用户节点。
+    /// 69 版日志里 SOCKS 握手成功、CONNECT 也成功（走的是香港1/香港3，延迟最低），
+    /// 但上游 4 秒一个字节都不给 —— 这台机器只认台湾来源。所以这里做两件以前没有的事：
+    /// ① 节点顺序台湾优先（Tunnel.rawTunnelNodes）；② **在内核同一条连接里依次换节点重试**，
+    /// 不再「第一个节点拿不到数据就 502 让内核自己重连」（那样每换一次都从零开始）。
+    ///
+    /// **B. 上游会周期性掐断的裸流**（kstv 那批）→ 直连 + 上游断了自动续接。
+    /// 实测：一条连接给 10.7MB 就 EOF（6.6 秒）。以前是内核自己重连，每重连一次
+    /// 解码器就重置一次 → `Invalid audio PTS` / `Audio/Video desynchronisation` / 花屏。
+    /// 现在断了由我们续，内核看到的是一条不断的长流。
     private func serveRaw(_ fd: Int32, id: String) {
         lock.lock()
         let up = upstream[id]
         lock.unlock()
-        guard let up, let u = URL(string: up), let host = u.host else {
+        guard let up, let u0 = URL(string: up), let host = u0.host else {
             reply(fd, 404, "text/plain", Data("gone".utf8))
             return
         }
-        let port = UInt16(u.port ?? 80)
-        let sp = Tunnel.shared.port
-        // 隧道没起来：退回直连（至少不比以前差，失败由上层换源）
-        guard sp != 0 else {
-            replyRedirect(fd, up)
-            return
-        }
-        guard let s = SsIO.connect("127.0.0.1", sp, timeout: 3) else {
-            reply(fd, 502, "text/plain", Data("socks".utf8))
-            return
-        }
-        defer { close(s) }
-        SsIO.setNoSigPipe(s)
-        SsIO.setReadTimeout(s, 10)
+        let port = UInt16(u0.port ?? 80)
+        let viaTunnel = Tunnel.shared.isForcedHost(host)
 
-        // SOCKS5：无认证 + CONNECT
-        guard SsIO.writeAll(s, Data([5, 1, 0])),
-              let greet = SsIO.readExactly(s, 2), greet[0] == 5, greet[1] == 0 else {
-            Diag.shared.addThrottled("裸流转发：隧道握手失败 · \(host)",
-                                     key: "raw.socks.\(host)", seconds: 60)
-            reply(fd, 502, "text/plain", Data("socks".utf8))
-            return
-        }
-        var req = Data([5, 1, 0])
-        let hb = Data(host.utf8)
-        guard hb.count <= 255 else {
-            reply(fd, 502, "text/plain", Data("host".utf8))
-            return
-        }
-        req.append(3); req.append(UInt8(hb.count)); req.append(hb)
-        req.append(UInt8(port >> 8)); req.append(UInt8(port & 0xff))
-        guard SsIO.writeAll(s, req),
-              let rep = SsIO.readExactly(s, 4), rep[1] == 0 else {
-            Diag.shared.addThrottled("裸流转发：节点连不上 · \(host):\(port)",
-                                     key: "raw.conn.\(host)", seconds: 60)
-            reply(fd, 502, "text/plain", Data("conn".utf8))
-            return
-        }
-        switch rep[3] {
-        case 1: _ = SsIO.readExactly(s, 6)
-        case 3:
-            if let l = SsIO.readExactly(s, 1) { _ = SsIO.readExactly(s, Int(l[0]) + 2) }
-        default: _ = SsIO.readExactly(s, 18)
+        // 走节点的主机（台湾那三台）直连是必死的：隧道还没起就等它，别退化成 302 直连。
+        // 以前退回直连的结果是内核白等 10 秒才 502，第一条候选就这么废掉了。
+        if viaTunnel {
+            var waited = 0
+            while Tunnel.shared.port == 0, waited < 30 {
+                usleep(100_000)
+                waited += 1
+            }
+            guard Tunnel.shared.port != 0 else {
+                Diag.shared.addThrottled("裸流转发：隧道还没就绪 · \(host):\(port)",
+                                         key: "raw.notunnel.\(host)", seconds: 60)
+                reply(fd, 502, "text/plain", Data("tunnel".utf8))
+                return
+            }
         }
 
-        // HTTP/1.0：源站就不会用 chunked，返回的字节可以原样转给内核
-        let pathq = u.path.isEmpty ? "/" : u.path
-        let query = u.query.map { "?" + $0 } ?? ""
-        let get = "GET \(pathq)\(query) HTTP/1.0\r\nHost: \(host)\r\n"
-            + "User-Agent: ZakaTV-iPad/1.0\r\nConnection: close\r\n\r\n"
-        guard SsIO.writeAll(s, Data(get.utf8)) else {
-            reply(fd, 502, "text/plain", Data("get".utf8))
-            return
+        /// 开一条上游：连（节点或直连）→ 发请求 → 读响应头。3xx 自己跟随，最多 4 跳。
+        func openRaw(_ target: URL, _ node: SsNode?, _ depth: Int) -> (RawPipe, Data)? {
+            guard let tHost = target.host, let tPort = UInt16(target.port ?? 80) else { return nil }
+            var conn: Int32?
+            var writer: SsWriter?
+            var reader: SsReader?
+
+            if let nd = node {
+                conn = SsIO.connect(nd.host, nd.port, timeout: 3.0)
+                if conn == nil { conn = SsIO.connect(SsPool.fallbackIP, nd.port, timeout: 3.0) }
+                guard let c = conn else { return nil }
+                SsIO.setNoSigPipe(c)
+                // 响应头阶段只给 3 秒：台湾节点到台湾目标，握手+首字节实测 <1 秒。
+                // 3 秒还没响应说明这个节点到不了那台机器（香港就是这种：CONNECT 成功、无数据），
+                // 立刻换下一个台湾节点，别把内核 14 秒的起播预算耗光。拿到头之后会放宽（见返回前）。
+                SsIO.setReadTimeout(c, 3)
+                var tg = Data([3])
+                let hb = Data(tHost.utf8)
+                tg.append(UInt8(hb.count)); tg.append(hb)
+                tg.append(UInt8(tPort >> 8)); tg.append(UInt8(tPort & 0xff))
+                let w = SsWriter(password: SsPool.password)
+                guard SsIO.writeAll(c, w.handshake(tg)) else { close(c); return nil }
+                writer = w
+                reader = SsReader(password: SsPool.password)
+            } else {
+                conn = SsIO.connect(tHost, tPort, timeout: 6.0)
+                guard let c = conn else { return nil }
+                SsIO.setNoSigPipe(c)
+                // 直连要跟 302（kstv 会跳到另一台服务器并带新 token），给 6 秒
+                SsIO.setReadTimeout(c, 6)
+            }
+            guard let cfd = conn else { return nil }
+            let pipe = RawPipe(fd: cfd, writer: writer, reader: reader)
+
+            // HTTP/1.0：源站就不会用 chunked，字节可以原样转给内核
+            let pathq = (target.path.isEmpty ? "/" : target.path)
+                + (target.query.map { "?" + $0 } ?? "")
+            let get = "GET \(pathq) HTTP/1.0\r\nHost: \(tHost)\r\n"
+                + "User-Agent: ZakaTV-iPad/1.0\r\nConnection: close\r\n\r\n"
+            guard pipe.write(Data(get.utf8)) else { close(cfd); return nil }
+
+            var buf = Data()
+            let sep = Data("\r\n\r\n".utf8)
+            while buf.range(of: sep) == nil {
+                guard let d = pipe.read(), !d.isEmpty else { break }
+                buf.append(d)
+                if buf.count > 16384 { break }
+            }
+            guard let r = buf.range(of: sep) else { close(cfd); return nil }
+            let head = String(data: buf[..<r.lowerBound], encoding: .utf8) ?? ""
+            let statusLine = head.split(separator: "\r\n").first.map(String.init) ?? ""
+            let code = statusLine.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
+
+            // kstv 那批是 302 到另一台服务器并带一次性 token：必须跟着走，而且续接要重新签
+            if (300..<400).contains(code), depth < 4,
+               let locLine = head.split(separator: "\r\n")
+                   .first(where: { $0.lowercased().hasPrefix("location:") }) {
+                let loc = String(locLine.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+                close(cfd)
+                if let next = PlaylistRelay.absoluteURL(loc, base: target) {
+                    return openRaw(next, nd, depth + 1)
+                }
+                return nil
+            }
+            guard code == 200 || code == 206 else {
+                close(cfd)
+                return nil
+            }
+            // 进入流式转发：读超时放宽（低码率台一秒没包也正常，别当成断开去续接）
+            SsIO.setReadTimeout(cfd, 15)
+            return (pipe, Data(buf[r.upperBound...]))
         }
 
-        // 等响应头：200/206 才算通；别的一律 502，让上层立刻换下一条
-        var buf = Data()
-        let sepMark = Data("\r\n\r\n".utf8)
-        while buf.range(of: sepMark) == nil {
-            guard let d = SsIO.readSome(s, max: 4096), !d.isEmpty else { break }
-            buf.append(d)
-            if buf.count > 16384 { break }
+        // 候选：走节点的主机按台湾优先排，同一条连接里最多试 4 个；直连就一条。
+        var nodeOrder: [SsNode?] = []
+        if viaTunnel {
+            for n in Tunnel.shared.rawTunnelNodes(host).prefix(3) { nodeOrder.append(n) }
+        } else {
+            nodeOrder.append(nil)
         }
-        guard let sep = buf.range(of: sepMark) else {
-            Diag.shared.addThrottled("裸流转发：上游没回数据 · \(host):\(port)",
-                                     key: "raw.empty.\(host)", seconds: 60)
-            reply(fd, 502, "text/plain", Data("empty".utf8))
-            return
+
+        var first: (RawPipe, Data)?
+        var usedNode: SsNode?
+        var tried = 0
+        for n in nodeOrder {
+            tried += 1
+            if let got = openRaw(u0, n, 0) {
+                first = got
+                usedNode = n
+                break
+            }
         }
-        let head = String(data: buf[..<sep.lowerBound], encoding: .utf8) ?? ""
-        let statusLine = head.split(separator: "\r\n").first.map(String.init) ?? ""
-        let code = statusLine.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
-        guard code == 200 || code == 206 else {
-            Diag.shared.addThrottled("裸流转发：上游 \(code) · \(host):\(port)",
-                                     key: "raw.code.\(host)", seconds: 60)
-            reply(fd, 502, "text/plain", Data("upstream".utf8))
+        guard let start = first else {
+            Diag.shared.addThrottled("裸流转发：试了 \(tried) 个节点都不通 · \(host):\(port)",
+                                     key: "raw.fail.\(host)", seconds: 60)
+            reply(fd, 502, "text/plain", Data("raw".utf8))
             return
         }
 
         // 流式转发：不写 Content-Length，靠 close 收尾
         let outHead = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n"
             + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
-        guard SsIO.writeAll(fd, Data(outHead.utf8)) else { return }
-        let rest = buf[buf.index(sep.lowerBound, offsetBy: 4)...]
-        if !rest.isEmpty, !SsIO.writeAll(fd, Data(rest)) { return }
-        Diag.shared.addThrottled("裸流转发已接通 · \(host):\(port)（经你的节点）",
-                                 key: "raw.ok.\(host)", seconds: 300)
-        while true {
-            guard let d = SsIO.readSome(s, max: 65536), !d.isEmpty else { break }
-            // 内核那头断开（换台/退出）立刻收摊，别在这儿空转
-            if !SsIO.writeAll(fd, d) { break }
+        guard SsIO.writeAll(fd, Data(outHead.utf8)) else {
+            close(start.0.fd)
+            return
         }
+        if !start.1.isEmpty, !SsIO.writeAll(fd, start.1) {
+            close(start.0.fd)
+            return
+        }
+        let viaLabel = usedNode.map { "\($0.label) · 经你的节点" } ?? "直连"
+        Diag.shared.addThrottled("裸流转发已接通 · \(host):\(port)（\(viaLabel)）",
+                                 key: "raw.ok.\(host)", seconds: 300)
+
+        var cur: RawPipe? = start.0
+        var reconnects = 0
+        // 台湾那批面板只给 1~2 路连接，续太勤等于自己把它刷封；kstv 是纯直连，放开续
+        let maxReconnect = viaTunnel ? 60 : 400
+
+        while let c = cur {
+            cur = nil
+            while let d = c.read() {
+                if !SsIO.writeAll(fd, d) {   // 内核那头断开（换台/退出）立刻收摊
+                    close(c.fd)
+                    return
+                }
+            }
+            // 上游结束：这条连接先收好，再决定续不续
+            close(c.fd)
+            if reconnects >= maxReconnect { break }
+            reconnects += 1
+            usleep(useconds_t(viaTunnel ? 300_000 : 150_000))
+
+            // 续接用**原始 URL**重新开（kstv 每次都要重新 302 拿新 token），节点还是原来那个。
+            // 连续 3 次开不起来就收手，让内核自己重连兜底（总比在这里空转强）。
+            var next: (RawPipe, Data)?
+            for attempt in 0..<3 {
+                if attempt > 0 { usleep(useconds_t(300_000)) }
+                if let got = openRaw(u0, usedNode, 0) { next = got; break }
+            }
+            guard let got = next else { break }
+            if !got.1.isEmpty, !SsIO.writeAll(fd, got.1) {
+                close(got.0.fd)
+                return
+            }
+            cur = got.0
+            Diag.shared.addThrottled("裸流上游断开，已续接 · \(host):\(port) · 第 \(reconnects) 次",
+                                     key: "raw.stitch.\(host)", seconds: 60)
+        }
+        if let left = cur { close(left.fd) }
+    }
+
+    /// 把 Location（可能是相对路径）解析成绝对 URL —— 续接和 302 跟随都要用
+    private static func absoluteURL(_ loc: String, base: URL) -> URL? {
+        if loc.hasPrefix("http://") || loc.hasPrefix("https://") { return URL(string: loc) }
+        if loc.hasPrefix("//") { return URL(string: (base.scheme ?? "http") + ":" + loc) }
+        guard var comp = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        let parts = loc.split(separator: "?", maxSplits: 1)
+        if loc.hasPrefix("/") {
+            comp.path = String(parts[0])
+        } else {
+            var dir = comp.path
+            if let i = dir.lastIndex(of: "/") { dir = String(dir[..<i]) + "/" }
+            comp.path = dir + String(parts[0])
+        }
+        comp.query = parts.count > 1 ? String(parts[1]) : nil
+        return comp.url
     }
 
     // MARK: - 分片代理（治「跳片 → 音画失步」）

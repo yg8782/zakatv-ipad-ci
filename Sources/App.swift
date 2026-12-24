@@ -13,6 +13,7 @@ struct ZakaTVApp: App {
         _ = signal(SIGPIPE, SIG_IGN)
         // YouTube 那批台家里直连到不了 googlevideo，隧道必须先就绪（本地 SOCKS5，
         // 只对 googlevideo/youtube 的地址生效，其它区一行都不碰）。
+        AppConfig.loadPersisted()
         Tunnel.shared.start()
         AppConfig.loadBundled()
         MainThreadWatchdog.shared.start()
