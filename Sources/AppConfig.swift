@@ -109,6 +109,17 @@ enum AppConfig {
         }
     }
 
+    /// 这条主机属于哪个「体检区」（体检结果按这个 key 存、按这个 key 应用）。
+    ///
+    /// 只有两个区需要单独配节点：欧美成人（荷兰/斯洛伐克/芝加哥，亚洲出口常被 403）
+    /// 和台湾成人（15.204.105.50 那台面板，只对台湾 IP 开口）。
+    static func regionKey(for host: String?) -> String? {
+        guard let h = host?.lowercased(), !h.isEmpty else { return nil }
+        if h == "15.204.105.50" || isTaiwanHost(h) { return "adult" }
+        if isWestHost(h) { return "adult_eu" }
+        return nil
+    }
+
     /// 这条主机是不是欧美源（要美国/日本出口才拿得到数据）。
     static func isWestHost(_ host: String?) -> Bool {
         guard let h = host?.lowercased(), !h.isEmpty else { return false }

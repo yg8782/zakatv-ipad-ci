@@ -632,6 +632,61 @@ final class Tunnel {
         let label: String
     }
 
+    /// 体检用：穿这条节点向**真实频道源**发一次请求，量首字节 + 收到的字节数 + HTTP 状态。
+    ///
+    /// 跟 firstByteVia 的区别：那里打的是 Cloudflare 的 204（只证明节点活着、快），
+    /// 这里打的是清单里的真源 —— 只有这样才能分清「这个节点到这个面板通不通、出不出数据」，
+    /// 403 / 黑洞 / 半死都会如实落在 (code, bytes, first) 上，不吃「延迟低但拿不到」的亏。
+    func benchVia(_ node: SsNode, host: String, port: UInt16, path: String,
+                  budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int) {
+        let t0 = Date()
+        var fd = SsIO.connect(node.host, node.port, timeout: 2.5)
+        if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 2.5) }
+        guard let conn = fd else { return (nil, 0, 0) }
+        defer { close(conn) }
+
+        var target = Data([3])
+        let hb = Data(host.utf8)
+        target.append(UInt8(hb.count)); target.append(hb)
+        target.append(UInt8(port >> 8)); target.append(UInt8(port & 0xff))
+
+        let writer = SsWriter(password: SsPool.password)
+        guard SsIO.writeAll(conn, writer.handshake(target)) else { return (nil, 0, 0) }
+        let req = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n"
+            + "Accept: */*\r\nRange: bytes=0-400000\r\nConnection: close\r\n\r\n"
+        guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return (nil, 0, 0) }
+
+        SsIO.setReadTimeout(conn, Int(max(2.0, budget)))
+        let reader = SsReader(password: SsPool.password)
+        var got = 0
+        var first: Double?
+        var head = ""
+        while Date().timeIntervalSince(t0) < budget {
+            guard let chunk = SsIO.readSome(conn, max: 32768), !chunk.isEmpty else { break }
+            let plain = reader.feed(chunk)
+            if plain.isEmpty { continue }
+            if first == nil { first = Date().timeIntervalSince(t0) }
+            got += plain.count
+            if head.isEmpty { head = String(data: plain.prefix(80), encoding: .utf8) ?? "" }
+            if got > 400_000 { break }
+        }
+        return (first, got, Self.statusCode(head))
+    }
+
+    /// "HTTP/1.1 200 OK" → 200；解析不出回 0
+    static func statusCode(_ head: String) -> Int {
+        let parts = head.split(separator: " ", maxSplits: 2)
+        guard parts.count >= 2, parts[0].hasPrefix("HTTP"), let c = Int(parts[1]) else { return 0 }
+        return c
+    }
+
+    /// 这一区（欧美 / 台湾成人）体检出来的最优节点，没有就是 nil。
+    static func bestNodeLabel(for host: String) -> String? {
+        guard let key = AppConfig.regionKey(for: host) else { return nil }
+        let v = UserDefaults.standard.string(forKey: "node.best.\(key)") ?? ""
+        return v.isEmpty ? nil : v
+    }
+
     /// 从某个节点真发一个 HTTP 请求，量「套上节点之后第一个字节回来要多久」。
     ///
     /// 只量 TCP 握手没用：这台机场所有节点入口是同一个前置 IP（实测 9 个节点 42~55ms 全一样），
@@ -703,6 +758,9 @@ final class Tunnel {
         sweepLatency()   // 开机 5 分钟后自动重扫；这里是「到点才动」，不影响当前这次
         let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host),
                                 preferWest: AppConfig.isWestHost(host))
+        // 「节点体检」按区测出来的最优节点：给它绝对优先。
+        // 这是实测数据（真打这一区的源），比任何静态顺序和延迟都可信。
+        let bestLabel = Self.bestNodeLabel(for: host)
         lock.lock()
         let now = Date()
         let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
@@ -717,7 +775,9 @@ final class Tunnel {
             // 欧美源：不是美国/日本出口就加 1.2 秒罚分。亚洲出口对这些面板是「直接 403」，
             // 快 30ms 换不来一个字节，所以宁肯多等一会儿也要先试能拿到数据的出口。
             let westPenal = AppConfig.isWestHost(host) && !["美国1", "日本1"].contains(n.label) ? 1.2 : 0.0
-            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + westPenal
+            // 体检选出来的本区最优节点：别的节点一律 +1.5 秒罚分，保证它排第一
+            let bestPenal = (bestLabel != nil && n.label != bestLabel) ? 1.5 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + westPenal + bestPenal
         }
         let ranked = pref.enumerated().sorted { a, b in
             let sa = score(a.element), sb = score(b.element)
@@ -764,6 +824,7 @@ final class Tunnel {
     func rawTunnelNodes(_ host: String) -> [SsNode] {
         let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host),
                                 preferWest: AppConfig.isWestHost(host))
+        let bestLabel = Self.bestNodeLabel(for: host)
         lock.lock()
         let now = Date()
         let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
@@ -775,7 +836,8 @@ final class Tunnel {
             let twPenal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0.0
             // 欧美源：非美国/日本出口加 1.2 秒罚分（亚洲出口对这批面板直接 403）
             let westPenal = AppConfig.isWestHost(host) && !["美国1", "日本1"].contains(n.label) ? 1.2 : 0.0
-            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + twPenal + westPenal
+            let bestPenal = (bestLabel != nil && n.label != bestLabel) ? 1.5 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + twPenal + westPenal + bestPenal
         }
         let ranked = pref.sorted { score($0) < score($1) }
         return ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
