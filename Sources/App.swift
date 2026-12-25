@@ -762,10 +762,10 @@ struct SettingsSheet: View {
                 }
 
                 Section("节点体检 / 节点自检（按区测全部节点）") {
-                    Text("清单里每个区都测一遍：每区挑最多 2 台代表台，**同一台源**分别用「直连」和「这 \(SsPool.nodes.count) 个节点」各打一次，一路跟到真分片（302 → m3u8 → 分片），看谁真拿到数据——不看延迟。每个区各自比出「直连还是走哪个节点」，测完自动落地（切台立刻生效）。所以它同时告诉你：哪个区直连就够、哪个区非走节点不可。")
+                    Text("清单里每个区挑最多 3 台代表台，同一台源上的「直连」和「这 \(SsPool.nodes.count) 个节点」逐条串行各打一遍，一路跟到真分片（302 → m3u8 → 分片），看谁真拿到数据——不看延迟。每个区各自比出「直连还是走哪个节点」，测完自动落地（切台立刻生效）。体检时别同时开着台播，带宽被分走数字会偏低。")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
-                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（全部区 × 直连 + \(SsPool.nodes.count) 个节点，约 2~5 分钟）") {
+                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（全部区 × 直连 + \(SsPool.nodes.count) 个节点，约 5~10 分钟）") {
                         nb.start(playlist: store.playlist)
                     }
                     .disabled(nb.running)

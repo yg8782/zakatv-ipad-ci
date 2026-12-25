@@ -735,22 +735,25 @@ final class Tunnel {
         var gone = 0     // 404/410：清单在、分片没了（上游缺片）
     }
 
+    /// `sample` 是这一趟最多取多少字节：
+    ///   快筛阶段只取 16KB（只判「这条通道拿不拿得到数据」，耗时短，60 个节点串行也不慢）；
+    ///   精测阶段取 400KB（这个量级才量得出真吞吐，32KB 还在 TCP 慢启动里，数字没意义）。
     func benchVia(_ node: SsNode, host: String, port: UInt16, path: String,
-                  budget: Double = 6.0) -> BenchStat {
-        benchWalk(node, host: host, port: port, path: path, budget: budget)
+                  budget: Double = 6.0, sample: Int = 400_000) -> BenchStat {
+        benchWalk(node, host: host, port: port, path: path, budget: budget, sample: sample)
     }
 
     /// 同一个区、同一台源，**直连**打一遍（结果拿来和每个节点对照：
     /// 才知道这个区到底是直连流畅、还是非走节点不可）。
     func benchDirect(host: String, port: UInt16, path: String,
-                     budget: Double = 6.0) -> BenchStat {
-        benchWalk(nil, host: host, port: port, path: path, budget: budget)
+                     budget: Double = 6.0, sample: Int = 400_000) -> BenchStat {
+        benchWalk(nil, host: host, port: port, path: path, budget: budget, sample: sample)
     }
 
     /// 体检主循环：跟 302 → 遇 m3u8 取真分片 → 返回**分片**的 code/bytes。
     /// node == nil 走直连，其它走这条 SS 隧道；两条路用的是同一套判据。
     private func benchWalk(_ node: SsNode?, host: String, port: UInt16, path: String,
-                           budget: Double) -> BenchStat {
+                           budget: Double, sample: Int) -> BenchStat {
         let t0 = Date()
         var st = BenchStat()
         var listOK = 0          // 清单拿到过（200/206）——用来分清「被面板拒」和「源真死」
@@ -767,7 +770,8 @@ final class Tunnel {
             if left < 1.0 { break }
             let isPlaylistPath = path.lowercased().contains(".m3u8")
             let r = benchOnce(node, host: host, port: port, path: path,
-                              wantRange: !isPlaylistPath, budget: left, base: t0)
+                              wantRange: !isPlaylistPath, sample: sample,
+                              budget: left, base: t0)
             last = r
             if r.code == 403 { denied += 1 }
             if r.code == 407 { noSub += 1 }
@@ -810,7 +814,7 @@ final class Tunnel {
     /// 返回状态码 / 头 / body / 首字节耗时（**相对 base**，这样多跳累计才是真实首字节）。
     /// node == nil 就是**直连**（体检要拿「同一个源：直连 vs 各节点」做对照）。
     private func benchOnce(_ node: SsNode?, host: String, port: UInt16, path: String,
-                           wantRange: Bool, budget: Double, base: Date)
+                           wantRange: Bool, sample: Int, budget: Double, base: Date)
         -> (code: Int, headers: [String: String], body: Data, first: Double?) {
         var fd: Int32?
         var writer: SsWriter?
@@ -839,7 +843,7 @@ final class Tunnel {
 
         var req = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n"
             + "Accept: */*\r\nConnection: close\r\n"
-        if wantRange { req += "Range: bytes=0-400000\r\n" }
+        if wantRange { req += "Range: bytes=0-\(sample)\r\n" }
         req += "\r\n"
         let payload = writer?.encode(Data(req.utf8)) ?? Data(req.utf8)
         guard SsIO.writeAll(conn, payload) else { return (0, [:], Data(), nil) }
@@ -853,7 +857,7 @@ final class Tunnel {
             if plain.isEmpty { continue }
             if first == nil { first = Date().timeIntervalSince(base) }
             buf.append(plain)
-            if buf.count > 1_500_000 { break }
+            if buf.count > sample + 256_000 { break }
         }
 
         let sep = Data("\r\n\r\n".utf8)
