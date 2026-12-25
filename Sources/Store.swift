@@ -987,7 +987,9 @@ final class LiveStore: ObservableObject {
 
         var waited = 0.0
         var budget = timeout
-        var extended = false
+        // 首帧顺延的轮次（0 → 1 → 2），以及下一轮该在哪个时刻复查
+        var extensions = 0
+        var nextCheck = timeout
         while waited < budget {
             if gen != playGen || Task.isCancelled { return FrameWait(got: false, dead: false) }
             try? await Task.sleep(nanoseconds: 200_000_000)
@@ -1007,22 +1009,31 @@ final class LiveStore: ObservableObject {
                 Diag.shared.add("探活判定这条明确不通（连续两次），直接跳")
                 return FrameWait(got: false, dead: true, byProbe: true)
             }
-            // **首帧顺延（2026-12-25）**：到点了，但中继这一两秒还在真往内核送分片字节
-            // → 这不是死源，是首帧本来就慢。
+            // **首帧顺延（2026-12-25 夜放宽到两轮）**：到点了，但中继这一两秒还在真往
+            // 内核送分片字节 → 这不是死源，是首帧本来就慢。
             //
-            // 1.10.26 日志里的 Dusk 两条「没出画面（超时）」就是这个：
-            // 实测两条源都 200、清单正常、首片 2.4MB / HEVC 1920×1080 能解，
-            // 4.5 秒的预算（按 H.264 那份 2.2~3.4 秒首帧定的）对 HEVC 1080p 就是不够。
-            // 结果把能播的台判死跳走，用户看到的是「Dusk 点开就黑，换台」。
-            // 现在只顺延一次、最多 +60%（4.5 → 7.2 秒），而且必须在真收到字节的前提下 ——
-            // 上游不给数据的那批照旧 4.5 秒就跳，起播速度不受影响。
-            if !extended, waited >= timeout,
-               PlaylistRelay.shared.recentSegmentFlow(url, seconds: 3) {
-                extended = true
-                let extra = min(5.0, timeout * 0.6)
-                budget = timeout + extra
-                Diag.shared.add("首帧到点了但分片仍在往里送（慢起播，不是死源）→ 再等 "
-                                + String(format: "%.1f", extra) + " 秒")
+            // 为什么从「一次 +60%」改成「两次 +80%」：
+            // 88.212.7.11 那批 HEVC 台实测单片 **1.62MB**、分片时长 4~6 秒（不是常见的 2 秒），
+            // 用户家链路上这一片要 **5~8 秒**才下来；4.5 秒的预算按 H.264 的 2.2~3.4 秒定的，
+            // 差得不是一点。1.10.29(80) 日志里 DORCEL TV 三条候选全部 4.9 秒「超时」就跳，
+            // 而同一个地址在本机是 200 / 1.62MB / 1.57 秒（1MB/s）—— 源是好的。
+            //
+            // 只有「字节真的还在往内核走」才顺延，上游一点不给的那批照旧 4.5 秒就跳；
+            // 顺延过一轮之后字节停了，立刻收预算，绝不干等到下一档 —— 起播速度不受影响。
+            if waited >= nextCheck {
+                if extensions < 2, PlaylistRelay.shared.recentSegmentFlow(url, seconds: 4) {
+                    extensions += 1
+                    let extra = timeout * 0.8
+                    budget += extra
+                    nextCheck = budget
+                    Diag.shared.add("首帧到点了但分片仍在往里送（慢起播，不是死源）→ 再等 "
+                                    + String(format: "%.1f", extra) + " 秒（第 \(extensions) 次）")
+                } else if extensions > 0 {
+                    // 顺延过、现在字节不走了 → 不白等，这一轮立刻判死换下一条
+                    budget = waited
+                } else {
+                    nextCheck = budget + 1
+                }
             }
         }
         return FrameWait(got: false, dead: false)

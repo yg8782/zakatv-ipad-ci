@@ -202,6 +202,11 @@ final class PlaylistRelay {
         return Date().timeIntervalSince(t) < seconds
     }
 
+    /// 对外入口：分片字节真送进内核时给这个条目记一笔（SegPump 的 delegate 队列调的）。
+    func noteSegmentFlowFor(_ id: String) {
+        noteSegFlow(id)
+    }
+
     /// 「这条地址刚刚被中继明确判死」——空清单 / 上游 4xx-5xx / 连不上。
     ///
     /// 为什么要单独记一份给起播用：这类失败中继这一侧 0.2 秒就有结论了，
@@ -1492,9 +1497,13 @@ final class PlaylistRelay {
         let headReady = DispatchSemaphore(value: 0)
         let done = DispatchSemaphore(value: 0)
 
-        init(fd: Int32, keepCap: Int) {
+        /// 这条分片属于哪个中继条目 —— 「已送进内核」的记账要挂在它名下（见 didReceive data）
+        private let segID: String
+
+        init(fd: Int32, keepCap: Int, segID: String) {
             self.fd = fd
             self.keepCap = keepCap
+            self.segID = segID
         }
 
         func urlSession(_ s: URLSession, dataTask: URLSessionDataTask,
@@ -1553,7 +1562,20 @@ final class PlaylistRelay {
                 // 内核换台/关连接了：别再往这条死连接上灌
                 aborted = true
                 dataTask.cancel()
+                return
             }
+            // **「分片真送进内核」的记账（2026-12-25 夜修，之前是空的）**
+            //
+            // 1.10.29(80) 的首帧顺延靠 `recentSegmentFlow` 判「字节还在往里送」，
+            // 可那个时刻只在 streamSegment **整片返回之后**才打点 —— 而 streamSegment
+            // 要等这一片下完（最多 16 秒）才返回。首帧预算 4.5 秒到点时，第一片正卡在
+            // 传输中间，一次打点都没有 → 判据永远说「没在送」→ 顺延永不触发。
+            //
+            // 真机铁证（1.10.29(80) 日志 14:06:44 DORCEL TV）：清单 0.9 秒就拿到了，
+            // 分片一直在拉（HEVC 单片实测 1.62MB / 分片时长 4~6 秒，用户链路上要 5~8 秒），
+            // 4.9 秒一到就「没出画面（超时）」跳走，中间连一句「首帧到点了但分片仍在往里送」
+            // 都没打 —— 三条候选全这么死的。
+            if needNote { PlaylistRelay.shared.noteSegmentFlowFor(segID) }
         }
 
         func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -1570,7 +1592,7 @@ final class PlaylistRelay {
     }
 
     /// 尝试流式转发一片。`.notTaken` 表示没接管 —— 调用方接着走原来那套整片兜底链，一条不少。
-    private func streamSegment(_ fd: Int32, u: URL, deadline: Date) -> StreamOutcome {
+    private func streamSegment(_ fd: Int32, u: URL, id: String, deadline: Date) -> StreamOutcome {
         let gate = hostAcquire(u)
         defer { hostRelease(gate) }
 
@@ -1585,7 +1607,7 @@ final class PlaylistRelay {
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
-        let pump = SegPump(fd: fd, keepCap: Self.segKeepBytes)
+        let pump = SegPump(fd: fd, keepCap: Self.segKeepBytes, segID: id)
         let session = URLSession(configuration: cfg, delegate: pump, delegateQueue: nil)
         let task = session.dataTask(with: req)
         task.resume()
@@ -1639,7 +1661,7 @@ final class PlaylistRelay {
         // 走隧道的主机不在这儿试（那批要经用户的节点，另有通路）；
         // 刚被源站拒过的也不试，省掉 2.5 秒白等。
         if let h = u.host, !Tunnel.shared.isForcedHost(h), !recentlyFailed(u.absoluteString),
-           case .done(let pumped, let complete) = streamSegment(fd, u: u, deadline: deadline) {
+           case .done(let pumped, let complete) = streamSegment(fd, u: u, id: id, deadline: deadline) {
             if complete, !pumped.isEmpty {
                 lock.lock()
                 var m = segBody[id] ?? [:]

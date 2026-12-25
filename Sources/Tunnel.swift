@@ -1057,21 +1057,32 @@ final class Tunnel {
         }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var got = 0
+            // **首字节只等 3.5 秒（2026-12-25 夜）**：坏节点最常见的样子就是
+            // 「TCP 通、SS 握手成功、目标一个字节都不给」。以前读超时统一 30 秒，
+            // 这种节点要白占到 30 秒才换 —— 用户那 4.5 秒首帧预算早就烧完了，
+            // 屏幕上是纯黑，日志里就是「隧道 · 美国1 · 2k.tstvs.com」之后一片安静。
+            // 现在首字节 3 秒不来就算这个节点对这台主机不通，立刻让上层换下一个；
+            // 一拿到数据就放宽回 30 秒，正常节点完全不受影响。
+            SsIO.setReadTimeout(up.fd, 3)
             while let d = SsIO.readSome(up.fd) {
                 let plain = reader.feed(d)
                 if !plain.isEmpty {
+                    if got == 0 { SsIO.setReadTimeout(up.fd, 30) }
                     got += plain.count
                     if !SsIO.writeAll(fd, plain) { break }
                 }
             }
             close(fd)
-            // 一个字节都没回来 → 这条节点对这个主机等于不通，先降级再重扫延迟
+            // 一个字节都没回来 → 这条节点对这个主机等于不通，拉黑久一点。
+            // 以前拉黑 120 秒、还要顺手把延迟表整个作废重扫（60 个节点各建一条 TCP），
+            // 结果是「两分钟后又踩同一个死节点」＋「扫延迟把带宽和配额再吃一遍」。
+            // 现在拉黑 10 分钟，也不重扫延迟：rawTunnelNodes 会把死节点排到最后，自然会选别的。
             if got == 0 {
                 self?.lock.lock()
-                self?.badUntil[up.label] = Date().addingTimeInterval(120)
-                self?.sweepAt = .distantPast
+                self?.badUntil[up.label] = Date().addingTimeInterval(600)
                 self?.lock.unlock()
-                Diag.shared.addThrottled("隧道 · \(up.label) 没数据，换延迟最低的节点", key: "tunnel-node-dead", seconds: 120)
+                Diag.shared.addThrottled("隧道 · \(up.label) 3 秒没给一个字节（这个节点对这台主机不通），换下一个",
+                                         key: "tunnel-node-dead", seconds: 120)
             }
         }
     }
