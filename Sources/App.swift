@@ -724,6 +724,27 @@ struct SettingsSheet: View {
                     }
                 }
 
+                Section("节点体检 / 节点自检（按区测全部节点）") {
+                    Text("把你的订阅里**每一个节点**都拿去打「欧美成人」和「台湾成人」两区的真实源（每区 3 台），看谁真能拿到数据，然后按区自动匹配最优节点。不看延迟——亚洲出口延迟再低，欧美源也是 403。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（约 1~3 分钟，耗几十 MB）") {
+                        nb.start(playlist: store.playlist)
+                    }
+                    .disabled(nb.running)
+                    if !nb.progress.isEmpty {
+                        Text(nb.progress).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    if !nb.report.isEmpty {
+                        Button("复制体检报告") {
+                            UIPasteboard.general.string = nb.report
+                        }
+                        Text(nb.report)
+                            .font(.system(size: 9, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+
                 Section("列表") {
                     Toggle("显示暂无源的台", isOn: $showEmpty)
                         .onChange(of: showEmpty) { v in
@@ -776,27 +797,6 @@ struct SettingsSheet: View {
                     Button("清空源记忆") {
                         Fast.shared.wipe()
                         refreshFast()
-                    }
-                }
-
-                Section("节点体检（按区测所有节点）") {
-                    Text("把你的订阅里**每一个节点**都拿去打「欧美成人」和「台湾成人」两区的真实源（每区 3 台），看谁真能拿到数据，然后按区自动匹配最优节点。不看延迟——亚洲出口延迟再低，欧美源也是 403。")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（约 1~3 分钟，耗几十 MB）") {
-                        nb.start(playlist: store.playlist)
-                    }
-                    .disabled(nb.running)
-                    if !nb.progress.isEmpty {
-                        Text(nb.progress).font(.system(size: 12)).foregroundColor(.secondary)
-                    }
-                    if !nb.report.isEmpty {
-                        Button("复制体检报告") {
-                            UIPasteboard.general.string = nb.report
-                        }
-                        Text(nb.report)
-                            .font(.system(size: 9, design: .monospaced))
-                            .textSelection(.enabled)
                     }
                 }
 
