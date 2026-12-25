@@ -683,10 +683,25 @@ struct SettingsSheet: View {
     @State private var subText = ""
     @State private var subMsg = ""
     @State private var subRunning = false
+    @State private var vmgSvc = Prefs.vmgPlayService
 
     var body: some View {
         NavigationView {
             Form {
+                Section("4K 新片 · 磁力点播") {
+                    TextField("http://192.168.1.10:8080", text: $vmgSvc)
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                        .onSubmit { Prefs.vmgPlayService = vmgSvc }
+                    Button("保存播放入口") {
+                        Prefs.vmgPlayService = vmgSvc
+                        remoteMsg = vmgSvc.isEmpty ? "已清空播放入口" : "播放入口已保存"
+                    }
+                    Text("「4K 新片」区的片是磁力，要有一台常开的机器把它们转成视频流：在你自己的电脑 / NAS 上跑播放服务，把地址填这里。同一 WiFi 填内网地址，出门填公网地址。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
                 Section("清单") {
                     HStack {
                         Text("当前清单版本")

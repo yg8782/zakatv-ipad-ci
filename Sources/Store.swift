@@ -183,6 +183,8 @@ final class LiveStore: ObservableObject {
 
     func preheat(_ g: GroupDTO) {
         heatTask?.cancel()
+        // 4K 新片区每台都要现拉磁力，预热等于把 1600 多个种子全点上，机器和网都扛不住。
+        if g.id.hasPrefix("vmg_") { return }
         let chans = g.channels
         guard !chans.isEmpty else { return }
         // 裸流区（辽宁那批）用端口快探，0.6 秒一条、不打源站，整区开 4 路也快；
@@ -1274,6 +1276,18 @@ final class LiveStore: ObservableObject {
 
         func push(_ raw: String?, force: Bool = false) {
             guard var u = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty else { return }
+            // 4K 新片区：清单里只写磁力指纹 `vmg:<infohash>`，起播时拼上本机自建的播放入口。
+            // 这样换网络、换机器只改设置里的地址，不用重发清单。
+            if u.hasPrefix("vmg:") {
+                let ih = String(u.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+                guard ih.count == 40 else { return }
+                let svc = Prefs.vmgPlayService
+                guard !svc.isEmpty else {
+                    Diag.shared.add("这台是磁力片，先去设置里填「4K 新片播放服务」地址")
+                    return
+                }
+                u = svc.hasSuffix("/") ? svc + "v/" + ih : svc + "/v/" + ih
+            }
             if u.hasPrefix("https://") && u.contains("ezzgz.cn") {
                 u = "http://" + String(u.dropFirst(8))
             }

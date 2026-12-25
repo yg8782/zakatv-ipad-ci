@@ -221,6 +221,13 @@ enum Prefs {
         set { d.set(newValue, forKey: "adult.pass") }
     }
 
+    /// 自建播放入口：把磁力片转成视频流的那台机器（形如 http://192.168.1.10:8080）。
+    /// 清单里 4K 新片区的源写成 `vmg:<infohash>`，起播时用这个地址拼成 /v/<hash>。
+    static var vmgPlayService: String {
+        get { (d.string(forKey: "vmg.play.service") ?? "").trimmingCharacters(in: .whitespaces) }
+        set { d.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "vmg.play.service") }
+    }
+
     static var lastGroup: String {
         get { d.string(forKey: "last.group") ?? "taiwan" }
         set { d.set(newValue, forKey: "last.group") }
