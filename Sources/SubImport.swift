@@ -111,6 +111,8 @@ enum SubImport {
                     || low.contains("hysteria") || low.contains("tuic://") { other += 1 }
                 continue
             }
+            // 带插件的 ss（obfs / v2ray-plugin）隧道层不实现插件握手，进来也是连不上，跳过不塞假节点
+            if low.contains("plugin=") { other += 1; continue }
             guard let n = parseSS(line) else { bad += 1; continue }
             let m = n.method.lowercased()
             guard m == "chacha20-ietf-poly1305" || m == "chacha20-poly1305" else { other += 1; continue }
