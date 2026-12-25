@@ -96,7 +96,7 @@ enum SelfCheck {
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
         c.httpMaximumConnectionsPerHost = 2
-        return c
+        return URLSession(configuration: c)
     }
 
     /// 单条源一次体检的预算（秒）。同 URL 会重试一次，所以两条加起来 7 秒封顶。
