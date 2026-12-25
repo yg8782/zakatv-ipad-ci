@@ -24,12 +24,12 @@ jobs:
         run: |
           set -e
           go version
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          gomobile version || true
           cd vmgkit
           go mod download
+          go build -o "$(go env GOPATH)/bin/gomobile" golang.org/x/mobile/cmd/gomobile
+          go build -o "$(go env GOPATH)/bin/gobind" golang.org/x/mobile/cmd/gobind
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile version || true
           mkdir -p ../Frameworks
           gomobile bind -target=ios -o ../Frameworks/TorrentKit.xcframework .
           ls -la ../Frameworks/TorrentKit.xcframework
