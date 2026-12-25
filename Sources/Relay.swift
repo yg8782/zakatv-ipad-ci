@@ -202,36 +202,29 @@ final class PlaylistRelay {
     ///
     /// 台湾成人那批 7 个台全挂在同一块面板上，而面板实测只给 1~2 路。
     /// 中继这边「清单 + 预取 2 片 + 正在取的 1 片」很容易同时对它发 4 条，
-    /// 面板立刻回 403 —— 这是自己把自己打死的典型。全局封顶 2 条。
-    private var hostInFlight: [String: Int] = [:]
-    private static let hostMaxInFlight = 2
-
+    /// 面板立刻回 403 —— 这是自己把自己打死的典型。
+    ///
+    /// **2026-12-25 改：这本数挪到全局（`Net.HostConn`），中继不再自己数一遍。**
+    /// 原因很实在：模块各数各的等于没数。面板那头数的是「这台客户端同时挂了几条 TCP」，
+    /// 我们这边分裸流播放 / 清单 / 分片 / 探活四个地方各开一条，四个地方都觉得自己只有 1 条，
+    /// 加起来照样 4 条 —— 实测 `max_connections=1` 的面板必回 403。现在一本账，
+    /// 播放占着的时候清单和探活都让路（见 `serve` 的「播放优先」分支与 `Net.judge`）。
     /// 每条清单的 `#EXT-X-TARGETDURATION`（秒）。缓存有效期要按它算：
     /// YouTube 那批是 1 秒一片，播放器一秒就来要一次清单，缓存 3 秒等于卡住它；
     /// 台湾/欧美是 10 秒一片，缓存 3 秒反而把上游请求砍掉 2/3（面板就不会封我们）。
     private var targetDur: [String: Double] = [:]
 
-    /// 占一个「同主机」的名额。等不到（本机并发打满）也照样放行 ——
+    /// 占一个「这台机器上一条真实连接」的名额。等不到也照样放行 ——
     /// 这里是软限制，目的是别把面板打成 403，绝不能反过来把播放卡死。
-    private func hostAcquire(_ u: URL) -> String? {
+    private func hostAcquire(_ u: URL, wait: Double = 2.5) -> String? {
         guard let h = u.host?.lowercased(), !h.isEmpty else { return nil }
-        lock.lock()
-        let deadline = Date().addingTimeInterval(2.5)
-        while (hostInFlight[h] ?? 0) >= Self.hostMaxInFlight, Date() < deadline {
-            lock.unlock()
-            usleep(25_000)
-            lock.lock()
-        }
-        hostInFlight[h] = (hostInFlight[h] ?? 0) + 1
-        lock.unlock()
+        Net.HostConn.shared.acquire(h, wait: wait)
         return h
     }
 
     private func hostRelease(_ h: String?) {
         guard let h else { return }
-        lock.lock()
-        hostInFlight[h] = max((hostInFlight[h] ?? 1) - 1, 0)
-        lock.unlock()
+        Net.HostConn.shared.release(h)
     }
     /// 正在后台更新的隧道 id，防同一个 id 叠一堆请求打上游
     private var refreshing: Set<String> = []
@@ -662,6 +655,20 @@ final class PlaylistRelay {
             reply(fd, 200, h.type, h.body)
             return
         }
+        // **播放优先（2026-12-25）**：这台机器的并发配额已经被真实播放占住了
+        // （实测 2k 面板 max_connections=1、台湾那台 1~2 路）。
+        // 这时候再为清单新开一条连接，就是拿自己的配额撞自己的配额：回 403，
+        // 而播放器手里没新片就会以为源死了去重开 —— 用户看到的就是「播着跳一下再自己回来」。
+        // 手上有过 200 的清单就一直顶住（上限 90 秒，防的是几天前的陈货），
+        // 等播放那条腾出来，下一次刷新自然就走上游了。
+        if !force, Net.HostConn.shared.saturated(Net.hostKey(u.absoluteString)),
+           let h = hit, h.status == 200, !h.body.isEmpty,
+           Date().timeIntervalSince(h.at) < 90 {
+            Diag.shared.addThrottled("面板并发已被播放占满，清单先用手上这份 · \(id)",
+                                     key: "relay.share.\(id)", seconds: 30)
+            reply(fd, 200, h.type, h.body)
+            return
+        }
         if !force, let hit {
             let age = Date().timeIntervalSince(hit.at)
             if let to = hit.redirect {
@@ -714,8 +721,25 @@ final class PlaylistRelay {
         // 不是永久拒绝：隔一会儿再来就放行，而分片一直是 200。原来把它当硬死直接放弃，
         // 于是清单再也拿不到 → 播放器没新片 → 卡住。这里只补一次、绝不多打
         // （多打就是把面板惹毛、把用户家的 IP 封掉，那是整区全灭）。
+        //
+        // **2026-12-25 补：403 要分两种，混在一起处理是错的。**
+        // ① 源站真拒（没权限 / 按出口 IP 封）—— 重试只加刑，退避。
+        // ② **我们自己把它并发配额打满了**（实测 2k 面板 max_connections=1、
+        //    台湾那台 1~2 路：单条 200，并发第二条立刻 403）。
+        // ②的情况下判源死、换源全是错的：换源 = 再开一条新连接，配额更紧。
+        // 判据用本机那本账：此刻同一台机器上不止一条在飞，就是 ②。
         if hardRefused, res.status == 403 {
-            usleep(500_000)
+            let clashKey = Net.hostKey(res.finalURL.absoluteString)
+            let selfClash = Net.HostConn.shared.selfClash(clashKey)
+            if selfClash {
+                // 让出自己这条、等播放那条走一段再试：1.2 秒是实测面板放行同一客户端的量级
+                usleep(1_200_000)
+                Net.HostConn.shared.shrink(clashKey)
+                Diag.shared.addThrottled("清单 403 是自己撞出来的（本机并发 \(Net.HostConn.shared.liveCount(clashKey)) 条），退避 1.2 秒重试 · \(id)",
+                                         key: "relay.selfclash.\(id)", seconds: 30)
+            } else {
+                usleep(500_000)
+            }
             let again = fetch(res.finalURL, using: nil)
             if (200..<400).contains(again.status), !again.body.isEmpty {
                 res = again
@@ -1001,6 +1025,18 @@ final class PlaylistRelay {
         let port = UInt16(u0.port ?? 80)
         let viaTunnel = Tunnel.shared.isForcedHost(host)
 
+        // **占这台机器一个真连接名额（2026-12-25）**
+        //
+        // 播放是最该优先的那条：它在，探活/预热/清单刷新就都得让路
+        // （实测 2k 面板 max_connections=1、台湾那台 1~2 路，多一条就是 403）。
+        // 等最多 3 秒：换台时旧连接被 `dropRawPipes` shutdown，几毫秒就释放，
+        // 3 秒足够。等不到也照样往下走 —— 绝不把起播卡在排队上。
+        let connKey = "\(host):\(port)"
+        let ownsConn = Net.HostConn.shared.acquire(connKey, wait: 3.0)
+        defer { if ownsConn { Net.HostConn.shared.release(connKey) } }
+        /// 上游最近一次给回来的 HTTP 状态码（403 要用来判「是不是自己撞满的」）
+        var lastStatus = 0
+
         // 走节点的主机（台湾那三台）直连是必死的：隧道还没起就等它，别退化成 302 直连。
         // 以前退回直连的结果是内核白等 10 秒才 502，第一条候选就这么废掉了。
         if viaTunnel {
@@ -1072,6 +1108,7 @@ final class PlaylistRelay {
             let head = String(data: buf[..<r.lowerBound], encoding: .utf8) ?? ""
             let statusLine = head.split(separator: "\r\n").first.map(String.init) ?? ""
             let code = statusLine.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
+            lastStatus = code
 
             // kstv 那批是 302 到另一台服务器并带一次性 token：必须跟着走，而且续接要重新签
             if (300..<400).contains(code), depth < 4,
@@ -1111,16 +1148,36 @@ final class PlaylistRelay {
 
         var first: (RawPipe, Data)?
         var usedNode: SsNode?
+        var lastTried: SsNode?
         var tried = 0
         var trace: [String] = []
         for n in nodeOrder {
             tried += 1
+            lastTried = n
             if let got = openRaw(u0, n, 0) {
                 first = got
                 usedNode = n
                 break
             }
             trace.append(n?.label ?? "直连")
+        }
+        // **403/509 + 账上挤着 = 我们自己把它的并发配额撞满了，不是源死（2026-12-25）**
+        //
+        // 实测那个 2k 面板账号 `max_connections=1`：单条 15 秒 200 / 20,031,836 B，
+        // 并发第二条 0.4 秒直接 403。这种情况**绝不能换源** ——
+        // 换源就是再开一条新连接，配额只会更紧，越换越黑；
+        // 用户日志里「切台后第一条不通、来回在第一第二条之间走」就是它。
+        // 让出 1.2 秒（同一条地址，不换 host），再来一次。
+        if first == nil, (lastStatus == 403 || lastStatus == 509),
+           Net.HostConn.shared.selfClash(connKey) {
+            Net.HostConn.shared.shrink(connKey)
+            usleep(1_200_000)
+            first = openRaw(u0, lastTried, 0)
+            if first != nil {
+                usedNode = lastTried
+                Diag.shared.addThrottled("裸流 403 是自己撞出来的（本机同时 \(Net.HostConn.shared.liveCount(connKey)) 条），退避 1.2 秒后已接通 · \(host):\(port)",
+                                         key: "raw.selfclash.\(host)", seconds: 30)
+            }
         }
         guard let start = first else {
             // 失败**一定**要进日志，而且要知道试了谁。
@@ -1462,11 +1519,22 @@ final class PlaylistRelay {
             // 403 隔半秒补一次：台湾成人那批面板的 403 是「同一秒请求太多」的短闸门，
             // 不是永久拒绝——实测分片本身 17/17 都 200，只是打太密才被拒。
             // 只补一次，绝不多打（多打就是把面板惹毛、把用户家的 IP 封掉）。
+            //
+            // **2026-12-25**：这条 403 也可能是**我们自己**占满了并发配额（播放 1 条 + 这一片）。
+            // 那种情况下退避要拉长到 1.2 秒（等播放那条走一段），
+            // 并且绝不把播放器 302 回直连 —— 那等于让它再开一条新连接，配额更紧。
             if res.status == 403, deadline.timeIntervalSinceNow > 3 {
-                usleep(500_000)
+                let clashKey = Net.hostKey(u.absoluteString)
+                let selfClash = Net.HostConn.shared.selfClash(clashKey)
+                if selfClash { Net.HostConn.shared.shrink(clashKey) }
+                usleep(selfClash ? 1_200_000 : 500_000)
                 let again = fetchSegment(u, budget: deadline)
                 if (200..<400).contains(again.status), !again.body.isEmpty {
                     res = again
+                    if selfClash {
+                        Diag.shared.addThrottled("分片 403 是自己撞出来的，退避 1.2 秒后已取到 · \(u.host ?? "")",
+                                                 key: "seg.selfclash.\(id)", seconds: 30)
+                    }
                 }
             }
             if res.status == 403 || res.status == 509 {

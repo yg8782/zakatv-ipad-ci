@@ -1,0 +1,2446 @@
+import Foundation
+import Darwin   // usleep：同主机并发闸门的短等待
+
+/// 播放列表本地改写中继。
+///
+/// **为什么必须有这个东西**：libmpv 把流交给 ffmpeg 时用的是自己的 AVIO，base URL 是空的。
+/// 列表里凡是写相对地址的（台湾 4gtv 那批全是 `/proxy/ts?url=...`），ffmpeg 按空 base 解析
+/// 得到的还是相对地址，回给内核就变成：
+///     `No protocol handler found to open URL /proxy/ts?url=...`
+/// 于是整区所有台一个都起不来（日志里 311/312/313 全栽在这）。
+/// 这里在 127.0.0.1 起一个只做「取列表 → 相对地址补成绝对 → 回给内核」的小服务，
+/// 内核拿到的每一行都是完整的 http 地址，段地址再由它自己去拉（不占手机带宽的转发）。
+///
+/// 不是列表的响应（比如网关 302 之后其实是裸流）直接 302 让内核自己去连，绝不在本机当中转。
+///
+/// ## 滚动窗口（2026-12-21 · 治「播十秒重播一遍」）
+///
+/// 实测（本机真拉 CCTV-14 `122.136.195.178:8085/hls/14/index.m3u8`）：
+/// ``` 
+/// #EXT-X-MEDIA-SEQUENCE:503236
+/// #EXTINF:5.0,
+/// chunk_503234.ts      ← 序号和文件名已经错位 2 片
+/// chunk_503235.ts
+/// chunk_503236.ts      ← 整个清单就 3 片 / 15 秒
+/// ```
+/// 播放器把这 3 片播完去重读清单，而这时候源站早就又前进了 —— 75 秒里真实拉到的片段是：
+/// `503236 → 503237 → [重读] → 503240 → 503241 → [重读] → 503246 → 503247 → …`
+/// 每次重读都丢掉 2~5 片。丢掉的那段让 PTS 断开，内核 `Reset playback due to audio timestamp reset`，
+/// 上层再「原地重载对齐」→ 跳回窗口开头 → **重播刚看过的画面**，如此循环。
+///
+/// 所以这里不再原样透传：把见过的片段按地址去重、按顺序**累加**成一个 12 片的连续窗口
+/// （= 60 秒，远超播放器 8 秒的预读），并且由中继自己发 `#EXT-X-MEDIA-SEQUENCE`。
+/// 序号严格等于「被挤出去的片数」，和列表一一对应 —— 不管源站怎么错位、怎么跳，
+/// 内核拿到的永远是一段连续、序号自洽的清单，永远不会回绕重播。
+final class PlaylistRelay {
+    static let shared = PlaylistRelay()
+
+    private let lock = NSLock()
+    private var upstream: [String: String] = [:]
+    private var idByURL: [String: String] = [:]
+    private var order: [String] = []
+    private var seq = 0
+    private(set) var port: UInt16 = 0
+    private var listenFD: Int32 = -1
+
+    /// **正在跑着的裸流上游连接**：`relayID → 上游 socket fd`。
+    ///
+    /// 为什么必须自己记着：`serveRaw` 是阻塞在 `read()` 上等上游数据的。
+    /// 用户换台时内核关掉了自己那侧连接，可我们这边**根本不知道** ——
+    /// 只要旧台上游静默（不报错、也不给数据），这条连接就一直挂在面板那台机器上。
+    /// 2k 那批按「并发连接数」限流，于是切台时新连接先吃一个 509 → 被判「没数据」→ 自动跳，
+    /// 用户看到的就是「切台后第一条不通」「来回在第一第二条之间走」。
+    ///
+    /// 新台起播前把所有旧连接 `shutdown` 掉（见 `dropRawPipes`），
+    /// 阻塞的 `read()` 立刻返回，`serveRaw` 自己收尾 close —— 不用我们在这里 double close。
+    private var liveRaw: [String: Int32] = [:]
+
+    /// 被我们自己掐掉的裸流（换台）。`serveRaw` 的 read 返回之后要认得出这是「主动断开」，
+    /// 不能当成「上游断了」去重连 —— 否则掐一条换回三条，比不掐更糟。
+    private var killedRaw: Set<String> = []
+
+    /// 每个清单的滚动窗口
+    ///
+    /// **对齐靠源站自己的 `#EXT-X-MEDIA-SEQUENCE`，不靠地址去重。**
+    /// 有限实测（2026-12-22）：
+    /// · 央视联通单播：`MEDIA-SEQUENCE:8460622`，片段 `live_1018_1_8460618.ts`
+    /// · 台湾 4gtv 镜像：`MEDIA-SEQUENCE:245017873`，片段是
+    ///   `/proxy/ts?url=...CTINews_1_245017873.ts%3Fhdnts%3Dexp...`
+    /// 后者的路径永远是 `/proxy/ts`，片号藏在 query 里 —— 所以「按地址去重」和
+    /// 「按去掉 query 的地址去重」都会失准：前者遇到 token 变化就把同一片当新片反复累加
+    /// （表现「反复播同一个画面」），后者把整批当成无法区分。
+    /// 序号是源站唯一稳定的东西，用它做游标，两种源都能对。
+    private struct Rolling {
+        /// 每片对应的源站媒体序号（没有序号的源用本地递增假序号）
+        var seqs: [Int] = []
+        var segs: [String] = []
+        var durations: [String] = []
+        /// 输出给播放器的媒体序号：等于「已经被挤出去的片数」
+        var mediaSeq: Int = 0
+    }
+    private var rolling: [String: Rolling] = [:]
+
+    /// 分片代理（2026-12-23）：源站序号 → 上游地址。
+    ///
+    /// **为什么要代理分片，而不是像以前那样一律 302 让内核自己去拉**：
+    /// 用户 1.9.5(46) 日志里那一串报错的起点是一条超时：
+    /// ``` 
+    /// 19:51:26.800 http: Error reading HTTP response: Operation timed out
+    /// 19:51:26.801 hls: Failed to open segment 5 of playlist 0
+    /// 19:51:26.801 hls: Segment 5 of playlist 0 failed too many times, skipping
+    /// 19:51:27.344 mpegts: Packet corrupt (stream = 0, dts = 8231351302)
+    /// 19:51:27.686 ad: Invalid audio PTS: 24.992000 -> 29.960000
+    /// 19:51:27.701 Audio/Video desynchronisation detected!
+    /// ```
+    /// 央视这批一片 5.4MB / 5 秒（≈8.6 Mbps），客户端直连源站一拉不利索就超时，
+    /// ffmpeg 的 hls 解复用器对该片放弃（`skipping`）——**丢的正好是一整片 4.968 秒**，
+    /// 接着音轨 PTS 从 24.992 硬跳到 29.960，从此音画错位、花屏、`Missing reference picture`。
+    /// 也就是说：用户看到的音画不同步，根子不在解码器，是「跳掉了一片」。
+    ///
+    /// 分片改走中继之后：中继用和清单同一套兜底链（协议记忆 → 换协议 → 换备用端口 → 换 CF 入口）
+    /// 去取，取到就缓存在内存里，内核从 loopback 读几乎不花时间；
+    /// 取不到才退回 302 让内核自己去试——**最坏也只是回到今天的行为，不会更差**。
+    private var segURL: [String: [Int: String]] = [:]
+
+    /// 已代理下来的分片内容（按源站序号）。单台只留最近 6 片 / 40MB，够播放器回退一片；
+    /// 另外还有一条**跨台合计 64MB** 的硬顶（见 trimSegmentCache）——
+    /// 以前 80MB 是「每台」的上限、id 要攒到 400 个才淘汰，连点十几个台进程就被系统按内存杀掉。
+    private struct SegBody {
+        var at = Date()
+        var body = Data()
+    }
+    private var segBody: [String: [Int: SegBody]] = [:]
+    private static let segKeepCount = 6
+    private static let segKeepBytes = 40 * 1024 * 1024
+    private static let segTotalBytes = 64 * 1024 * 1024
+
+    /// 分片在内存里留多久（秒）。以前按「片数」留 6 片 —— 对 1 秒一片的源只有 6 秒。
+    ///
+    /// 2026-12-24 实测：YouTube 的华视（yt_cts）源站是 `TARGETDURATION:1`、只回 3 片，
+    /// 而播放器要 30 秒预读（cache-secs）。窗口和缓存都只给 6 秒，播放器追过去的片
+    /// 早被裁掉 → 404 → 跳片 → `expired from playlists` → 音画错位 → 整台重开。
+    /// 所以缓存按时间留：90 秒足够盖住 30 秒预读 + 一次重连回退。
+    private static let segKeepSec = 150.0
+    /// 片数硬顶（防 1 秒一片的源攒出几百片把内存撑爆）
+    private static let segKeepMaxCount = 200
+
+    /// 正在后台抢的那几片（`id#seq`）。同一片只抢一次，别让重试把它堆成雪崩。
+    private var prefetching: Set<String> = []
+    private static let prefetchQueue = DispatchQueue(label: "zaka.relay.prefetch",
+                                                     qos: .utility, attributes: .concurrent)
+
+    /// 窗口上限：按「时间」而不是「片数」定。
+    ///
+    /// 以前固定 12 片。片长 5 秒时就是 60 秒的窗口 —— 源站一般只留 15~30 秒，
+    /// 窗口前半截的地址其实已经被源站删了（404）；播放器一旦从窗口头部起播或回退，
+    /// 就会连撞几片 404 卡在那儿。现在按 45 秒封顶、至少留 6 片，
+    /// 片长 5 秒给 9 片、片长 10 秒给 6 片，够播放器预读又不带死链。
+    ///
+    /// **2026-12-23 收窄**：实测源站保留时长差别很大 ——
+    /// 央视官方 CDN 留 10 片 / 101 秒，中华电信留 10 片 / 60 秒，
+    /// 台湾 LiTV 中继只留 5 片 / 50 秒。原来窗口 60 秒 + 最少 6 片，
+    /// 对 10 秒一片的源就是「永远留 6 片 = 60 秒」，对 50 秒窗口的源
+    /// 就已经把源站删掉的那一片算进清单里 —— 播放器一拉就是 404，
+    /// 表现正是「播十秒停住、反复同一画面」。现在 45 秒 / 最少 4 片，
+    /// 窗口永远落在源站还留着的范围内。
+    private static let windowMaxSec = 45.0
+    private static let windowMinSegs = 4
+
+    /// 清单缓存：ffmpeg 歇一会儿就重读一次清单，每次都同步打上游会让片边界顿一下。
+    /// 但缓存不能太长：播放器播到片尾会连刷两三次确认有没有新片，1.2 秒的缓存
+    /// 会让第二、三次都拿到旧清单，于是它认定「没有下一片」停下来等 —— 这就是片边界的那一顿。
+    /// 收到片长 4~5 秒的源时尤其明显。压到 0.4 秒：既挡住同一刻的重叠请求，又不把新片挡在外面。
+    private struct CacheEntry {
+        var at = Date.distantPast
+        var body = Data()
+        var type = "application/vnd.apple.mpegurl"
+        var status = 200
+        var redirect: String?
+    }
+    private var cache: [String: CacheEntry] = [:]
+
+    /// 「这条地址刚刚被中继明确判死」——空清单 / 上游 4xx-5xx / 连不上。
+    ///
+    /// 为什么要单独记一份给起播用：这类失败中继这一侧 0.2 秒就有结论了，
+    /// 但播放器内核的结束事件会被「刚 loadfile 0.45 秒内的收尾事件一律当上一条」那道门挡掉，
+    /// 于是外层拿不到任何信号，只能干等满一整个首帧预算。
+    /// 用户日志里就是这么白等的：06:04:58.18「空清单立刻判不通」→ 06:05:02.74「没出画面（超时）」。
+    private var failAt: [String: Date] = [:]
+    private static let failHoldSec: Double = 20
+
+    /// 清单缓存的两档有效期：`freshSec` 内直接用；
+    /// `staleSec` 内**先回旧的再后台更新**（回的时候内核一秒都不等）。
+    ///
+    /// **2026-12-24 夜 · 台湾成人/欧美「播一播就卡」的真正根子（实测）**
+    ///
+    /// 拿松视那批面板（台湾成人 7 台的唯一来源）实测：同一秒里连打 3 次清单，
+    /// 回的是 `403 / 403 / 403`，整个面板对这台 IP 直接封；分片反而 17/17 全 200。
+    /// 也就是说——**是「清单刷得太勤」把用户家 IP 打进了黑名单，不是片拉不动**。
+    /// 播放器每过一个片长就要重读一次清单（10 秒片的源就是每 10 秒一次），
+    /// 中继原来只缓存 1.6 秒，等于每次刷新都原样打到上游 → 面板判成爬虫 → 403 →
+    /// 内核拿不到新片 → 停住等 → 用户看到「播一播就卡」，再严重点整区全黑。
+    ///
+    /// 所以两档都按「片长」重新定：
+    /// · `freshSec` 3 秒：10 秒片的源，播放器 10 秒才来一次，3 秒内的直接回，请求量砍掉 2/3。
+    ///   短于一个片长是必须的——不能把「新出的那片」也一起挡在缓存里。
+    /// · `staleSec` 15 秒：上游抽风/被限时先用旧的顶住，让画面继续走，
+    ///   同时后台去拿新的。顶不住 15 秒就是源真没了，那就该让上层换源，而不是干等。
+    private static let freshSec: Double = 3.0
+    private static let staleSec: Double = 15
+
+    /// 上游被判「明确拒绝 / 被限流」之后，这段时间内**不再打它**，只用手上那份清单顶。
+    ///
+    /// 403（面板把客户端拒了）和 509（带宽配额用尽）都是「同一出口再打多少次都一样」的错，
+    /// 越重试封得越久。退避期内一律回缓存，过期了才再试一次——用最小的请求量等它解封。
+    private var backoff: [String: Date] = [:]
+    /// 连续被拒（403/509）的次数：面板的封禁是分钟级的，退避必须一次比一次长
+    private var refuseCount: [String: Int] = [:]
+    private static let backoffRefusedSec: Double = 12
+    private static let backoffFailSec: Double = 5
+
+    /// 同一主机最多同时几条请求在飞。
+    ///
+    /// 台湾成人那批 7 个台全挂在同一块面板上，而面板实测只给 1~2 路。
+    /// 中继这边「清单 + 预取 2 片 + 正在取的 1 片」很容易同时对它发 4 条，
+    /// 面板立刻回 403 —— 这是自己把自己打死的典型。全局封顶 2 条。
+    private var hostInFlight: [String: Int] = [:]
+    private static let hostMaxInFlight = 2
+
+    /// 每条清单的 `#EXT-X-TARGETDURATION`（秒）。缓存有效期要按它算：
+    /// YouTube 那批是 1 秒一片，播放器一秒就来要一次清单，缓存 3 秒等于卡住它；
+    /// 台湾/欧美是 10 秒一片，缓存 3 秒反而把上游请求砍掉 2/3（面板就不会封我们）。
+    private var targetDur: [String: Double] = [:]
+
+    /// 占一个「同主机」的名额。等不到（本机并发打满）也照样放行 ——
+    /// 这里是软限制，目的是别把面板打成 403，绝不能反过来把播放卡死。
+    private func hostAcquire(_ u: URL) -> String? {
+        guard let h = u.host?.lowercased(), !h.isEmpty else { return nil }
+        lock.lock()
+        let deadline = Date().addingTimeInterval(2.5)
+        while (hostInFlight[h] ?? 0) >= Self.hostMaxInFlight, Date() < deadline {
+            lock.unlock()
+            usleep(25_000)
+            lock.lock()
+        }
+        hostInFlight[h] = (hostInFlight[h] ?? 0) + 1
+        lock.unlock()
+        return h
+    }
+
+    private func hostRelease(_ h: String?) {
+        guard let h else { return }
+        lock.lock()
+        hostInFlight[h] = max((hostInFlight[h] ?? 1) - 1, 0)
+        lock.unlock()
+    }
+    /// 正在后台更新的隧道 id，防同一个 id 叠一堆请求打上游
+    private var refreshing: Set<String> = []
+    /// 下一次请求这个 id 时必须绕过缓存去上游（后台刷新用）
+    private var forceFresh: Set<String> = []
+
+    /// 后台把这条清单更新回缓存。走本机隧道自己再请求一次，逻辑跟正常刷新完全一样，
+    /// 免得把 serve() 里那一整套（换协议 / 换端口 / 换 CF 入口）复制一遍。
+    private func kickRefresh(_ id: String) {
+        lock.lock()
+        if refreshing.contains(id) {
+            lock.unlock()
+            return
+        }
+        let p = port
+        if p == 0 {
+            lock.unlock()
+            return
+        }
+        refreshing.insert(id)
+        lock.unlock()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.forceFresh.insert(id)
+            self.lock.unlock()
+            guard let u = URL(string: "http://127.0.0.1:\(p)/pl/\(id)?fresh=1") else { return }
+            var rq = URLRequest(url: u)
+            rq.timeoutInterval = 8
+            rq.cachePolicy = .reloadIgnoringLocalCacheData
+            let t = self.session.dataTask(with: rq) { [weak self] _, _, _ in
+                guard let self else { return }
+                self.lock.lock()
+                self.refreshing.remove(id)
+                self.lock.unlock()
+            }
+            t.resume()
+        }
+    }
+
+    /// 记下「这条地址刚判死」。key 用原始源地址（不是隧道 id），起播那边拿的是原始地址。
+    private func markFail(_ url: String) {
+        lock.lock()
+        failAt[url] = Date()
+        if failAt.count > 400 {
+            for (k, v) in failAt where Date().timeIntervalSince(v) > Self.failHoldSec {
+                failAt.removeValue(forKey: k)
+            }
+        }
+        lock.unlock()
+    }
+
+    /// 这条源又正常了：清掉判死记录（同一个 id 对应同一个源地址）。
+    private func clearFailId(_ id: String) {
+        lock.lock()
+        if let url = upstream[id] { failAt.removeValue(forKey: url) }
+        lock.unlock()
+    }
+
+    /// 按隧道 id 记「这条源刚判死」（分片全取不到时用）。
+    private func markFailId(_ id: String) {
+        lock.lock()
+        let url = upstream[id]
+        lock.unlock()
+        guard let url else { return }
+        markFail(url)
+    }
+
+    /// 这条地址是不是刚刚被判死（20 秒内）。起播等待据此立刻跳下一条，不再干等首帧预算。
+    func recentlyFailed(_ url: String) -> Bool {
+        lock.lock()
+        let at = failAt[url]
+        lock.unlock()
+        guard let at else { return false }
+        return Date().timeIntervalSince(at) < Self.failHoldSec
+    }
+
+    private let session: URLSession
+
+    private init() {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 10
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        session = URLSession(configuration: cfg)
+        startListener()
+    }
+
+    // MARK: - 出口选择
+
+    /// 必须出境的地址（YouTube 直播那批）走本地隧道；其余一律直连。
+    /// 实测同一批分片：直连 6.8~12 Mbps，走节点只剩 0.4~4.8 Mbps —— 对普通境外源，多一跳就是减速。
+    private func sessionFor(_ u: URL?) -> URLSession {
+        guard let u,
+              Tunnel.shared.shouldProxy(u.absoluteString),
+              let ps = Tunnel.shared.proxiedSession else { return session }
+        return ps
+    }
+
+    // MARK: - 对外
+
+    /// 需要改写的地址就换成本机中继地址，其余原样返回（一行没改的直接透传，零开销）。
+    ///
+    /// **同一个源地址永远回同一个 id** —— 重载/重连时上游状态和滚动窗口才不会丢。
+    func wrap(_ url: String) -> String {
+        guard port != 0, Self.needsRelay(url) else { return url }
+        let id = relayID(for: url)
+        // 裸流（.ts）如果是「只对台湾 IP 开放」的那批（125.227.210.55），
+        // 内核自己连一定超时 —— 必须由中继经本地 SOCKS 把字节流整条搬回来。
+        // 判据用 isForcedHost：站点配置下发的那张表，改配置就能增删，不用重装 App。
+        // 第二类：上游会周期性掐断的裸流（kstv 那批，一条连接只给约 10MB）。
+        // 它们直连能出画面，但内核每次重连都会重置解码器 → 音画失步 / 花屏。
+        // 交给中继续接，内核看到的是一条不断的长流。
+        if Net.isRaw(url), let h = URL(string: url)?.host,
+           Tunnel.shared.isForcedHost(h) || AppConfig.isRawRelayHost(h) {
+            return "http://127.0.0.1:\(port)/raw/\(id)"
+        }
+        return "http://127.0.0.1:\(port)/pl/\(id)"
+    }
+
+    private func relayID(for url: String) -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let exist = idByURL[url] { return exist }
+        seq += 1
+        let id = String(seq, radix: 36)
+        idByURL[url] = id
+        upstream[id] = url
+        order.append(id)
+        // 只留最近 400 条（一条直播的列表会被反复刷新，留够就不能把在播的那条挤掉）
+        while order.count > 400 {
+            let old = order.removeFirst()
+            if let u = upstream.removeValue(forKey: old) {
+                idByURL.removeValue(forKey: u)
+                rolling.removeValue(forKey: old)
+                segURL.removeValue(forKey: old)
+                segBody.removeValue(forKey: old)
+            }
+        }
+        return id
+    }
+
+    /// 新台起播前调用：把所有还在跑的裸流上游连接掐掉。
+    ///
+    /// 用 `shutdown(SHUT_RDWR)` 而不是 `close`：这些 fd 正被 `serveRaw` 的阻塞 `read()` 拿着，
+    /// 我们在这里 close 会和它自己的收尾 close 撞成 double close（可能顺手关掉别的线程新开的 fd）。
+    /// shutdown 只让那条连接立刻返回，close 仍由它的持有者做。
+    func dropRawPipes(reason: String) {
+        lock.lock()
+        let fds = Array(liveRaw.values)
+        for id in liveRaw.keys { killedRaw.insert(id) }
+        liveRaw.removeAll()
+        // **持锁 shutdown**：这是为了和 `closeRaw`（先出表、再 close）互斥。
+        // 放到锁外就有个毫秒级空隙 —— 那边刚 close、这边快照里还留着那个 fd 号，
+        // 而这个号可能已经被新连接复用了，一换台就把别人的连接掐死。
+        // shutdown 是本地内核调用（微秒级、不阻塞），持锁做没有代价。
+        for fd in fds { _ = shutdown(fd, SHUT_RDWR) }
+        lock.unlock()
+        guard !fds.isEmpty else { return }
+        Diag.shared.addThrottled("换台：已主动断开 \(fds.count) 条旧裸流连接（\(reason)）",
+                                 key: "raw.drop", seconds: 10)
+    }
+
+    /// 这条裸流是不是被我们主动掐掉的（是 → 别再续接）
+    private func rawWasKilled(_ rid: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return killedRaw.contains(rid)
+    }
+
+    private func noteRawLive(_ rid: String, _ fd: Int32) {
+        lock.lock()
+        liveRaw[rid] = fd
+        lock.unlock()
+    }
+
+    /// 一次裸流转发开始（不是续接）：清掉上一次留下的「主动断开」标记
+    private func beginRawServe(_ rid: String) {
+        lock.lock()
+        killedRaw.remove(rid)
+        lock.unlock()
+    }
+
+    /// **关上游 socket 的唯一入口。**
+    /// 必须「先出表、再 close」：表里留着一个已经 close 的 fd，
+    /// 换台时 `dropRawPipes` 就会去 shutdown 它 —— 而那个 fd 号可能已经被
+    /// 别的线程的新连接复用了，等于一换台就把别人的连接掐死。
+    private func closeRaw(_ rid: String, _ fd: Int32) {
+        lock.lock()
+        if liveRaw[rid] == fd { liveRaw.removeValue(forKey: rid) }
+        lock.unlock()
+        close(fd)
+    }
+
+    private func clearRawLive(_ rid: String) {
+        lock.lock()
+        liveRaw.removeValue(forKey: rid)
+        killedRaw.remove(rid)
+        lock.unlock()
+    }
+
+    var relayedCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return upstream.count
+    }
+
+    private static func needsRelay(_ url: String) -> Bool {
+        let u = url.lowercased()
+        guard u.hasPrefix("http") else { return false }
+        // 解析接口（YouTube 那条 JSON 查询地址）不是清单也不是流：进中继只会白绕一圈，
+        // 中继还会把非清单响应 302 回原地址，内核跟着去拉 JSON。
+        if GwResolver.isGatewayEndpoint(url) { return false }
+        // 走隧道的主机（站点配置 `tunnel_hosts` 下发的，见 AppConfig）：
+        // 这批地址直连是被运营商/源站掐死的，裸流尤其不能交回内核 ——
+        // 内核是直连的，隧道只挂在 App 自己身上，所以必须进中继由我们转。
+        if let h = URL(string: url)?.host, Tunnel.shared.isForcedHost(h) { return true }
+        // 上游会断的裸流也要进中继（wrap 里走 /raw/）：断了由我们续，不让内核重连
+        if let h = URL(string: url)?.host, AppConfig.isRawRelayHost(h) { return true }
+        if u.contains("m3u8") || u.contains(".m3u") || u.contains("of-4gtv") || u.contains("playlist") {
+            return true
+        }
+        // 没有扩展名的清单地址（实测 `/163189/cctv1`、`/hls/live` 这类）以前完全不走中继：
+        // 源站给的是 `Content-Type: text/plain`，内核的 hls 解复用器看到「无扩展名 + 非 hls 类型」
+        // 直接判 `Invalid data found when processing input` —— 表现就是点开这个台一直黑，
+        // 换到别的源才出画面。走中继后中继会把类型改成 application/vnd.apple.mpegurl，正常起播。
+        //
+        // 判据只取「最后一段路径里没有点」：裸流/切片地址都带 `.ts` / `.flv` 或
+        // `232.0.0.25:1234` 这种带点的端口段，不会被误拉进中继（中继对非清单响应是
+        // 先等满 9 秒再回 302，真把裸流纳进来等于每次起播多等 9 秒）。
+        let path = u.split(separator: "?").first.map(String.init) ?? u
+        let last = path.split(separator: "/").last.map(String.init) ?? ""
+        return !last.contains(".")
+    }
+
+    // MARK: - 监听
+
+    private func startListener() {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            Diag.shared.add("列表中继：socket 失败")
+            return
+        }
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+        // 对端关掉连接后再 send 不能把进程打死（见 App.swift 里的 SIGPIPE 说明）。
+        // 连进程级的忽略都要设。这里再给监听 socket 也挂上，权当双保险。
+        var nopipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nopipe, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+
+        let brc = withUnsafePointer(to: &addr) { p -> Int32 in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard brc == 0, listen(fd, 32) == 0 else {
+            Diag.shared.add("列表中继：绑定 127.0.0.1 失败（\(brc)）")
+            close(fd)
+            return
+        }
+
+        var got = sockaddr_in()
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let nrc = withUnsafeMutablePointer(to: &got) { p -> Int32 in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) }
+        }
+        guard nrc == 0 else {
+            close(fd)
+            return
+        }
+        port = UInt16(bigEndian: got.sin_port)
+        listenFD = fd
+        Diag.shared.add("列表中继就绪 · 127.0.0.1:\(port)")
+
+        Thread.detachNewThread { [weak self] in
+            guard let self else { return }
+            while true {
+                let c = accept(fd, nil, nil)
+                if c < 0 { break }
+                // 每条连接单独一个线程，不走全局并发队列：
+                // 分片代理里每条连接都会阻塞等上游（最多十几秒），
+                // 全局队列的线程是有限的——被这些阻塞调用占满后，连清单请求都排不进去，
+                // 表现就是「点了台一直转圈、日志也不再往下走」。
+                // 再加 read/write 超时：客户端把连接晾着不发/不读，线程也得能自己退出来。
+                var np: Int32 = 1
+                setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &np, socklen_t(MemoryLayout<Int32>.size))
+                var rtv = timeval(tv_sec: 6, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &rtv, socklen_t(MemoryLayout<timeval>.size))
+                var stv = timeval(tv_sec: 10, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &stv, socklen_t(MemoryLayout<timeval>.size))
+                Thread.detachNewThread { self.serve(c) }
+            }
+        }
+    }
+
+    // MARK: - 一次请求
+
+    private func serve(_ fd: Int32) {
+        defer { close(fd) }
+
+        guard let req = readRequest(fd) else { return }
+        let first = req.split(separator: "\r\n").first.map(String.init) ?? ""
+        let parts = first.split(separator: " ")
+        guard parts.count >= 2 else {
+            reply(fd, 400, "text/plain", Data("bad request".utf8))
+            return
+        }
+        let path = String(parts[1])
+        // 走隧道的裸流：整条字节流转发（见 wrap / serveRaw）
+        if path.hasPrefix("/raw/") {
+            let rid = String(path.dropFirst(5).split(separator: "?").first ?? "")
+            serveRaw(fd, id: rid)
+            return
+        }
+        // 分片走 /sg/<id>/<源站序号>；清单还是 /pl/<id>
+        if path.hasPrefix("/sg/") {
+            let rest = String(path.dropFirst(4)).split(separator: "?").first.map(String.init) ?? ""
+            let bits = rest.split(separator: "/")
+            guard bits.count == 2, let seqNo = Int(bits[1]) else {
+                reply(fd, 404, "text/plain", Data("bad seg".utf8))
+                return
+            }
+            serveSegment(fd, id: String(bits[0]), seqNo: seqNo)
+            return
+        }
+        guard path.hasPrefix("/pl/") else {
+            reply(fd, 404, "text/plain", Data("no".utf8))
+            return
+        }
+        // 内核偶尔会带 ?query，去掉
+        let id = String(path.dropFirst(4).split(separator: "?").first ?? "")
+
+        lock.lock()
+        let up = upstream[id]
+        lock.unlock()
+        guard let up, let u = URL(string: up) else {
+            reply(fd, 404, "text/plain", Data("gone".utf8))
+            return
+        }
+
+        var r = URLRequest(url: u)
+        r.timeoutInterval = 8
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        // 和内核用同一个 UA：不少源按 UA 分线路
+        r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+        // 0.4 秒内重读直接回缓存：ffmpeg 解析完清单、拉完片会立刻再来问一次，
+        // 每次都同步打上游的话，片与片之间就多出一次往返。
+        // 但不能给到 1 秒以上（实测片长 4 秒的源会被拖出片边界停顿）：
+        // 播到片尾时播放器连刷两三次，缓存太长会让后几次都拿到旧清单、以为没新片。
+        // **陈旧也先回，后台再去拿新的**（stale-while-revalidate）。
+        //
+        // 为什么非这么改：直播每过几秒就要重读一次清单，每次都同步打上游的话，
+        // 内核这一下**必须等我们**（实测央视新源清单要 1.79 秒、欧美那批 0.3~0.4 秒）。
+        // 等到这份清单，缓冲已经薄下去一截，mpv 就 `paused-for-cache` 停一下再追上来 ——
+        // 用户说的「所有区所有台播着就卡顿一下、然后自己好」正是这个。
+        // 现在：手上有 6 秒内的旧清单就先给它，让画面一直往前跑；新的由后台补回缓存，
+        // 下次它来要就是新的了。直播清单旧一两秒无所谓（窗口里还有好几片）。
+        lock.lock()
+        let hit = cache[id]
+        let force = forceFresh.remove(id) != nil
+        let blocked = backoff[id]
+        let td = targetDur[id] ?? 6
+        lock.unlock()
+        // 缓存有效期按片长算（见 targetDur 注释）：1 秒片给 0.6 秒，10 秒片给 3 秒。
+        let freshSec = min(Self.freshSec, max(0.6, td * 0.35))
+        // 上游刚被判「明确拒绝 / 限流」：退避期内一律用手上那份清单顶住，一次都不去打它。
+        // 这是「别把用户家 IP 打成 403」的关键一步 —— 面板封的是出口，不是你这一条连接。
+        //
+        // **2026-12-25 真机日志逼出来的第二层**：以前这里还卡了 `age < staleSec(15 秒)`，
+        // 退避期最长 120 秒，也就是退避后半段缓存一过期就回 502 —— 日志里
+        // `06:37:54 / 06:37:59 内核 ffmpeg: http: HTTP error 502 ERR` +
+        // `hls: Failed to reload playlist 0` 正是这个，紧接着就是「流给完了，原地续播」。
+        // 明明是自己在退避，却把 502 塞给内核，等于让播放器以为源死了去重开——白折腾一遍。
+        // 现在：退避期内只要手上有过 200 的清单就一直顶住（上限 90 秒，防的是几天前的陈货）。
+        if !force, let b = blocked, b > Date(),
+           let h = hit, h.status == 200, !h.body.isEmpty,
+           Date().timeIntervalSince(h.at) < 90 {
+            let wait = max(0, Int(b.timeIntervalSinceNow.rounded()))
+            Diag.shared.addThrottled("上游退避中（还剩 \(wait) 秒），先用上一份清单顶住 · \(id)",
+                                     key: "relay.backoff.\(id)", seconds: 30)
+            reply(fd, 200, h.type, h.body)
+            return
+        }
+        if !force, let hit {
+            let age = Date().timeIntervalSince(hit.at)
+            if let to = hit.redirect {
+                if age < 0.4 {
+                    replyRedirect(fd, to)
+                    return
+                }
+            } else if hit.status == 200, !hit.body.isEmpty {
+                if age < freshSec {
+                    reply(fd, hit.status, hit.type, hit.body)
+                    return
+                }
+                if age < Self.staleSec {
+                    reply(fd, hit.status, hit.type, hit.body)
+                    kickRefresh(id)
+                    return
+                }
+            } else if age < 0.4 {
+                reply(fd, hit.status, hit.type, hit.body)
+                return
+            }
+        }
+
+        // ① 协议优先：这个主机以前被证实「只有另一种协议能通」就直接走它，不再白等一轮失败。
+        //
+        // 病根在明文 80：欧美那批源全在 Cloudflare 后面、地址又都是 http://，
+        // 国内运营商对 80 干扰极重，CF 边缘直接回 502（用户日志里整区 502 就是它）；
+        // 同一条地址换 443 走 TLS 就 302 正常。记下来之后该主机所有台直接 443 起播。
+        var res: FetchResult
+        if let token = Self.memoGet(u), let mem = Self.memoParse(token),
+           let preferred = Self.variant(u, scheme: mem.scheme, port: mem.port) {
+            res = fetch(preferred, using: nil)
+            if !(200..<400).contains(res.status) || res.body.isEmpty {
+                // 记忆过期（源站换了 / 网络变了）：清掉，退回原地址重来
+                Self.memoClear(u)
+                res = fetch(u, using: r)
+            }
+        } else {
+            res = fetch(u, using: r)
+        }
+
+        // 509 = 源站自己的带宽配额用尽（日志 19:44:01 那条 HTTP error 509），
+        // 403 = 源站已经把这台客户端拒了。这两种换端口、换 CF 入口都没用
+        // （同一台机器、同一个出口配额），白等 9 秒还不如直接失败让内核跳下一条源。
+        let hardRefused = (res.status == 509 || res.status == 403)
+
+        // 403 隔半秒再来一次。
+        //
+        // 实测台湾成人那批面板（15.204.105.50）的 403 是「每秒最多几请求」的闸门，
+        // 不是永久拒绝：隔一会儿再来就放行，而分片一直是 200。原来把它当硬死直接放弃，
+        // 于是清单再也拿不到 → 播放器没新片 → 卡住。这里只补一次、绝不多打
+        // （多打就是把面板惹毛、把用户家的 IP 封掉，那是整区全灭）。
+        if hardRefused, res.status == 403 {
+            usleep(500_000)
+            let again = fetch(res.finalURL, using: nil)
+            if (200..<400).contains(again.status), !again.body.isEmpty {
+                res = again
+            }
+        }
+
+        // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
+        //
+        // 判据要和「源站回了 502」分开：502 是边缘能到源站、只是出错，换协议换端口换 CF 入口
+        // 才管用；status==0 是这批 IP 根本连不上（运营商掐的），换什么都白搭 —— 台湾龙华那 7 台
+        // （cdn.qd.je / 8.fast.hidns.vip）就是这一种，用户端 6 秒连接超时、我这边 5.7MB/s。
+        // 先走节点，别把起播拖成 8 秒 × 3 轮。
+        if !hardRefused, res.status == 0,
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let viaTunnel = fetch(u, using: nil)
+            if (200..<400).contains(viaTunnel.status), !viaTunnel.body.isEmpty {
+                Diag.shared.addThrottled("直连连不上，改走你的节点 · \(h)（这台以后都走节点）",
+                                         key: "relay.tunnel0.\(h)", seconds: 300)
+                res = viaTunnel
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
+        }
+
+        // 上游没给东西（连不上 / 5xx / 空 body）就换另一种协议再试一次。
+        //
+        // 为什么必须这样：欧美那批源站的域名挂在 Cloudflare 后面，
+        // 实测同一台机器 http 走 80 会被边缘回 502（国内尤其常见），而 https 443 直接 302 正常。
+        // 以前只认原地址、一次失败就当源坏了，整区点开全是 502。
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
+            if let alt = Self.otherScheme(u) {
+                let altRes = fetch(alt, using: nil)
+                if (200..<400).contains(altRes.status) && !altRes.body.isEmpty {
+                    // 记下来：这个主机以后直接走这条协议，不再先撞一次 502
+                    Self.memoSet(u, Self.memoToken(scheme: alt.scheme ?? "http", port: alt.port))
+                    Diag.shared.addThrottled("上游改走 \(alt.scheme ?? "?") 才通 · \(u.host ?? "")（该主机以后直接走它）",
+                                             key: "relay.alt.\(id)", seconds: 120)
+                    res = altRes
+                } else if res.status == 0 {
+                    // 两个协议都不行时，把 https 那次的具体失败原因留下来（比 http 那次更有诊断价值）
+                    res.error = "http:\(res.error ?? "-") / \(alt.scheme ?? "?"):\(altRes.error ?? "\(altRes.status)")"
+                }
+            }
+        }
+        // ② 还不行就换 Cloudflare 支持的备用端口再打一遍（主解法，实测 2082 通）。
+        //
+        // 那批源全在 Cloudflare 后面，国内运营商偏偏只盯 80/443 —— 用户日志里欧美区整片 502
+        // 就出在这两条上。CF 官方支持 HTTP 走 2082，而 2082 基本没人干扰。
+        // 实测 2k.tstvs.com:2082 连打三次：清单 200 / 520 字节，分片直连源站 4.37MB / 1.75 秒，
+        // 再换 4 个频道也全部有清单。同段其他端口(8080/8880/2052/2086/2095)回 521，不收录。
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
+            if let (alt, usedPort) = fetchViaAltPort(u) {
+                Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
+                Diag.shared.addThrottled("换端口才通 · \(u.host ?? "") → :\(usedPort)（该主机以后直接走它）",
+                                         key: "relay.port.\(id)", seconds: 120)
+                res = alt
+            }
+        }
+        // 还不行就换 Cloudflare 入口 IP 再打一遍。
+        //
+        // CF 是 Anycast 网络：同一个域名换成池里任意一个入口 IP、Host 头仍带原域名，
+        // 命中的就是另一台 CF 边缘节点。国内最常见的正是「某一个节点抽风，边缘直接回 502」，
+        // 而源站本身是好的（实测同一条地址换 IP 就 302 正常、分片 200）。
+        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
+            if let alt = fetchViaCFEntry(u) {
+                Diag.shared.addThrottled("换 CF 入口才通 · \(u.host ?? "") → \(alt.finalURL.host ?? "")",
+                                         key: "relay.cf.\(id)", seconds: 120)
+                res = alt
+            }
+        }
+        // ⑤ 直连全部折了，最后一条路：走用户自己的节点再打一遍。
+        //
+        // 从哪里挖出来的：台湾龙华那 7 台（cdn.qd.je → 8.fast.hidns.vip）在用户家里
+        // 「6 秒没响应」，我这边 5.7MB/s 拉得飞快 —— 不是源死，是他家联接到那几个
+        // Cloudflare 边缘 IP 连 TCP 都建不起来。这种换协议、换端口、换 CF 入口都没用
+        // （全是同一批被掐的 IP），只有借他的节点出境。
+        // 只对这台主机生效，成功后记住，其它区一行不动。
+        //
+        // **2026-12-25 收紧：只认连接层失败才算「直连不通」。**
+        // 真机日志（Penthouse Gold 31.43.191.125）：
+        //   06:37:26 直连起播 → 出画面 ✔
+        //   06:37:31 直连不通，改走你的节点（这台以后走节点）   ← 其实是清单刷新被 403
+        //   06:37:43 上游不通 · HTTP 403  → 断流 → 原地续播
+        // 403/509 是源站**按出口 IP 限流**，换节点（另一个出口）只会更容易撞 403，
+        // 而且 forceHost 是永久的：一次误判，这台以后一直绕节点，越绕越黑。
+        // 所以：status==0（连不上/超时/被 RST）或 200 但 body 空（被中间设备吞）才升格；
+        // 4xx/5xx 一律不升格，交给上面的退避去等它解封。
+        if !hardRefused, Self.isConnectFailure(res),
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let viaTunnel = fetch(u, using: nil)
+            if (200..<400).contains(viaTunnel.status), !viaTunnel.body.isEmpty {
+                Diag.shared.addThrottled("直连不通，改走你的节点 · \(h)（这台以后走节点）",
+                                         key: "relay.tunnel.\(h)", seconds: 300)
+                res = viaTunnel
+            } else {
+                // 走节点也不通 → 撤掉，免得以后每次都白绕一圈
+                Tunnel.shared.releaseHost(h)
+                if res.status == 0 {
+                    res.error = "\(res.error ?? "直连失败") / 节点:\(viaTunnel.error ?? "HTTP \(viaTunnel.status)")"
+                }
+            }
+        }
+        let body = res.body
+        let finalURL = res.finalURL
+        let status = res.status
+        if status == 0 || status >= 400 {
+            // 起播那边靠这条记录立刻跳下一条，不用等满首帧预算
+            markFailId(id)
+            Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
+                                     key: "relay.fail.\(id)", seconds: 60)
+
+            // **2026-12-24 夜 · 这一步是「播一播卡住」的直接解药。**
+            //
+            // 以前上游一回 403/502 就直接给内核 502：播放器手里没有新片，
+            // 停在片边界干等，等到它的重读次数用尽就判这条源死、跳片或整台重开。
+            // 而实测松视那批面板是「封几秒又放行」的短时闸门（分片 17/17 全 200，
+            // 只有清单被 403）——也就是说这时候源其实是好的，只是不让你刷太勤。
+            //
+            // 现在：把上游关小黑屋一段（403/509 更久），同时立刻把上一份清单交回内核，
+            // 让画面继续往前走；等它解封了，下一次刷新自然又拿到新片。
+            lock.lock()
+            if status == 403 || status == 509 {
+                // **2026-12-24 夜实测**：这面板一封就是几分钟起步（连打 3 次 → 第 3 次 403，
+                // 停手 100 秒仍 403，停手 6 分钟还是 403）。所以 12 秒退避根本不够 ——
+                // 退完再打一次等于把封禁续期，用户那边就一直黑着。
+                // 改成 12 → 24 → 48 → 96 → 120 秒递增，并且把这台机器的状态同步给探活层，
+                // 让预热/起播探活也一起绕开它（不然预热几秒后又把它打一次）。
+                let n = (refuseCount[id] ?? 0) + 1
+                refuseCount[id] = n
+                let secs = min(Self.backoffRefusedSec * pow(2, Double(min(n - 1, 4))), 120)
+                backoff[id] = Date().addingTimeInterval(secs)
+                let hostKeyStr = "\(u.host ?? ""):\(u.port ?? (u.scheme == "https" ? 443 : 80))"
+                Task { await Net.HostGate.shared.penalize(hostKeyStr, base: secs) }
+            } else {
+                backoff[id] = Date().addingTimeInterval(Self.backoffFailSec)
+            }
+            let prev = cache[id]
+            lock.unlock()
+            if let prev, prev.status == 200, !prev.body.isEmpty,
+               Date().timeIntervalSince(prev.at) < Self.staleSec {
+                Diag.shared.addThrottled("上游 \(status) · 先用上一份清单顶住 · \(u.host ?? "")",
+                                         key: "relay.keep.\(id)", seconds: 30)
+                reply(fd, 200, prev.type, prev.body)
+                return
+            }
+        }
+        if status == 509 {
+            Diag.shared.addThrottled("源站带宽配额已用尽（509）· \(u.host ?? "") · 换下一条源，等它自己恢复",
+                                     key: "relay.509.\(u.host ?? "")", seconds: 300)
+        }
+
+        // 有些源站回 gzip / deflate，URLSession 不一定会替我们解
+        let text = Self.decodeText(body) ?? ""
+        let looksPlaylist = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
+
+        if !looksPlaylist {
+            // 解析接口回的是 JSON —— 绝不能 302 回原地址让内核去拉：
+            // 内核跟着 302 拿到的是一坨文本，报 `Failed to recognize file format`，
+            // 表现就是「出画面一下、播十秒断流、再换源」。直接判这条不通，让起播跳下一条。
+            if GwResolver.isGatewayEndpoint(finalURL.absoluteString), (200..<400).contains(status) {
+                markFailId(id)
+                Diag.shared.addThrottled("解析接口被当播放地址 · 已拦下 · \(finalURL.host ?? "")",
+                                         key: "relay.gwend.\(id)", seconds: 60)
+                reply(fd, 502, "text/plain", Data("gateway endpoint".utf8))
+                return
+            }
+            // 不是列表：把最终地址交回内核，它自己去拉（不在这里转发大文件）
+            if (200..<400).contains(status) {
+                lock.lock()
+                cache[id] = CacheEntry(at: Date(), body: Data(), type: "text/plain", status: 302,
+                                       redirect: finalURL.absoluteString)
+                lock.unlock()
+                replyRedirect(fd, finalURL.absoluteString)
+            } else {
+                reply(fd, 502, "text/plain", Data("upstream \(status)".utf8))
+            }
+            return
+        }
+
+        let fixed = rewrite(text, base: finalURL, id: id)
+        // 空清单：源站偶尔就吐一个 8 字节的 `#EXTM3U` 头，里面一片都没有。
+        // 辽宁那台北方广电中转就是这样（实测 8 条里 7 条好、1 条空）。
+        // 以前这种会原样交给内核，内核报 Empty playlist 之后要干等一整个首帧预算
+        // 才被判超时换源 —— 用户看到的就是「辽宁点开黑等 5 秒」。这里直接回错，马上跳下一条。
+        let segCount = fixed.components(separatedBy: "\n").reduce(0) { acc, line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
+        }
+        if segCount == 0 {
+            // 空清单是「这条明确没内容」，不是慢 —— 记下来让起播立刻跳，不要等首帧预算
+            markFailId(id)
+            Diag.shared.addThrottled("空清单立刻判不通 · \(finalURL.host ?? "")",
+                                     key: "relay.empty.\(id)", seconds: 5)
+            reply(fd, 502, "text/plain", Data("empty playlist".utf8))
+            return
+        }
+        // 记下这条清单的片长（缓存有效期按它算，见 targetDur 注释）
+        computeTargetDur(text, id: id)
+        Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
+                                key: "relay.\(id)", seconds: 5)
+        clearFailId(id)
+        let payload = Data(fixed.utf8)
+        lock.lock()
+        // 这条源刚成功拿到清单：退避作废，下次照常来拿新的
+        backoff.removeValue(forKey: id)
+        refuseCount.removeValue(forKey: id)
+        cache[id] = CacheEntry(at: Date(), body: payload, type: "application/vnd.apple.mpegurl",
+                              status: 200, redirect: nil)
+        if cache.count > 200 {
+            // 别让缓存无限长（每条直播都会反复刷新）。
+            // 先收出名单再删：在 for-in 里直接改字典会踩「边遍历边改」。
+            let stale = cache.filter { Date().timeIntervalSince($0.value.at) > 30 }.map(\.key)
+            for k in stale { cache.removeValue(forKey: k) }
+        }
+        lock.unlock()
+        reply(fd, 200, "application/vnd.apple.mpegurl", payload)
+    }
+
+    // MARK: - 裸流转发（只对台湾 IP 开放的那批）
+
+    /// 内核拿到的是一条 `http://127.0.0.1:port/raw/<id>`，真正的字节由这里经本地 SOCKS 搬回来。
+    ///
+    /// 为什么必须绕这一圈：mpv 是直连的，App 的隧道只作用于「App 自己发起的请求」。
+    /// 台湾那 3 台（奧視2/3、Sex girl）的端口只对台湾 IP 开放，直连永远超时，
+    /// 唯一能通的路就是用户在台湾的节点 —— 借 SOCKS 把整条 TS 流拉回来再喂给内核。
+    /// 一条裸流上游通道：直连时 reader/writer 为 nil；走用户节点时负责加解密。
+    private final class RawPipe {
+        let fd: Int32
+        private let writer: SsWriter?
+        private let reader: SsReader?
+
+        init(fd: Int32, writer: SsWriter? = nil, reader: SsReader? = nil) {
+            self.fd = fd
+            self.writer = writer
+            self.reader = reader
+        }
+
+        func write(_ d: Data) -> Bool {
+            guard let w = writer else { return SsIO.writeAll(fd, d) }
+            return SsIO.writeAll(fd, w.encode(d))
+        }
+
+        /// 读一块明文。nil = 上游结束（EOF 或读超时）。
+        func read() -> Data? {
+            while let raw = SsIO.readSome(fd) {
+                guard let rd = reader else { return raw }
+                let plain = rd.feed(raw)
+                if plain.isEmpty { continue }
+                return plain
+            }
+            return nil
+        }
+    }
+
+    /// 裸流转发。内核拿到的是 `http://127.0.0.1:port/raw/<id>`，字节由这里搬。
+    ///
+    /// 两条路，都是真机日志逼出来的：
+    ///
+    /// **A. 只对台湾 IP 开放的主机**（125.227.210.55）→ 经用户节点。
+    /// 69 版日志里 SOCKS 握手成功、CONNECT 也成功（走的是香港1/香港3，延迟最低），
+    /// 但上游 4 秒一个字节都不给 —— 这台机器只认台湾来源。所以这里做两件以前没有的事：
+    /// ① 节点顺序台湾优先（Tunnel.rawTunnelNodes）；② **在内核同一条连接里依次换节点重试**，
+    /// 不再「第一个节点拿不到数据就 502 让内核自己重连」（那样每换一次都从零开始）。
+    ///
+    /// **B. 上游会周期性掐断的裸流**（kstv 那批）→ 直连 + 上游断了自动续接。
+    /// 实测：一条连接给 10.7MB 就 EOF（6.6 秒）。以前是内核自己重连，每重连一次
+    /// 解码器就重置一次 → `Invalid audio PTS` / `Audio/Video desynchronisation` / 花屏。
+    /// 现在断了由我们续，内核看到的是一条不断的长流。
+    private func serveRaw(_ fd: Int32, id: String) {
+        defer { clearRawLive(id) }
+        beginRawServe(id)
+        lock.lock()
+        let up = upstream[id]
+        lock.unlock()
+        guard let up, let u0 = URL(string: up), let host = u0.host else {
+            reply(fd, 404, "text/plain", Data("gone".utf8))
+            return
+        }
+        let port = UInt16(u0.port ?? 80)
+        let viaTunnel = Tunnel.shared.isForcedHost(host)
+
+        // 走节点的主机（台湾那三台）直连是必死的：隧道还没起就等它，别退化成 302 直连。
+        // 以前退回直连的结果是内核白等 10 秒才 502，第一条候选就这么废掉了。
+        if viaTunnel {
+            // 等它两三秒（首启时隧道刚起来），但**不等也不放弃**：
+            // 下面连节点用的是「直连节点」，不依赖那个本地 SOCKS 端口。
+            // 以前这里 port==0 就退回 302 直连 —— 这类主机直连必死，内核白等 10 秒才 502，
+            // 正好把「第一条候选」白白烧掉（日志里 Sex girl 第 1 条就是这么废的）。
+            var waited = 0
+            while Tunnel.shared.port == 0, waited < 25 {
+                usleep(100_000)
+                waited += 1
+            }
+        }
+
+        /// 开一条上游：连（节点或直连）→ 发请求 → 读响应头。3xx 自己跟随，最多 4 跳。
+        func openRaw(_ target: URL, _ node: SsNode?, _ depth: Int) -> (RawPipe, Data)? {
+            guard let tHost = target.host else { return nil }
+            let tPort = UInt16(target.port ?? 80)
+            var conn: Int32?
+            var writer: SsWriter?
+            var reader: SsReader?
+
+            if let nd = node {
+                conn = SsIO.connect(nd.host, nd.port, timeout: 3.0)
+                if conn == nil { conn = SsIO.connect(SsPool.fallbackIP, nd.port, timeout: 3.0) }
+                guard let c = conn else { return nil }
+                SsIO.setNoSigPipe(c)
+                // 响应头阶段只给 2 秒：台湾节点到台湾目标，握手+首字节实测 <1 秒。
+                // 2 秒还没响应就说明这个节点到不了那台机器（香港就是这种：CONNECT 成功、零字节），
+                // 立刻换下一个，别把起播预算耗光。拿到头之后会放宽（见返回前）。
+                //
+                // 2 秒而不是 3 秒的原因：现在一条连接里要试到 5 个节点
+                //（台湾 3 个 + 香港/日本 2 个兜底），3 秒 × 5 = 15 秒会超出 Store 给这类候选的
+                // 20 秒首帧预算；2 秒 × 5 = 10 秒，既能兜底、又不至于让用户看着黑屏干等。
+                SsIO.setReadTimeout(c, 2)
+                var tg = Data([3])
+                let hb = Data(tHost.utf8)
+                tg.append(UInt8(hb.count)); tg.append(hb)
+                tg.append(UInt8(tPort >> 8)); tg.append(UInt8(tPort & 0xff))
+                let w = SsWriter(password: SsPool.password)
+                guard SsIO.writeAll(c, w.handshake(tg)) else { close(c); return nil }
+                writer = w
+                reader = SsReader(password: SsPool.password)
+            } else {
+                conn = SsIO.connect(tHost, tPort, timeout: 6.0)
+                guard let c = conn else { return nil }
+                SsIO.setNoSigPipe(c)
+                // 直连要跟 302（kstv 会跳到另一台服务器并带新 token），给 6 秒
+                SsIO.setReadTimeout(c, 6)
+            }
+            guard let cfd = conn else { return nil }
+            let pipe = RawPipe(fd: cfd, writer: writer, reader: reader)
+
+            // HTTP/1.0：源站就不会用 chunked，字节可以原样转给内核
+            let pathq = (target.path.isEmpty ? "/" : target.path)
+                + (target.query.map { "?" + $0 } ?? "")
+            let get = "GET \(pathq) HTTP/1.0\r\nHost: \(tHost)\r\n"
+                + "User-Agent: ZakaTV-iPad/1.0\r\nConnection: close\r\n\r\n"
+            guard pipe.write(Data(get.utf8)) else { close(cfd); return nil }
+
+            var buf = Data()
+            let sep = Data("\r\n\r\n".utf8)
+            while buf.range(of: sep) == nil {
+                guard let d = pipe.read(), !d.isEmpty else { break }
+                buf.append(d)
+                if buf.count > 16384 { break }
+            }
+            guard let r = buf.range(of: sep) else { close(cfd); return nil }
+            let head = String(data: buf[..<r.lowerBound], encoding: .utf8) ?? ""
+            let statusLine = head.split(separator: "\r\n").first.map(String.init) ?? ""
+            let code = statusLine.split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
+
+            // kstv 那批是 302 到另一台服务器并带一次性 token：必须跟着走，而且续接要重新签
+            if (300..<400).contains(code), depth < 4,
+               let locLine = head.split(separator: "\r\n")
+                   .first(where: { $0.lowercased().hasPrefix("location:") }) {
+                let loc = String(locLine.dropFirst(9)).trimmingCharacters(in: .whitespaces)
+                close(cfd)
+                if let next = PlaylistRelay.absoluteURL(loc, base: target) {
+                    return openRaw(next, node, depth + 1)
+                }
+                return nil
+            }
+            guard code == 200 || code == 206 else {
+                close(cfd)
+                return nil
+            }
+            // 进入流式转发：读超时放宽（低码率台一秒没包也正常，别当成断开去续接）
+            SsIO.setReadTimeout(cfd, 15)
+            return (pipe, Data(buf[r.upperBound...]))
+        }
+
+        // 候选：走节点的主机按台湾优先排。
+        //
+        // 以前只试前 3 个（对台湾专属主机来说全是台湾节点），三个不给数据就 502。
+        // 但「只认台湾来源」未必绝对 —— 有些面板是**台湾优先放行、其它地区限速但有数据**。
+        // 所以：台湾节点试完，再补 2 个非台湾节点（香港1 / 日本1）兜底；
+        // 总预算 5×3 秒 = 15 秒，压在 Store 给这类候选的 20 秒首帧预算之内。
+        var nodeOrder: [SsNode?] = []
+        if viaTunnel {
+            let cand = Tunnel.shared.rawTunnelNodes(host)
+            let tw = cand.filter { $0.label.hasPrefix("台湾") }.prefix(3)
+            let other = cand.filter { !$0.label.hasPrefix("台湾") }.prefix(2)
+            for n in Array(tw) + Array(other) { nodeOrder.append(n) }
+        } else {
+            nodeOrder.append(nil)
+        }
+
+        var first: (RawPipe, Data)?
+        var usedNode: SsNode?
+        var tried = 0
+        var trace: [String] = []
+        for n in nodeOrder {
+            tried += 1
+            if let got = openRaw(u0, n, 0) {
+                first = got
+                usedNode = n
+                break
+            }
+            trace.append(n?.label ?? "直连")
+        }
+        guard let start = first else {
+            // 失败**一定**要进日志，而且要知道试了谁。
+            // 以前 key 只按 host 限流 60 秒：同一台第二个端口（1022 之后 55643、8917、62698）
+            // 的失败全被吞掉，日志里看着就像「一个字都没试就 502」，白瞎一轮排查。
+            let detail = viaTunnel
+                ? "试了 \(tried) 个节点都不通（\(trace.joined(separator: "→"))）"
+                : "直连不通"
+            Diag.shared.addThrottled("裸流转发：\(detail) · \(host):\(port)",
+                                     key: "raw.fail.\(host):\(port)", seconds: 15)
+            reply(fd, 502, "text/plain", Data("raw".utf8))
+            return
+        }
+
+        // 流式转发：不写 Content-Length，靠 close 收尾
+        // kstv 那批：上游每 6~7 秒断一次，续接后要对缝（见 TsStitcher）。
+        // 台湾那批走节点的不断流，直连那批才需要。
+        let stitcher: TsStitcher? = (!viaTunnel && AppConfig.isRawRelayHost(host)) ? TsStitcher() : nil
+        // 记着这条上游连接：换台时由 dropRawPipes 主动掐掉，别让它替下一台占住面板配额
+        noteRawLive(id, start.0.fd)
+
+        let outHead = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\n"
+            + "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        guard SsIO.writeAll(fd, Data(outHead.utf8)) else {
+            closeRaw(id, start.0.fd)
+            return
+        }
+        if !start.1.isEmpty {
+            stitcher?.passthrough(start.1)
+            if !SsIO.writeAll(fd, start.1) {
+                closeRaw(id, start.0.fd)
+                return
+            }
+        }
+        let viaLabel = usedNode.map { "\($0.label) · 经你的节点" } ?? "直连"
+        Diag.shared.addThrottled("裸流转发已接通 · \(host):\(port)（\(viaLabel)）",
+                                 key: "raw.ok.\(host)", seconds: 300)
+
+        var cur: RawPipe? = start.0
+        var reconnects = 0
+        // 台湾那批面板只给 1~2 路连接，续太勤等于自己把它刷封；kstv 是纯直连，放开续
+        let maxReconnect = viaTunnel ? 60 : 400
+        /// 续接后是否处于「找缝」状态（丢弃回退段，等追上上一段末尾的关键帧）
+        var seeking = false
+
+        while let c = cur {
+            cur = nil
+            while let d = c.read() {
+                var out = d
+                if let st = stitcher {
+                    if seeking {
+                        out = st.seek(d)
+                        if st.seamFound {
+                            seeking = false
+                            let how = st.gaveUp
+                                ? "\(st.gaveUpReason)，直接接上"
+                                : "PTS \(st.seamPTS)，丢掉回退段 \(st.droppedKB) KB"
+                            Diag.shared.addThrottled("裸流续接已对齐 · \(how) · \(host):\(port)",
+                                                     key: "raw.seam.\(host):\(port)", seconds: 20)
+                        }
+                    } else {
+                        st.passthrough(d)
+                    }
+                }
+                if out.isEmpty { continue }
+                if !SsIO.writeAll(fd, out) {   // 内核那头断开（换台/退出）立刻收摊
+                    closeRaw(id, c.fd)
+                    return
+                }
+            }
+            // 上游结束：这条连接先收好，再决定续不续
+            closeRaw(id, c.fd)
+            // 换台时被我们主动掐的：立刻收摊。绝不能当成「上游断了」去重连 ——
+            // 那样旧台会立刻重新占住面板一条连接，下一台照样吃 509。
+            if rawWasKilled(id) { return }
+            if reconnects >= maxReconnect { break }
+            reconnects += 1
+            usleep(useconds_t(viaTunnel ? 300_000 : 150_000))
+
+            // 续接用**原始 URL**重新开（kstv 每次都要重新 302 拿新 token），节点还是原来那个。
+            // 连续 3 次开不起来就收手，让内核自己重连兜底（总比在这里空转强）。
+            var next: (RawPipe, Data)?
+            for attempt in 0..<3 {
+                if attempt > 0 { usleep(useconds_t(300_000)) }
+                if let got = openRaw(u0, usedNode, 0) { next = got; break }
+            }
+            guard let got = next else { break }
+            if let st = stitcher {
+                // 新连接从 DVR 缓冲给起（实测回退 8 秒）：进入找缝，先不往内核送
+                st.beginSeek()
+                seeking = true
+                var head = st.seek(got.1)
+                if st.seamFound {
+                    seeking = false
+                    let how = st.gaveUp
+                        ? "\(st.gaveUpReason)，直接接上"
+                        : "PTS \(st.seamPTS)，丢掉回退段 \(st.droppedKB) KB"
+                    Diag.shared.addThrottled("裸流续接已对齐 · \(how) · \(host):\(port)",
+                                             key: "raw.seam.\(host):\(port)", seconds: 20)
+                }
+                if !head.isEmpty, !SsIO.writeAll(fd, head) {
+                    closeRaw(id, got.0.fd)
+                    return
+                }
+            } else if !got.1.isEmpty, !SsIO.writeAll(fd, got.1) {
+                closeRaw(id, got.0.fd)
+                return
+            }
+            cur = got.0
+            noteRawLive(id, got.0.fd)
+            // 新连接刚开好、还没登记的那一小会儿正好撞上换台：这条必须立刻丢，
+            // 否则它会替旧台继续占着面板连接（下一台照样吃 509）。
+            if rawWasKilled(id) {
+                closeRaw(id, got.0.fd)
+                return
+            }
+            Diag.shared.addThrottled("裸流上游断开，已续接 · \(host):\(port) · 第 \(reconnects) 次",
+                                     key: "raw.stitch.\(host)", seconds: 60)
+        }
+        if let left = cur { closeRaw(id, left.fd) }
+    }
+
+    /// 把 Location（可能是相对路径）解析成绝对 URL —— 续接和 302 跟随都要用
+    private static func absoluteURL(_ loc: String, base: URL) -> URL? {
+        if loc.hasPrefix("http://") || loc.hasPrefix("https://") { return URL(string: loc) }
+        if loc.hasPrefix("//") { return URL(string: (base.scheme ?? "http") + ":" + loc) }
+        guard var comp = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        let parts = loc.split(separator: "?", maxSplits: 1)
+        if loc.hasPrefix("/") {
+            comp.path = String(parts[0])
+        } else {
+            var dir = comp.path
+            if let i = dir.lastIndex(of: "/") { dir = String(dir[..<i]) + "/" }
+            comp.path = dir + String(parts[0])
+        }
+        comp.query = parts.count > 1 ? String(parts[1]) : nil
+        return comp.url
+    }
+
+    // MARK: - 分片代理（治「跳片 → 音画失步」）
+
+    /// 内核来要一片。命中内存缓存直接回；没有就去上游取，取不到退回 302。
+    ///
+    /// 关键取舍：**这里绝不长时间空等**。播放器对一片的耐心就几秒，
+    /// 中继把总预算压在 ~16 秒内，超了立刻 302 让内核自己试，
+    /// 这样最坏也就是回到「直连源站」的老行为，不会把起播拖死。
+    /// 分片的「边收边发」泵。
+    ///
+    /// 以前一片是 `dataTask` 整片下完 → 再一次性写给内核，也就是 **store-and-forward**：
+    /// 用户等的是「这一片在整条链路上跑完的时间」。直连时内核是边下边播的，
+    /// 一进中继就变成整片结算 —— 1080p 一片 4.8MB，跨境跑一趟好几秒，
+    /// 每十秒卡一下正是这么来的。这里改成 pass-through：上游一回响应头就把头写给内核，
+    /// 之后每收到一块就转一块。
+    private final class SegPump: NSObject, URLSessionDataDelegate {
+        let fd: Int32
+        let keepCap: Int
+        /// headSent 会被 delegate 队列写、被中继的工作线程读，得有一把锁
+        private let mtx = NSLock()
+        private var _headSent = false
+        var headSent: Bool {
+            mtx.lock(); defer { mtx.unlock() }
+            return _headSent
+        }
+        private(set) var aborted = false
+        private(set) var finishedClean = false
+        private(set) var acc = Data()
+        let headReady = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+
+        init(fd: Int32, keepCap: Int) {
+            self.fd = fd
+            self.keepCap = keepCap
+        }
+
+        func urlSession(_ s: URLSession, dataTask: URLSessionDataTask,
+                        didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard let h = response as? HTTPURLResponse else {
+                completionHandler(.cancel)
+                headReady.signal()
+                return
+            }
+            let status = h.statusCode
+            guard (200..<300).contains(status) else {
+                completionHandler(.cancel)
+                headReady.signal()
+                return
+            }
+            // 有些网关会回 200 + 一张 HTML 错误页。那种东西一旦进内核就是解码报错，
+            // 不如当场撒手，交给下面的兜底链去换协议/换线路。
+            let ct = (h.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+            if ct.contains("text/html") || ct.contains("text/plain") {
+                completionHandler(.cancel)
+                headReady.signal()
+                return
+            }
+            // 上游给了长度就照抄给内核（它收到够数就能收工，不用死等 close）；
+            // 没给（chunked / 直播无限流）就用 close 定界 —— 中继返回时一定会关 fd，
+            // 内核照样能收到 EOF。
+            var head = "HTTP/1.1 200 OK\r\n"
+            head += "Content-Type: video/mp2t\r\n"
+            if h.expectedContentLength > 0 { head += "Content-Length: \(h.expectedContentLength)\r\n" }
+            head += "Cache-Control: no-store\r\n"
+            head += "Connection: close\r\n\r\n"
+            if PlaylistRelay.sendAllBytes(fd, Data(head.utf8)) {
+                mtx.lock(); _headSent = true; mtx.unlock()
+                completionHandler(.allow)
+            } else {
+                aborted = true
+                completionHandler(.cancel)
+            }
+            headReady.signal()
+        }
+
+        func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            guard headSent, !aborted else { return }
+            if acc.count + data.count <= keepCap { acc.append(data) }
+            if !PlaylistRelay.sendAllBytes(fd, data) {
+                // 内核换台/关连接了：别再往这条死连接上灌
+                aborted = true
+                dataTask.cancel()
+            }
+        }
+
+        func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            finishedClean = (error == nil) && !aborted
+            headReady.signal()
+            done.signal()
+        }
+    }
+
+    private enum StreamOutcome {
+        case notTaken
+        /// 已接管：头和字节都喂给内核了。complete=true 时 body 是完整的一片，可以进缓存。
+        case done(Data, complete: Bool)
+    }
+
+    /// 尝试流式转发一片。`.notTaken` 表示没接管 —— 调用方接着走原来那套整片兜底链，一条不少。
+    private func streamSegment(_ fd: Int32, u: URL, deadline: Date) -> StreamOutcome {
+        let gate = hostAcquire(u)
+        defer { hostRelease(gate) }
+
+        let left = max(3, min(15, deadline.timeIntervalSinceNow))
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = left
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        var req = URLRequest(url: u)
+        req.timeoutInterval = left
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+
+        let pump = SegPump(fd: fd, keepCap: Self.segKeepBytes)
+        let session = URLSession(configuration: cfg, delegate: pump, delegateQueue: nil)
+        let task = session.dataTask(with: req)
+        task.resume()
+
+        // 响应头 2.5 秒内没到（连接层慢/被拒/要换线路）：立刻撒手，交回兜底链，
+        // 不让内核干等我们。注意先看 headSent —— 超时那一刻头可能刚好已经发出去了，
+        // 那时候再交回兜底，就会对同一条连接写第二个响应。
+        _ = pump.headReady.wait(timeout: .now() + 2.5)
+        if !pump.headSent {
+            task.cancel()
+            session.invalidateAndCancel()
+            return .notTaken
+        }
+        if pump.done.wait(timeout: .now() + max(1, deadline.timeIntervalSinceNow)) == .timedOut {
+            task.cancel()
+        }
+        session.finishTasksAndInvalidate()
+        return .done(pump.acc, complete: pump.finishedClean)
+    }
+
+    private func serveSegment(_ fd: Int32, id: String, seqNo: Int) {
+        lock.lock()
+        if let c = segBody[id]?[seqNo], Date().timeIntervalSince(c.at) < Self.segKeepSec {
+            let body = c.body
+            lock.unlock()
+            reply(fd, 200, "video/mp2t", body)
+            // 这一片是本地命中，播放器马上会要下一片 —— 现在就去把下一片抢下来。
+            prefetchNext(id: id, after: seqNo)
+            return
+        }
+        let upStr = segURL[id]?[seqNo]
+        lock.unlock()
+
+        guard let s = upStr, let u = URL(string: s) else {
+            // 窗口已经滚掉这片：让内核去问源站（它手上也可能是旧地址，失败就换下一条）
+            reply(fd, 404, "text/plain", Data("seg unknown".utf8))
+            return
+        }
+
+        // **总预算 16 秒**：内核那边一条片最多等 20 秒（network-timeout=20）。
+        // 中继这边以前三级兜底各 15 秒，最坏能拖到 45 秒 —— 内核早就超时把连接掐了，
+        // 中继还在往一条已经关闭的 socket 上写几 MB 的数据。那一下就是闪退的来源
+        // （对端关闭后继续 send → SIGPIPE，进程直接被系统杀掉）。
+        // 现在所有兜底共用这 16 秒，超了就立刻 302 让内核自己接。
+        // 单次给到 15 秒不是随便定的：央视那片 5.4MB 在你家链路上实测要 15 秒上下，
+        // 给短了反而把本来能下来的片掐掉、只能重下一遍。
+        let deadline = Date().addingTimeInterval(16)
+
+        // 直连路径先试「边收边发」：首字节立刻进内核，不用等整片下完。
+        // 走隧道的主机不在这儿试（那批要经用户的节点，另有通路）；
+        // 刚被源站拒过的也不试，省掉 2.5 秒白等。
+        if let h = u.host, !Tunnel.shared.isForcedHost(h), !recentlyFailed(u.absoluteString),
+           case .done(let pumped, let complete) = streamSegment(fd, u: u, deadline: deadline) {
+            if complete, !pumped.isEmpty {
+                lock.lock()
+                var m = segBody[id] ?? [:]
+                m[seqNo] = SegBody(at: Date(), body: pumped)
+                var totalBytes = Self.trimChannel(&m, keepSeq: seqNo)
+                if totalBytes > Self.segKeepBytes {
+                    for k in m.keys.sorted() where totalBytes > Self.segKeepBytes && k != seqNo {
+                        totalBytes -= (m[k]?.body.count ?? 0)
+                        m.removeValue(forKey: k)
+                    }
+                }
+                segBody[id] = m
+                Self.trimSegmentCache(&segBody)
+                lock.unlock()
+            }
+            // 这一片已经在往内核走，顺手把下一片也抢下来
+            prefetchNext(id: id, after: seqNo)
+            return
+        }
+
+        var res = fetchSegment(u, budget: deadline)
+
+        // 403 / 509 是源站**明确拒绝**（没权限 / 带宽配额用尽），不是这一跳抽风。
+        // 同一个出口 IP 换协议、换端口、换边缘节点全都一样被拒，重试只会在那儿多打几下，
+        // 把本来只封几十秒的源直接打成「整站 502」（欧美那两台 88.212.7.11 / 31.43.191.125
+        // 就是这么被打死的）。这种情况立刻退回 302，交给内核自己决定。
+        let hardRefused = (res.status == 403 || res.status == 509)
+        if hardRefused {
+            // 403 隔半秒补一次：台湾成人那批面板的 403 是「同一秒请求太多」的短闸门，
+            // 不是永久拒绝——实测分片本身 17/17 都 200，只是打太密才被拒。
+            // 只补一次，绝不多打（多打就是把面板惹毛、把用户家的 IP 封掉）。
+            if res.status == 403, deadline.timeIntervalSinceNow > 3 {
+                usleep(500_000)
+                let again = fetchSegment(u, budget: deadline)
+                if (200..<400).contains(again.status), !again.body.isEmpty {
+                    res = again
+                }
+            }
+            if res.status == 403 || res.status == 509 {
+                Diag.shared.addThrottled("分片被源站拒绝（\(res.status)），不重试 · \(u.host ?? "")",
+                                         key: "seg.refuse.\(id)", seconds: 30)
+                replyRedirect(fd, u.absoluteString)
+                return
+            }
+        }
+
+        // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
+        //
+        // 这类和「源站回了 502」不是一回事：502 是边缘能到源站、只是出错，换协议换端口
+        // 换 CF 入口有用；status==0 是根本连不上那批 IP（运营商掐掉的），换什么都白搭，
+        // 硬试只会把起播拖成 8 秒 × 3 轮。台湾龙华那 7 台就是这一类。
+        if !hardRefused, res.status == 0,
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let viaTunnel = fetchSegment(u, budget: deadline)
+            if (200..<400).contains(viaTunnel.status), !viaTunnel.body.isEmpty {
+                Diag.shared.addThrottled("分片直连连不上，改走你的节点 · \(h)",
+                                         key: "seg.tunnel0.\(h)", seconds: 300)
+                res = viaTunnel
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
+        }
+
+        // ① 换协议（http ↔ https）：国内对明文 80 干扰最重
+        if !(200..<400).contains(res.status) || res.body.isEmpty,
+           deadline.timeIntervalSinceNow > 2, let alt = Self.otherScheme(u) {
+            let r2 = fetchSegment(alt, budget: deadline)
+            if (200..<400).contains(r2.status), !r2.body.isEmpty {
+                Self.memoSet(u, Self.memoToken(scheme: alt.scheme ?? "http", port: alt.port))
+                res = r2
+            }
+        }
+        // ② 换 CF 支持的备用端口（实测 2082 能通，国内基本不拦）
+        if !(200..<400).contains(res.status) || res.body.isEmpty,
+           deadline.timeIntervalSinceNow > 2,
+           let (r3, usedPort) = fetchSegmentViaAltPort(u, budget: deadline) {
+            Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
+            res = r3
+        }
+
+        // ③ 直连全折了 → 走用户自己的节点取这一片。
+        //
+        // 龙华那 7 台清单和分片在同一个被掐的 CF 上：清单走节点救回来了，
+        // 分片还得用同一条出口，否则「清单通了、片还是拿不到」，点开照旧黑。
+        //
+        // 同清单那条：只认连接层失败（见 isConnectFailure）。分片 403 多半是 token 过期
+        // 或按 IP 限流，那时换节点 = 换一个出口继续撞，还会把主机永久钉在节点上。
+        if Self.isConnectFailure(res),
+           deadline.timeIntervalSinceNow > 2,
+           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(h)
+            let r4 = fetchSegment(u, budget: deadline)
+            if (200..<400).contains(r4.status), !r4.body.isEmpty {
+                Diag.shared.addThrottled("分片直连不通，改走你的节点 · \(h)",
+                                         key: "seg.tunnel.\(h)", seconds: 300)
+                res = r4
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
+        }
+
+        guard (200..<400).contains(res.status), !res.body.isEmpty else {
+            // 退回老行为：302 让内核自己去试。**绝不会比不代理更差。**
+            Diag.shared.addThrottled("分片取不到，退回直连 · \(u.host ?? "") · \(res.error ?? "HTTP \(res.status)")",
+                                     key: "seg.fail.\(id).\(seqNo)", seconds: 20)
+            // 「清单能拉到、分片 502/404」这类源，光看清单是判不出来的：
+            // 辽宁那 8 台的 bfgd 清单一拉就有 3 片，片全回 502。
+            // 记下这条源刚判死，起播那边就能立刻跳，不用等满首帧预算。
+            markFailId(id)
+            replyRedirect(fd, u.absoluteString)
+            return
+        }
+
+        lock.lock()
+        var m = segBody[id] ?? [:]
+        m[seqNo] = SegBody(at: Date(), body: res.body)
+        // 按**时间**留片，不再按片数（片数对 1 秒一片的源等于只留 6 秒，见 segKeepSec）
+        var totalBytes = Self.trimChannel(&m, keepSeq: seqNo)
+        if totalBytes > Self.segKeepBytes {
+            for k in m.keys.sorted() where totalBytes > Self.segKeepBytes && k != seqNo {
+                totalBytes -= (m[k]?.body.count ?? 0)
+                m.removeValue(forKey: k)
+            }
+        }
+        segBody[id] = m
+        // **全局上限**：以前这个 80MB 是「每台」的上限，而 id 要留 400 个才淘汰 ——
+        // 连点十几二十个台之后，每个台墙上都挂着几十 MB 的分片缓存，进程内存一路涨到
+        // 被系统按内存杀掉（同样是「闪退」，没有任何报错）。这里改成跨台合计封顶，
+        // 超了按时间淘汰最旧的那些片。
+        Self.trimSegmentCache(&segBody)
+        lock.unlock()
+
+        reply(fd, 200, "video/mp2t", res.body)
+
+        // 当前片刚落地，趁播放器还在播它，把下一片先抢到内存里。
+        prefetchNext(id: id, after: seqNo)
+    }
+
+    /// 抢先取下一片（治台湾区/欧美区「播一播卡一下」）。
+    ///
+    /// 那两片区分片都是 10 秒、2~3MB（≈2 Mbps），但跨境单流吞吐一直在抖：
+    /// 内核手里的缓冲就一两片，抖一下立刻欠载 → `paused-for-cache` →
+    /// 用户看到的就是「播一播卡住，过会儿又自己好」。
+    ///
+    /// 中继多抢一片放在本地内存：下一次抖动被这片挡掉，播放器来要时直接命中，
+    /// 从 loopback 读几乎是零延迟。代价是每台多占一片内存（2~3MB），
+    /// 有跨台 64MB 硬顶 + 单台 40MB 上限兜着，不会像 1.9.6 那样把进程撑爆。
+    ///
+    /// 三条纪律：
+    /// 1. 只抢「下一片」，不贪多 —— 抢多了就是跟正在播的那片抢跨境带宽，反而更卡。
+    /// 2. 抢失败**不判死源**（markFailId 不在这条路上），预取是加分项，不该影响选源。
+    /// 3. 全程后台线程 + 同一片去重，绝不阻塞内核的请求。
+    private func prefetchNext(id: String, after seq: Int) {
+        // 2026-12-24：一次抢**两片**。YouTube 那批一片 5 秒 / 2.5~3.6MB，
+        // 跨境抖一下就是 1~2 秒，只备一片顶不住；而 1 秒一片的薄源（华视）
+        // 每轮只来一片新的，不提前多抢几片就跟不上滚动窗口。
+        prefetch(id: id, seq: seq + 1)
+        prefetch(id: id, seq: seq + 2)
+    }
+
+    private func prefetch(id: String, seq: Int) {
+        guard seq > 0 else { return }
+        lock.lock()
+        guard let nextStr = segURL[id]?[seq], let nextURL = URL(string: nextStr) else {
+            lock.unlock(); return
+        }
+        if let c = segBody[id]?[seq], Date().timeIntervalSince(c.at) < 30 {
+            lock.unlock(); return
+        }
+        let key = "\(id)#\(seq)"
+        // 同时在飞的预取封顶 8 条：多台同时切台时不至于把本地网络打满。
+        guard !prefetching.contains(key), prefetching.count < 8 else { lock.unlock(); return }
+        prefetching.insert(key)
+        let host = Self.memoGet(nextURL)
+        lock.unlock()
+
+        Self.prefetchQueue.async { [weak self] in
+            guard let self else { return }
+            var got: Data?
+            // 走协议记忆：该主机记住了哪个协议/端口能通，就先按那条打，节省一轮白等。
+            var target = nextURL
+            if let h = host, let (sch, port) = Self.memoParse(h),
+               let alt = Self.variant(nextURL, scheme: sch, port: port) { target = alt }
+            let r = self.fetchSegment(target, budget: Date().addingTimeInterval(15))
+            if (200..<400).contains(r.status), !r.body.isEmpty {
+                got = r.body
+            } else if let alt = Self.otherScheme(nextURL) {
+                let r2 = self.fetchSegment(alt, budget: Date().addingTimeInterval(12))
+                if (200..<400).contains(r2.status), !r2.body.isEmpty { got = r2.body }
+            }
+
+            self.lock.lock()
+            self.prefetching.remove(key)
+            if let body = got, self.segURL[id]?[seq] != nil {
+                var m = self.segBody[id] ?? [:]
+                m[seq] = SegBody(at: Date(), body: body)
+                Self.trimChannel(&m, keepSeq: seq)
+                self.segBody[id] = m
+                Self.trimSegmentCache(&self.segBody)
+            }
+            self.lock.unlock()
+        }
+    }
+
+    /// 单台分片缓存按**时间**裁，返回剩下的总字节。必须在持有 lock 时调用。
+    @discardableResult
+    private static func trimChannel(_ m: inout [Int: SegBody], keepSeq: Int) -> Int {
+        let cutoff = Date().addingTimeInterval(-segKeepSec)
+        if m.count > 8 {
+            m = m.filter { $0.value.at >= cutoff || $0.key == keepSeq }
+        }
+        if m.count > segKeepMaxCount {
+            var keep = Set(m.keys.sorted().suffix(segKeepMaxCount))
+            keep.insert(keepSeq)
+            m = m.filter { keep.contains($0.key) }
+        }
+        return m.values.reduce(0) { $0 + $1.body.count }
+    }
+
+    /// 跨台合计的分片缓存封顶（必须在持有 lock 时调用）。
+    private static func trimSegmentCache(_ cache: inout [String: [Int: SegBody]]) {
+        var all: [(id: String, seq: Int, at: Date, bytes: Int)] = []
+        var total = 0
+        for (id, m) in cache {
+            for (seq, b) in m {
+                all.append((id, seq, b.at, b.body.count))
+                total += b.body.count
+            }
+        }
+        guard total > segTotalBytes else { return }
+        all.sort { $0.at < $1.at }
+        for e in all {
+            if total <= segTotalBytes { break }
+            total -= e.bytes
+            cache[e.id]?.removeValue(forKey: e.seq)
+            if cache[e.id]?.isEmpty == true { cache.removeValue(forKey: e.id) }
+        }
+    }
+
+    /// 取一片。单次最多等 15 秒（不超总预算）—— 央视那批一片 5.4MB（≈8.6 Mbps），
+    /// 你家链路上实测要 15 秒上下才拉完，给短了就是逼它跳片或白重下一遍。
+    private func fetchSegment(_ u: URL, budget: Date) -> FetchResult {
+        let left = budget.timeIntervalSinceNow
+        var out = FetchResult(finalURL: u)
+        guard left > 0.5 else {
+            out.error = "超时"
+            return out
+        }
+        let wait = min(15, left)
+        var req = URLRequest(url: u)
+        req.timeoutInterval = wait
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let sem = DispatchSemaphore(value: 0)
+        let gate = hostAcquire(req.url ?? u)
+        defer { hostRelease(gate) }
+        sessionFor(req.url).dataTask(with: req) { data, resp, err in
+            if let h = resp as? HTTPURLResponse {
+                out.status = h.statusCode
+                if let fu = h.url { out.finalURL = fu }
+            }
+            if let d = data { out.body = d }
+            if let err { out.error = err.localizedDescription }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + wait + 0.5)
+        if out.status == 0, out.error == nil { out.error = "超时" }
+        return out
+    }
+
+    private func fetchSegmentViaAltPort(_ u: URL, budget: Date) -> (FetchResult, Int)? {
+        guard (u.scheme ?? "").lowercased() == "http" else { return nil }
+        let cur = u.port
+        guard cur == nil || cur == 80 else { return nil }
+        for p in Self.cfAltPorts {
+            guard budget.timeIntervalSinceNow > 1 else { return nil }
+            guard let alt = Self.variant(u, scheme: "http", port: p) else { continue }
+            let r = fetchSegment(alt, budget: budget)
+            if (200..<400).contains(r.status), !r.body.isEmpty { return (r, p) }
+        }
+        return nil
+    }
+
+    // MARK: - 协议记忆（治欧美区整片 502）
+
+    /// 每个主机「哪个协议能通」的记忆，落 UserDefaults，重启 App 不丢。
+    ///
+    /// 为什么需要它：欧美那批源全挂在 Cloudflare 后面，地址又都是 `http://`。
+    /// 国内运营商对明文 80 的干扰极重，CF 边缘直接回 502；同一条地址换 443 走 TLS
+    /// 就 302 正常（本机实测 12 个 CF 边缘 IP 走 443 全部 302、清单 200）。
+    /// 以前只有「点开失败才换 https」这一层，等于每次点开都先白等一轮 8 秒失败。
+    /// 记住之后，该主机所有台直接走能通的那条协议。
+    private static var schemeMemo: [String: String] = {
+        (UserDefaults.standard.dictionary(forKey: "zakatv.schemeMemo") as? [String: String]) ?? [:]
+    }()
+    private static let schemeMemoLock = NSLock()
+
+    private static func memoKey(_ u: URL) -> String {
+        (u.host ?? "").lowercased() + ":" + (u.port.map(String.init) ?? "")
+    }
+
+    /// 记忆里存的是「协议:端口」，默认端口记 0（例：`http:2082`、`https:0`）。
+    private static func memoToken(scheme: String, port: Int?) -> String {
+        "\(scheme.lowercased()):\(port ?? 0)"
+    }
+
+    private static func memoParse(_ token: String) -> (scheme: String, port: Int?)? {
+        let parts = token.split(separator: ":")
+        guard parts.count == 2, let n = Int(parts[1]) else { return nil }
+        let s = String(parts[0]).lowercased()
+        guard s == "http" || s == "https" else { return nil }
+        return (s, n == 0 ? nil : n)
+    }
+
+    private static func memoGet(_ u: URL) -> String? {
+        schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
+        return schemeMemo[memoKey(u)]
+    }
+
+    private static func memoSet(_ u: URL, _ token: String) {
+        guard memoParse(token) != nil else { return }
+        schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
+        schemeMemo[memoKey(u)] = token
+        // 别让它无限长（主机数量有限，200 条足够覆盖所有区）
+        if schemeMemo.count > 200 { schemeMemo.removeAll() }
+        UserDefaults.standard.set(schemeMemo, forKey: "zakatv.schemeMemo")
+    }
+
+    private static func memoClear(_ u: URL) {
+        schemeMemoLock.lock(); defer { schemeMemoLock.unlock() }
+        guard schemeMemo.removeValue(forKey: memoKey(u)) != nil else { return }
+        UserDefaults.standard.set(schemeMemo, forKey: "zakatv.schemeMemo")
+    }
+
+    /// 同一个地址换协议 / 换端口；两样都没变就返回 nil。
+    private static func variant(_ u: URL, scheme: String?, port: Int?) -> URL? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
+        var changed = false
+        if let scheme, (c.scheme ?? "").lowercased() != scheme.lowercased() {
+            c.scheme = scheme
+            changed = true
+        }
+        if let port, c.port != port {
+            c.port = port
+            changed = true
+        }
+        guard changed else { return nil }
+        return c.url
+    }
+
+    /// 换成指定协议的同一个地址；已经是这个协议就返回 nil。
+    private static func schemeVariant(_ u: URL, to scheme: String) -> URL? {
+        variant(u, scheme: scheme, port: nil)
+    }
+
+    /// 同一个地址换另一种协议（http ↔ https）。换了之后要不要真去试由调用方决定。
+    private static func otherScheme(_ u: URL) -> URL? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false) else { return nil }
+        switch c.scheme?.lowercased() {
+        case "http": c.scheme = "https"
+        case "https": c.scheme = "http"
+        default: return nil
+        }
+        guard let out = c.url, out.absoluteString != u.absoluteString else { return nil }
+        return out
+    }
+
+    /// 「直连不通」只认**连接层**失败 —— 这类才值得借用户节点换一条出口。
+    ///
+    /// · `status == 0`：连不上 / 握手超时 / 被 RST（fetch 里把 errSec 都归 0）
+    /// · `200` 但 body 空：被中间设备吞成空包
+    ///
+    /// **403 / 404 / 509 / 5xx 一律不算**：那是源站按出口 IP 限流或在报错，
+    /// 换节点只是换一个出口继续撞（而且会 forceHost 永久钉住），只会更黑。
+    /// 真机证据：Penthouse Gold（31.43.191.125）直连出画面 → 清单刷新 403 →
+    /// 被误判「直连不通」永久走节点 → 节点 403 → 断流 → 原地续播。
+    private static func isConnectFailure(_ r: FetchResult) -> Bool {
+        if r.status == 0 { return true }
+        if r.status == 200, r.body.isEmpty { return true }
+        return false
+    }
+
+    private struct FetchResult {
+        var status = 0
+        var body = Data()
+        var finalURL: URL
+        var error: String?
+    }
+
+    /// 同步打一次上游。`r` 传 nil 表示按地址自己造请求（换协议重试时用）。
+    private func fetch(_ u: URL, using r: URLRequest?) -> FetchResult {
+        var req = r ?? URLRequest(url: u)
+        if r == nil {
+            req.timeoutInterval = 8
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        }
+        let sem = DispatchSemaphore(value: 0)
+        var out = FetchResult(finalURL: u)
+        let gate = hostAcquire(req.url ?? u)
+        defer { hostRelease(gate) }
+        sessionFor(req.url).dataTask(with: req) { data, resp, err in
+            if let h = resp as? HTTPURLResponse {
+                out.status = h.statusCode
+                if let fu = h.url { out.finalURL = fu }
+            }
+            if let d = data { out.body = d }
+            if let err { out.error = err.localizedDescription }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 9)
+        if out.status == 0, out.error == nil { out.error = "超时" }
+        return out
+    }
+
+    /// Cloudflare 免费版官方支持的非标准 HTTP 端口里，实测只有 2082 能取到源站
+    /// （8080 / 8880 / 2052 / 2086 / 2095 全是 521，CF 边缘取不到源站）。
+    private static let cfAltPorts: [Int] = [2082]
+
+    /// 换端口重试：同一个域名、同一条路径，只把端口换成 CF 支持的备用端口。
+    ///
+    /// 比换 IP 干净得多 —— 域名不变，Host / SNI / 证书全对，不会撞「证书不匹配」。
+    /// 只在原地址走默认端口（80）时才试，免得在备用端口上再套一层。
+    private func fetchViaAltPort(_ u: URL) -> (FetchResult, Int)? {
+        guard (u.scheme ?? "").lowercased() == "http" else { return nil }
+        let cur = u.port
+        guard cur == nil || cur == 80 else { return nil }
+        for p in Self.cfAltPorts {
+            guard let alt = Self.variant(u, scheme: "http", port: p) else { continue }
+            var req = URLRequest(url: alt)
+            req.timeoutInterval = 6
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let r = fetch(alt, using: req)
+            if (200..<400).contains(r.status), !r.body.isEmpty {
+                return (r, p)
+            }
+        }
+        return nil
+    }
+
+    /// CF Anycast 入口 IP 池。只用于「原地址怎么都打不通」的兜底。
+    private static let cfEntryIPs = [
+        "104.16.132.229", "104.17.2.5", "104.18.32.7",
+        "172.64.80.1", "162.159.140.1", "188.114.96.6"
+    ]
+
+    /// 换 CF 入口 IP 重试：只取前 3 个、每个 3 秒，最多多花 9 秒，不让死源把起播拖死。
+    /// 只对 http 源启用（https 换 IP 会证书不匹配，没意义）。
+    private func fetchViaCFEntry(_ u: URL) -> FetchResult? {
+        guard var c = URLComponents(url: u, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "http",
+              let origHost = c.host, !origHost.isEmpty else { return nil }
+        for ip in Self.cfEntryIPs.prefix(3) {
+            c.host = ip
+            guard let alt = c.url else { continue }
+            var req = URLRequest(url: alt)
+            req.timeoutInterval = 3
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            // 关键：Host 头必须是原域名，CF 才知道要服务哪个站点
+            req.setValue(origHost, forHTTPHeaderField: "Host")
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            let r = fetch(alt, using: req)
+            if (200..<400).contains(r.status) && !r.body.isEmpty { return r }
+        }
+        return nil
+    }
+
+    /// gzip / deflate 兜底解码（部分源站不看 Accept-Encoding 直接压）
+    /// 从清单原文里取 `#EXT-X-TARGETDURATION`，存进 `targetDur[id]`。
+    /// 只用来定「这份清单能在缓存里待多久」，取不到就用默认 6 秒。
+    private func computeTargetDur(_ text: String, id: String) {
+        var v = 6.0
+        if let r = text.range(of: "#EXT-X-TARGETDURATION:") {
+            let tail = text[r.upperBound...]
+            let num = tail.prefix { $0.isNumber || $0 == "." }
+            if let d = Double(num), d > 0, d < 120 { v = d }
+        }
+        lock.lock(); targetDur[id] = v; lock.unlock()
+    }
+
+    private static func decodeText(_ data: Data) -> String? {
+        if let s = String(data: data, encoding: .utf8), s.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#") {
+            return s
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func readRequest(_ fd: Int32) -> String? {
+        var data = Data()
+        var buf = [UInt8](repeating: 0, count: 4096)
+        while data.count < 16384 {
+            let n = recv(fd, &buf, buf.count, 0)
+            if n <= 0 { break }
+            data.append(contentsOf: buf[0..<n])
+            if let s = String(data: data, encoding: .utf8), s.contains("\r\n\r\n") { return s }
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    private func reply(_ fd: Int32, _ code: Int, _ type: String, _ body: Data) {
+        var head = "HTTP/1.1 \(code) \(code == 200 ? "OK" : "ERR")\r\n"
+        head += "Content-Type: \(type)\r\n"
+        head += "Content-Length: \(body.count)\r\n"
+        head += "Cache-Control: no-store\r\n"
+        head += "Connection: close\r\n\r\n"
+        // 头和体分开写：一片 5MB 的分片以前要先拼成一个新 Data（等于多占一份内存），
+        // 播 1080P 时分片 + 内存缓存 + 内核缓冲本来就吃内存，能少拷一次就少拷一次。
+        sendAll(fd, Data(head.utf8))
+        if !body.isEmpty { sendAll(fd, body) }
+    }
+
+    private func replyRedirect(_ fd: Int32, _ to: String) {
+        let head = "HTTP/1.1 302 Found\r\nLocation: \(to)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        sendAll(fd, Data(head.utf8))
+    }
+
+    private func sendAll(_ fd: Int32, _ data: Data) {
+        _ = Self.sendAllBytes(fd, data)
+    }
+
+    /// 返回 false = 对端已经关了（这条连接不用再写了）。
+    fileprivate static func sendAllBytes(_ fd: Int32, _ data: Data) -> Bool {
+        var ok = true
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            var sent = 0
+            while sent < raw.count {
+                let n = send(fd, base.advanced(by: sent), raw.count - sent, 0)
+                if n <= 0 { ok = false; return }
+                sent += n
+            }
+        }
+        return ok
+    }
+
+    // MARK: - 改写
+
+    private func rewrite(_ text: String, base: URL, id: String) -> String {
+        var header: [String] = []
+        var segs: [String] = []
+        var durs: [String] = []
+        var pendingDur = ""
+        var skipNext = false
+        var droppedZero = 0
+        var expectVariant = false
+        var isMaster = false
+        var targetLine: String?
+        var versionLine: String?
+        var sourceSeq: Int?
+        /// 源清单用 `#EXT-X-BYTERANGE` 切片时**不代理分片**：
+        /// 那种清单里一个地址对应多个字节区间，播放器靠 Range 头取其中一段。
+        /// 代理整片取回来会把区间语义搞乱（画面错乱/花屏），这种源保持原有直连行为。
+        var hasByteRange = false
+
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = String(raw)
+            if line.hasSuffix("\r") { line.removeLast() }
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { continue }
+
+            // 这几行最后统一重写（媒体序号必须由中继自己发，见类注释）
+            if t.hasPrefix("#EXTM3U") { continue }
+            if t.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") {
+                // 只在「按指纹区分不了片段」时才回头用它（见下面 useRaw 分支）
+                sourceSeq = Int(t.dropFirst("#EXT-X-MEDIA-SEQUENCE:".count)
+                    .trimmingCharacters(in: .whitespaces)) ?? sourceSeq
+                continue
+            }
+            if t.hasPrefix("#EXT-X-DISCONTINUITY-SEQUENCE:") { continue }
+            if t.hasPrefix("#EXT-X-ENDLIST") { continue }   // 直播流不能带 ENDLIST
+            // 源站标成 VOD 时，播放器读完窗口就认定「播完了」，不会再回来刷新 ——
+            // 表现是播一段（十几秒到一分钟）就黑、然后被外层换源。直播源头一律按滑动窗口处理。
+            if t.hasPrefix("#EXT-X-PLAYLIST-TYPE") { continue }
+            if t.hasPrefix("#EXT-X-ALLOW-CACHE") { continue }
+            if t.hasPrefix("#EXT-X-TARGETDURATION:") { targetLine = t; continue }
+            if t.hasPrefix("#EXT-X-VERSION:") { versionLine = t; continue }
+            if t.hasPrefix("#EXTINF") {
+                // 有些源站会吐出 `#EXTINF:0.00` 的零长片（实测三立 61.221.215.25:8800 那条）。
+                // 播放器读到零长片会瞬间跳到下一片、紧接着重读清单，一秒重读十几次 ——
+                // 源站直接被打成限流，整台就卡在第一片上。这种脏片必须在网关这层丢掉。
+                let arg = t.dropFirst("#EXTINF:".count).split(separator: ",").first ?? ""
+                let dur = Double(arg.trimmingCharacters(in: .whitespaces)) ?? 0
+                if dur <= 0 {
+                    skipNext = true
+                    droppedZero += 1
+                    continue
+                }
+                pendingDur = t
+                continue
+            }
+
+            if t.hasPrefix("#EXT-X-STREAM-INF") {
+                // 多码率主清单：下一行是子清单地址，子清单本身也可能写相对地址，
+                // 不套中继的话子清单里的段地址又解不出来 —— 整台黑屏。
+                isMaster = true
+                expectVariant = true
+                header.append(rewriteAttributes(line, base: base))
+                continue
+            }
+            if t.hasPrefix("#") {
+                if t.hasPrefix("#EXT-X-BYTERANGE") { hasByteRange = true }
+                // KEY / MAP / BYTERANGE 这些属性里可能是相对地址，必须补全
+                header.append(rewriteAttributes(line, base: base))
+                continue
+            }
+
+            if skipNext { skipNext = false; continue }
+
+            let abs = absolute(t, base: base) ?? line
+            if expectVariant {
+                expectVariant = false
+                header.append(wrap(abs))
+            } else {
+                segs.append(abs)
+                durs.append(pendingDur)
+                pendingDur = ""
+            }
+        }
+
+        // 主清单（多码率）或没有片段：原样拼回，不做滚动
+        if droppedZero > 0 {
+            Diag.shared.addThrottled("丢掉 \(droppedZero) 个零长脏片（否则会疯狂重读清单）",
+                                     key: "zeroseg.\(id)", seconds: 30)
+        }
+
+        if isMaster || segs.isEmpty {
+            var out = ["#EXTM3U"]
+            if let v = versionLine { out.append(v) }
+            if let t = targetLine { out.append(t) }
+            out.append(contentsOf: header)
+            return out.joined(separator: "\n") + "\n"
+        }
+
+        // 媒体清单：按源站媒体序号对齐累加成连续窗口。
+        //
+        // 为什么不用地址去重：台湾 4gtv 那批片段是 `/proxy/ts?url=...245017873.ts`，
+        // 路径固定、片号在 query，还带 CDN 签名。按完整地址去重时，
+        // 签名一变同一片就被当成新片，反复塞进窗口 → 播放器把「同一段画面」当连续片播，
+        // 就是用户说的「反复播同一个画面」。序号是源站唯一稳定的坐标，用它才不会错。
+        lock.lock()
+        var st = rolling[id] ?? Rolling()
+
+        // 源站重置过序号（换了会话/重新编码）→ 旧窗口整体作废，从头累积
+        if let base = sourceSeq, let last = st.seqs.last, base < last - 200 {
+            st = Rolling()
+            Diag.shared.addThrottled("源站媒体序号重置（\(last) → \(base)），窗口重来 · \(id)",
+                                     key: "seqreset.\(id)", seconds: 30)
+        }
+
+        var segMap = segURL[id] ?? [:]
+        for (i, u) in segs.enumerated() {
+            // 有源站序号就用它，没有就用本地递增的假序号（保证单调）
+            let s: Int
+            if let base = sourceSeq {
+                s = base + i
+            } else {
+                s = (st.seqs.last ?? 0) + 1
+            }
+            if let last = st.seqs.last, s <= last { continue }   // 这一片已经在窗口里
+            st.seqs.append(s)
+            st.segs.append(u)
+            st.durations.append(i < durs.count && !durs[i].isEmpty ? durs[i] : "#EXTINF:6,")
+            // 序号→上游地址要留得比窗口久：播放器卡一下要的那片往往刚被挤出窗口，
+            // 那张正是要救的（救不到就跳片 → 音画失步）。
+            segMap[s] = u
+        }
+
+        // 按「源站这次清单实际保留几片」裁窗口（2026-12-23 再修）。
+        //
+        // 上一版按固定 45 秒 / 最少 4 片裁，对 10 秒一片的源就是只留 4 片 = 40 秒。
+        // 实测后果：播放器（hls-live-edge=2）落后 20 秒起播，只要卡顿/解码慢超过 20 秒，
+        // 它正在播的那片就被窗口挤出去 → 内核报错重连 → 回到「当前窗口倒数第 2 片」，
+        // 而那一片正是刚播过的内容 → 用户看到的「播十秒反复同一画面」。
+        //
+        // 现在两头都不写死：
+        //   · 上界 = 源站清单片数（源站只留 5 片就别给 8 片，否则下发的是已被删的 404 死链）
+        //   · 下界 3 片、最多 8 片（8 片×10 秒=80 秒缓冲，足够吸收卡顿，也不会把延迟拉大，
+        //     起播位置由 live-edge 决定，跟窗口长度无关）
+        let srcKept = max(segs.count, 1)
+        // 2026-12-24 改成**按秒**定窗口，不再按片数。
+        //
+        // 用户这台真机日志里华视（yt_cts）播十几秒就断、20 秒内「整台重开」4 次。
+        // 查源站：它 `TARGETDURATION:1`、每片 1 秒、这一轮只回 3 片。
+        // 旧逻辑给 6 片窗口 = 只有 6 秒，而播放器要 30 秒预读（cache-secs）——
+        // 它追着的片一转眼就被挤出窗口 → `expired from playlists` → 跳片 → 音画错位。
+        //
+        // 现在窗口 = 38 秒（播放器 30 秒预读 + 一次重连回退的余量），
+        // 片长 1 秒就是 38 片、5 秒就是 8 片、10 秒就是 4 片。
+        // 源站删掉的老片由本机分片缓存（segKeepSec 90 秒）继续供，不会变成 404。
+        let avgSeg = st.durations.isEmpty
+            ? 6.0
+            : st.durations.map { durOf($0) }.reduce(0, +) / Double(st.durations.count)
+        // 2026-12-24 二次修：38 秒窗口比播放器预读还短。
+        // 播放器 cache-secs=30、hls-live-edge=2（起播点在窗口末尾往回 2 片），
+        // 10 秒一片的源只给 4 片窗口 = 40 秒 —— 扣掉 live-edge 的 20 秒，留给预读只剩 18 秒，
+        // 播到第 3 片就欠载 → 所有区（台湾/成人/欧美 10 秒片、YouTube 1 秒片）都「播一播卡一下」。
+        // 现在窗口 = 90 秒（30 秒预读 + 20 秒起播滞后 + 40 秒余量），
+        // 10 秒片 = 9 片、5 秒片 = 18 片、1 秒片 = 90 片，都够播放器整段预读。
+        var windowCap = Int((90.0 / max(avgSeg, 0.5)).rounded(.up))
+        windowCap = min(max(windowCap, 6), Self.segKeepMaxCount)
+        var total = st.durations.reduce(0.0) { $0 + durOf($1) }
+        while st.segs.count > windowCap, st.segs.count > 2 {
+            total -= durOf(st.durations[0])
+            st.segs.removeFirst(1)
+            st.seqs.removeFirst(1)
+            st.durations.removeFirst(1)
+            st.mediaSeq += 1
+        }
+        // 序号单调递增，留够回退用的
+        if segMap.count > Self.segKeepMaxCount, let maxSeq = segMap.keys.max() {
+            for k in segMap.keys where k <= maxSeq - Self.segKeepMaxCount { segMap.removeValue(forKey: k) }
+        }
+        segURL[id] = segMap
+        let snap = st
+        rolling[id] = st
+        lock.unlock()
+
+        if snap.segs.isEmpty {
+            // 一个片都没收到（源站空清单）：回原样，别给播放器一个空清单
+            var out = ["#EXTM3U", versionLine ?? "#EXT-X-VERSION:3",
+                       targetLine ?? "#EXT-X-TARGETDURATION:6"]
+            out.append(contentsOf: header)
+            return out.joined(separator: "\n") + "\n"
+        }
+
+        var out = ["#EXTM3U"]
+        out.append(versionLine ?? "#EXT-X-VERSION:3")
+        out.append(targetLine ?? "#EXT-X-TARGETDURATION:6")
+        out.append("#EXT-X-MEDIA-SEQUENCE:\(snap.mediaSeq)")
+        out.append(contentsOf: header)
+        for (i, u) in snap.segs.enumerated() {
+            out.append(snap.durations[i])
+            if hasByteRange {
+                // 字节区间切片：保持直连，别动它的语义
+                out.append(u)
+            } else {
+                // 分片也走本机中继（见 segURL 注释）：内核从 loopback 读，不会因为
+                // 一次 5.4MB 的片拉慢了就跳过整片、把音轨 PTS 拉出 5 秒错位。
+                out.append("http://127.0.0.1:\(port)/sg/\(id)/\(snap.seqs[i])")
+            }
+        }
+        // 窗口刚建立就把播放器要起播的那两片抢下来：hls-live-edge=2，它从倒数第 2 片开始。
+        // 提前备好，起播就不用再等一次「现拉一片」（跨境 1~2 秒）。这是「秒切」的第二步。
+        if let last = snap.seqs.last { prefetchNext(id: id, after: last - 2) }
+
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    /// `#EXT-X-KEY:...,URI="seg.key"` / `#EXT-X-MAP:URI="init.mp4"` 这些属性里的地址也要补全
+    private func rewriteAttributes(_ line: String, base: URL) -> String {
+        guard line.contains("URI=\"") else { return line }
+        var out = ""
+        var rest = Substring(line)
+        while let r = rest.range(of: "URI=\"") {
+            out += rest[..<r.upperBound]
+            let after = rest[r.upperBound...]
+            guard let end = after.firstIndex(of: "\"") else {
+                out += after
+                return out
+            }
+            let uri = String(after[..<end])
+            out += absolute(uri, base: base) ?? uri
+            out += "\""
+            rest = after[after.index(after: end)...]
+        }
+        out += rest
+        return out
+    }
+
+    private func absolute(_ s: String, base: URL) -> String? {
+        if s.hasPrefix("http://") || s.hasPrefix("https://") { return s }
+        if s.hasPrefix("#") || s.hasPrefix("data:") { return nil }
+        if let u = URL(string: s, relativeTo: base)?.absoluteURL.absoluteString { return u }
+        // 分片名里带中文（如 `辽宁都市-1674.ts`）：老解析器遇到未编码字符直接返回 nil，
+        // 兜底成「原样相对地址」→ 播放器拿去请求就是 400，整台黑屏。
+        // 这里按 URL 规则手工编码再解析一次；已经是 %XX 的不再二次编码。
+        let enc = percentEncodeLoose(s)
+        if let u = URL(string: enc, relativeTo: base)?.absoluteURL.absoluteString { return u }
+        return nil
+    }
+
+    /// 只给「含未编码非法字符」的串补编码；已编码的 %XX 原样保留（避免 %25 双重编码）。
+    private func percentEncodeLoose(_ s: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.insert(charactersIn: "?&=:+")   // query 分隔符别编码坏
+        if s.range(of: "%[0-9A-Fa-f]{2}", options: .regularExpression) != nil {
+            // 已经含 %XX：只把剩下的非 ASCII / 空格单独编码
+            var out = ""
+            for ch in s {
+                if let a = ch.unicodeScalars.first, a.isASCII {
+                    out.append(ch)
+                } else {
+                    out += String(ch).addingPercentEncoding(withAllowedCharacters: allowed) ?? String(ch)
+                }
+            }
+            return out.replacingOccurrences(of: " ", with: "%20")
+        }
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
+    }
+
+    /// 从 `#EXTINF:5.0, desc` 里取出秒数
+    private func durOf(_ extinf: String) -> Double {
+        guard let c = extinf.firstIndex(of: ":") else { return 6 }
+        let after = extinf[extinf.index(after: c)...]
+        let num = after.split(separator: ",").first ?? ""
+        return Double(num.trimmingCharacters(in: .whitespaces)) ?? 6
+    }
+}
+
+// MARK: - 裸流续接的对缝器
+
+/// kstv 那批裸流的「续接对缝器」—— 治「每 6~7 秒画面往回跳一下 / 音画错位」。
+///
+/// ## 根因（实测，不是猜）
+/// `47169` 连两次 curl：第二段起点 video PTS **比第一段末尾早 8.000 秒**（63700.120 vs 63708.120）。
+/// 也就是说服务端每次新连接都从 **DVR 缓冲**给起 —— 续接不是「跳到未来」，是**往回倒 8 秒**。
+/// 内核拿到回退的时间戳，于是 `Invalid audio PTS` / `Audio/Video desynchronisation` / 花屏，
+/// 用户看到的就是画面反复、声音对不上。
+///
+/// ## 做法
+/// 续接后先不往内核送，逐 188 字节包扫，丢弃回退段，直到落在
+/// 「PTS ≥ 上一段末尾」且是关键帧（H.264 IDR / HEVC IRAP，最好带 SPS/PPS）的 PES，
+/// 从那一个包开始接上。**不伪造时间戳**：追上直播点之后 PTS 天然连续。
+///
+/// ## 真解码器验证（ffmpeg -f null -，同一对流）
+/// | 处理 | 结果 |
+/// |---|---|
+/// | k1 + k2 直拼 | `timestamp discontinuity (stream id=256): -8040000` |
+/// | 对缝后 | 零 discontinuity |
+///
+/// 代价：每次续接要多下约 3.7MB（8 秒内容）丢掉的回退段；上限 24MB，超了就退化成直拼。
+final class TsStitcher {
+    private var carry = Data()
+    /// 只用于解析的滑动窗口（原样转发的字节不受影响，见 passthrough）
+    private var window = Data()
+    /// 已经送给内核的最后一个 video PTS（90kHz）
+    private var lastPTS: UInt64?
+    /// 已经送给内核的最后一个 audio PTS
+    private var lastAudioPTS: UInt64?
+    private var videoPID: UInt16?
+    private var dropped = 0
+    /// 丢弃上限 12MB（约 6 秒内容）。实测服务端回退段就有 8.3MB（21 秒内容里丢掉 8 秒），
+    /// 上限压到 8MB 会正好卡在边界上、退化成直拼。
+    ///
+    /// 为什么不给更大：服务端每次续接都从 DVR 缓冲给起（实测回退 8~20 秒），
+    /// 追平它要多下 4~10MB。中继是边收边发，这段是在播放缓冲里被吸收的；
+    /// 但下太多会把家宽那条线挤满（3.9Mbps 的台变成 8~16Mbps），
+    /// 所以给 8MB 的硬上限：追不平就直接接上（宁可前跳一段，也不把带宽吃穿）。
+    private let dropLimit = 12 << 20
+    /// 找不到关键帧时的兜底：丢到 6MB 就接受「任意 PES 起点」
+    private let keylessLimit = 6 << 20
+
+    private(set) var seamFound = false
+    private(set) var gaveUp = false
+    private(set) var gaveUpReason = ""
+    /// 对上缝时是不是从关键帧起的（false = 兜底按时间轴硬接）
+    private(set) var seamAtKeyframe = false
+    private(set) var seamPTS = "—"
+    var droppedKB: Int { dropped >> 10 }
+
+    private struct Hdr {
+        var pid: UInt16
+        var pusi: Bool
+        var pts: UInt64?
+        var key: Bool
+        var isVideo: Bool
+        var isAudio: Bool
+    }
+
+    func beginSeek() {
+        seamFound = false
+        gaveUp = false
+        dropped = 0
+        carry.removeAll(keepingCapacity: true)
+        // 手上没有视频 PTS 基准时不能寻缝：起播那一段如果全是非 PES 头
+        // （极少见，但别拿 0 当基准去比对），直接接上，别把整段当回退丢掉。
+        if lastPTS == nil {
+            seamFound = true
+            gaveUp = true
+            gaveUpReason = "没有可对齐的基准"
+        }
+    }
+
+    /// 正常转发这一段（字节原样给内核，另外用一个滑动窗口记 PTS / 找包边界）。
+    ///
+    /// **窗口是必须的**：`read()` 回来的块大小是任意值（socket 缓冲，常见 16KB），
+    /// 16KB ÷ 188 = 87.15 包 —— 每块末尾那 28 字节是半个包。直接按 188 切块，
+    /// 从第二块起整个解析就偏移 28 字节，读出来的 PTS 全是垃圾，
+    /// 续接时拿这个错基准去比对，等于白对（分块验证里那个 -4.0 秒回退就是这么来的）。
+    func passthrough(_ chunk: Data) {
+        window.append(chunk)
+        let skip = Self.syncOffset(window)
+        if skip > 0 { window = window.dropFirst(skip) }
+        let n = window.count / 188
+        guard n > 0 else { return }
+        for i in 0..<n {
+            guard let h = parse(window, i * 188), let pts = h.pts else { continue }
+            if h.isVideo {
+                if videoPID == nil { videoPID = h.pid }
+                if h.pid == videoPID { lastPTS = pts }
+            } else if h.isAudio {
+                lastAudioPTS = pts
+            }
+        }
+        let tail = window.count % 188
+        window = tail > 0 ? window.suffix(tail) : Data()
+    }
+
+    /// 找到第一个「连续两包都对上同步字节」的位置；已经是包边界就返回 0。
+    private static func syncOffset(_ d: Data) -> Int {
+        guard d.count >= 376 else { return 0 }
+        if d[d.startIndex] == 0x47 { return 0 }
+        var off = 1
+        while off + 376 < d.count {
+            if d[d.startIndex + off] == 0x47, d[d.startIndex + off + 188] == 0x47 { return off }
+            off += 1
+        }
+        return 0
+    }
+
+    /// 寻缝：返回要交给内核的字节（可能为空 = 这一块全丢掉）
+    func seek(_ chunk: Data) -> Data {
+        if seamFound { passthrough(chunk); return chunk }
+        carry.append(chunk)
+        let skip = Self.syncOffset(carry)
+        if skip > 0 { carry = carry.dropFirst(skip) }
+        let n = carry.count / 188
+        guard n > 0 else { return Data() }
+
+        var seamPkt = -1
+        /// 音频有没有追上。切点必须落在「音频也已经过了上一段末尾」之后，
+        /// 否则内核会看到音频 PTS 回退（直拼实测 -16.9 秒那种），音画从此错位。
+        var audioCaught = (lastAudioPTS == nil)
+        var i = 0
+        while i < n {
+            let base = i * 188
+            guard carry[carry.startIndex + base] == 0x47 else { dropped += 1; i += 1; continue }
+            if let h = parse(carry, base) {
+                if h.isAudio, let a = h.pts, !audioCaught {
+                    if let lastA = lastAudioPTS, a < lastA {
+                        dropped += 188
+                        i += 1
+                        continue
+                    }
+                    audioCaught = true
+                }
+                if h.isVideo, h.pusi, let pts = h.pts {
+                    if videoPID == nil { videoPID = h.pid }
+                    if h.pid == videoPID, pts >= (lastPTS ?? 0), audioCaught {
+                        if h.key {
+                            seamPkt = i
+                            seamPTS = String(format: "%.2fs", Double(pts) / 90000)
+                            lastPTS = pts
+                            seamAtKeyframe = true
+                            break
+                        }
+                        if dropped >= keylessLimit {
+                            seamPkt = i
+                            seamPTS = String(format: "%.2fs（非关键帧）", Double(pts) / 90000)
+                            lastPTS = pts
+                            seamAtKeyframe = false
+                            break
+                        }
+                    }
+                }
+            }
+            dropped += 188
+            i += 1
+        }
+
+        if seamPkt < 0 {
+            // **只留不足一个包的尾巴**：整块清掉会让后续所有包错位 188 的余数，
+            // 那是整条流直接废掉（内核报不出画面）。这里必须保住尾部残包。
+            let tail = carry.count % 188
+            if tail > 0 {
+                carry = carry.suffix(tail)
+            } else {
+                carry.removeAll(keepingCapacity: true)
+            }
+            if dropped >= dropLimit {
+                // 丢太多（服务端给的历史太长 / 一直找不到关键帧）：放弃对缝，直接接上
+                seamFound = true
+                gaveUp = true
+                gaveUpReason = "回退段超过 8MB 没追上"
+            }
+            return Data()
+        }
+        let out = carry.subdata(in: (carry.startIndex + seamPkt * 188)..<carry.endIndex)
+        carry.removeAll(keepingCapacity: true)
+        seamFound = true
+        return out
+    }
+
+    /// 解析一个 188 字节包的头（只有 pusi 包才带 PES 头）
+    private func parse(_ d: Data, _ base: Int) -> Hdr? {
+        let s = d.startIndex + base
+        guard s + 188 <= d.endIndex, d[s] == 0x47 else { return nil }
+        let b1 = d[s + 1]
+        let pid = (UInt16(b1 & 0x1f) << 8) | UInt16(d[s + 2])
+        let pusi = (b1 & 0x40) != 0
+        let afc = (d[s + 3] >> 4) & 3
+        guard afc == 1 || afc == 3 else {
+            return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: false, isAudio: false)
+        }
+        var off = 4
+        if afc == 3 { off = 5 + Int(d[s + 4]) }
+        guard pusi, off + 14 <= 188 else {
+            return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: false, isAudio: false)
+        }
+        let p = s + off
+        guard d[p] == 0, d[p + 1] == 0, d[p + 2] == 1 else {
+            return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: false, isAudio: false)
+        }
+        let sid = d[p + 3]
+        let isVideo = sid >= 0xE0 && sid <= 0xEF
+        let isAudio = sid >= 0xC0 && sid <= 0xDF
+        let fl = (d[p + 7] >> 6) & 3
+        var pts: UInt64?
+        var hdrLen = 9
+        if fl == 2 || fl == 3 {
+            let q = p + 9
+            guard q + 5 <= s + 188 else {
+                return Hdr(pid: pid, pusi: pusi, pts: nil, key: false, isVideo: isVideo, isAudio: isAudio)
+            }
+            let a = (UInt64(d[q] & 0x0E) >> 1) << 30
+            let b = UInt64(d[q + 1]) << 22
+            let c = (UInt64(d[q + 2] & 0xFE) >> 1) << 15
+            let e = UInt64(d[q + 3]) << 7
+            let f = (UInt64(d[q + 4] & 0xFE) >> 1)
+            pts = a | b | c | e | f
+            hdrLen = (fl == 2) ? 14 : 19
+        }
+        // 关键帧：H.264 的 IDR(5) / HEVC 的 IRAP(16~21)
+        var key = false
+        var q = p + hdrLen
+        let end = s + 188
+        while q + 4 <= end {
+            if d[q] == 0, d[q + 1] == 0, d[q + 2] == 1 {
+                let nal = d[q + 3]
+                if (nal & 0x1f) == 5 { key = true; break }
+                let hv = (nal >> 1) & 0x3f
+                if hv >= 16, hv <= 21 { key = true; break }
+                q += 3
+            } else {
+                q += 1
+            }
+        }
+        return Hdr(pid: pid, pusi: pusi, pts: pts, key: key, isVideo: isVideo, isAudio: isAudio)
+    }
+}

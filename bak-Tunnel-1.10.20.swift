@@ -1,0 +1,706 @@
+import Foundation
+import Darwin
+import CryptoKit
+
+// MARK: - 节点池
+//
+// 用户自己的机场（只有必须走境外的台才用：YouTube 直播那批）。
+// 为什么不给其它区用：实测同一批分片，直连 6.8~12 Mbps，走节点只剩 0.4~4.8 Mbps ——
+// 走代理对境外的普通源是减速不是加速。只有 googlevideo 这种「家里物理到不了」的才必须走。
+
+struct SsNode {
+    let host: String
+    let port: UInt16
+    let label: String
+}
+
+enum SsPool {
+    static let password = "bba532be-4cb6-4dfd-9d10-4035335e8532"
+    static let method = "chacha20-ietf-poly1305"
+
+    static let nodes: [SsNode] = [
+        SsNode(host: "tw03.network-cdn-gw-yd.net", port: 46613, label: "台湾3"),
+        SsNode(host: "tw02.network-cdn-gw-yd.net", port: 46612, label: "台湾2"),
+        SsNode(host: "tw04.network-cdn-gw-yd.net", port: 46614, label: "台湾4"),
+        SsNode(host: "tw05.network-cdn-gw-yd.net", port: 46615, label: "台湾5"),
+        SsNode(host: "tw1.network-cdn-gw-yd.net", port: 46611, label: "台湾1"),
+        SsNode(host: "hk3.network-cdn-gw-yd.net", port: 21388, label: "香港3"),
+        SsNode(host: "hkp1.network-cdn-gw-yd.net", port: 49911, label: "香港1"),
+        SsNode(host: "jp01.network-cdn-gw-yd.net", port: 48821, label: "日本1"),
+        SsNode(host: "usp01.network-cdn-gw-yd.net", port: 44416, label: "美国1"),
+    ]
+
+    /// 按目标主机挑节点顺序（2026-12-24 逐节点实测，同一片记 bytes / 秒）。
+    ///
+    /// YouTube 分片（googlevideo 1.79MB）：tw1 1.84 ≈ tw2 1.82 ≈ tw4 1.82 ≈ hk3 1.81 ≈ hk1 1.75 > tw3 1.49 MB/s
+    /// 台湾龙华（Cloudflare 8.fast.hidns.vip 1.62MB / 4 秒一片 = 至少 3.2Mbps）：
+    ///   hk1 **2.17MB/s** > hk3 1.68 >> tw2 0.65 > tw4 0.59 > tw3 0.46 > tw1 0.13
+    /// 也就是说：YouTube 随便挑台湾都够，但龙华在台湾3 上只有 3.65Mbps，擦着 3.2Mbps 的线走高跷，
+    /// 台湾1 更是只有 1Mbps（必欠载）。所以强制出境的主机按「主机是谁」分两套顺序，别一锅端。
+    static func order(forHost host: String) -> [SsNode] {
+        order(forHost: host, preferTaiwan: false)
+    }
+
+    /// 只认台湾来源的目标主机：台湾节点必须排最前。
+    ///
+    /// 实测（1.10.18/69 真机日志）：125.227.210.55 走香港1/香港3，SOCKS 握手成功、
+    /// CONNECT 也成功，但上游一个字节都不给 —— 这台只对台湾 IP 开口。
+    /// 香港节点比台湾快 30ms 也没用：快而拿不到数据等于零。
+    static func order(forHost host: String, preferTaiwan: Bool) -> [SsNode] {
+        let h = host.lowercased()
+        let isYT = h.contains("googlevideo") || h.contains("youtube") || h.contains("ytimg") || h.contains("ggpht")
+        let prefer: [String]
+        if preferTaiwan {
+            prefer = ["台湾1", "台湾2", "台湾4", "台湾5", "台湾3", "香港1", "香港3", "日本1", "美国1"]
+        } else if isYT {
+            prefer = ["台湾2", "台湾4", "台湾1", "香港3", "香港1", "台湾3", "日本1", "台湾5", "美国1"]
+        } else {
+            prefer = ["香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "日本1", "台湾5", "美国1"]
+        }
+        var out: [SsNode] = []
+        for label in prefer {
+            if let n = nodes.first(where: { $0.label == label }), !out.contains(where: { $0.label == label }) {
+                out.append(n)
+            }
+        }
+        for n in nodes where !out.contains(where: { $0.label == n.label }) { out.append(n) }
+        return out
+    }
+
+    /// 节点域名走阿里云 GTM，公共 DNS 常常只回 CNAME（要 ECS 才有 A 记录）。
+    /// 域名解析不出来时直接打这个实测通的入口，端口照节点自己的。
+    static let fallbackIP = "82.38.81.14"
+}
+
+// MARK: - Shadowsocks 协议（chacha20-ietf-poly1305）
+
+enum SsCrypto {
+    /// EVP_BytesToKey(MD5)：D_i = MD5(D_{i-1} + password)，取 32 字节
+    static func masterKey(_ password: String) -> SymmetricKey {
+        let pw = Data(password.utf8)
+        var out = Data()
+        var prev = Data()
+        while out.count < 32 {
+            var h = Insecure.MD5()
+            h.update(data: prev)
+            h.update(data: pw)
+            prev = Data(h.finalize())
+            out.append(prev)
+        }
+        return SymmetricKey(data: Data(out.prefix(32)))
+    }
+
+    /// HKDF-SHA1(master, salt, "ss-subkey") → 32 字节会话子密钥
+    static func subkey(_ master: SymmetricKey, salt: Data) -> SymmetricKey {
+        HKDF<Insecure.SHA1>.deriveKey(inputKeyMaterial: master,
+                                      salt: salt,
+                                      info: Data("ss-subkey".utf8),
+                                      outputByteCount: 32)
+    }
+}
+
+/// 一个方向的 AEAD 流：nonce 是 12 字节小端计数器，每加解密一块 +1
+final class SsAEAD {
+    private let key: SymmetricKey
+    private var counter: UInt64 = 0
+
+    init(key: SymmetricKey) { self.key = key }
+
+    private func nextNonce() -> ChaChaPoly.Nonce? {
+        var bytes = [UInt8](repeating: 0, count: 12)
+        var c = counter
+        for i in 0..<8 {
+            bytes[i] = UInt8(c & 0xff)
+            c >>= 8
+        }
+        counter += 1
+        return try? ChaChaPoly.Nonce(data: Data(bytes))
+    }
+
+    func seal(_ plain: Data) -> Data? {
+        guard let n = nextNonce() else { return nil }
+        guard let box = try? ChaChaPoly.seal(plain, using: key, nonce: n) else { return nil }
+        return box.ciphertext + box.tag
+    }
+
+    func open(_ blob: Data) -> Data? {
+        guard blob.count >= 16, let n = nextNonce() else { return nil }
+        let ct = Data(blob.prefix(blob.count - 16))
+        let tag = Data(blob.suffix(16))
+        guard let box = try? ChaChaPoly.SealedBox(nonce: n, ciphertext: ct, tag: tag) else { return nil }
+        return try? ChaChaPoly.open(box, using: key)
+    }
+}
+
+/// 发送方向：首包 = salt，之后每块 = [2字节长度加密][数据加密]
+final class SsWriter {
+    private let salt: Data
+    private let aead: SsAEAD
+
+    init(password: String) {
+        var s = Data()
+        var g = SystemRandomNumberGenerator()
+        for _ in 0..<32 { s.append(UInt8.random(in: 0...255, using: &g)) }
+        salt = s
+        aead = SsAEAD(key: SsCrypto.subkey(SsCrypto.masterKey(password), salt: s))
+    }
+
+    /// 首包：salt + 加密后的目标地址（ATYP + 地址 + 端口）
+    func handshake(_ target: Data) -> Data {
+        var out = salt
+        out.append(encode(target))
+        return out
+    }
+
+    func encode(_ data: Data) -> Data {
+        var out = Data()
+        var i = 0
+        while i < data.count {
+            let end = min(i + 0x3FFF, data.count)
+            let chunk = Data(data[i..<end])
+            var lenBE = UInt16(chunk.count).bigEndian
+            let lenData = Data(bytes: &lenBE, count: 2)
+            if let e = aead.seal(lenData) { out.append(e) }
+            if let e = aead.seal(chunk) { out.append(e) }
+            i = end
+        }
+        return out
+    }
+}
+
+/// 接收方向：先取 32 字节 salt，之后按 [长度][数据] 逐块解
+final class SsReader {
+    private let master: SymmetricKey
+    private var aead: SsAEAD?
+    private var buf = Data()
+    private var pendingLen: Int?
+
+    init(password: String) { master = SsCrypto.masterKey(password) }
+
+    func feed(_ d: Data) -> Data {
+        buf.append(d)
+        var out = Data()
+
+        if aead == nil {
+            guard buf.count >= 32 else { return out }
+            let salt = Data(buf.prefix(32))
+            buf.removeFirst(32)
+            aead = SsAEAD(key: SsCrypto.subkey(master, salt: salt))
+        }
+        guard let a = aead else { return out }
+
+        while true {
+            if pendingLen == nil {
+                guard buf.count >= 18 else { break }
+                let head = Data(buf.prefix(18))
+                buf.removeFirst(18)
+                guard let ld = a.open(head), ld.count == 2 else { break }
+                pendingLen = Int(ld[ld.startIndex]) << 8 | Int(ld[ld.startIndex + 1])
+            }
+            guard let n = pendingLen else { break }
+            guard buf.count >= n + 16 else { break }
+            let blob = Data(buf.prefix(n + 16))
+            buf.removeFirst(n + 16)
+            pendingLen = nil
+            guard let p = a.open(blob) else { break }
+            out.append(p)
+        }
+        return out
+    }
+}
+
+// MARK: - 阻塞 socket 小工具
+
+enum SsIO {
+    static func setNoSigPipe(_ fd: Int32) {
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+    }
+
+    /// 给节点连接设一个读超时：这条节点一条字节都不回时，别让桥一直挂着。
+    /// 30 秒：龙华那种 3.2MB 一片、节点 1.3MB/s 要 2.4 秒，留够余量又不会无限等。
+    static func setReadTimeout(_ fd: Int32, _ seconds: Int) {
+        var tv = timeval(tv_sec: seconds, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+    }
+
+    static func writeAll(_ fd: Int32, _ d: Data) -> Bool {
+        if d.isEmpty { return true }
+        var off = 0
+        return d.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return true }
+            while off < raw.count {
+                let n = send(fd, base + off, raw.count - off, 0)
+                if n > 0 { off += n; continue }
+                if n < 0 && errno == EINTR { continue }
+                return false
+            }
+            return true
+        }
+    }
+
+    static func readSome(_ fd: Int32, max: Int = 65536) -> Data? {
+        var b = [UInt8](repeating: 0, count: max)
+        while true {
+            let n = recv(fd, &b, max, 0)
+            if n > 0 { return Data(b[0..<n]) }
+            if n == 0 { return nil }
+            if errno == EINTR { continue }
+            return nil
+        }
+    }
+
+    static func readExactly(_ fd: Int32, _ n: Int) -> Data? {
+        if n <= 0 { return Data() }
+        var out = Data()
+        while out.count < n {
+            guard let d = readSome(fd, max: n - out.count) else { return nil }
+            out.append(d)
+        }
+        return out
+    }
+
+    /// 带超时的 connect（非阻塞 + poll）：节点挂了不拖住整条隧道
+    static func connect(_ host: String, _ port: UInt16, timeout: Double) -> Int32? {
+        var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM,
+                             ai_protocol: IPPROTO_TCP, ai_addrlen: 0, ai_canonname: nil,
+                             ai_addr: nil, ai_next: nil)
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, String(port), &hints, &list) == 0, let first = list else { return nil }
+        defer { freeaddrinfo(first) }
+
+        var cur: UnsafeMutablePointer<addrinfo>? = first
+        while let ai = cur {
+            let fd = socket(ai.pointee.ai_family, ai.pointee.ai_socktype, ai.pointee.ai_protocol)
+            if fd >= 0 {
+                setNoSigPipe(fd)
+                let flags = fcntl(fd, F_GETFL, 0)
+                _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+                let rc = Darwin.connect(fd, ai.pointee.ai_addr, ai.pointee.ai_addrlen)
+                if rc == 0 {
+                    _ = fcntl(fd, F_SETFL, flags)
+                    return fd
+                }
+                if errno == EINPROGRESS {
+                    var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                    if poll(&pfd, 1, Int32(max(0.2, timeout) * 1000)) > 0 {
+                        var err: Int32 = 0
+                        var len = socklen_t(MemoryLayout<Int32>.size)
+                        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len)
+                        if err == 0 {
+                            _ = fcntl(fd, F_SETFL, flags)
+                            return fd
+                        }
+                    }
+                }
+                close(fd)
+            }
+            cur = ai.pointee.ai_next
+        }
+        return nil
+    }
+}
+
+// MARK: - 本地 SOCKS5 隧道
+//
+// 为什么走「本地 SOCKS5 + 系统网络栈」而不是自己写 TLS：
+// iOS 的 URLSession 支持 connectionProxyDictionary，把它的出口指到这里的 127.0.0.1，
+// TLS / HTTP2 / 重定向全交给系统，我们只管 SOCKS5 → Shadowsocks 这一段。
+// 播放器那边一行都不用改：它拉的还是本机中继，中继去拉 googlevideo 时才走隧道。
+
+final class Tunnel {
+    static let shared = Tunnel()
+
+    private(set) var port: UInt16 = 0
+    private var listenFD: Int32 = -1
+    /// 连不上的节点：2 分钟内不再白等它的 3 秒握手（连不上就排到最后，不是永久拉黑）。
+    private var badUntil: [String: Date] = [:]
+    /// 各节点实测握手延迟（秒，取两次里小的）。开机扫一轮，之后每 5 分钟重扫。
+    private var nodeLatency: [String: Double] = [:]
+    private var sweepAt: Date = .distantPast
+    private let lock = NSLock()
+    private var session: URLSession?
+    private var started = false
+
+    private init() {
+        if let arr = UserDefaults.standard.stringArray(forKey: Self.forcedHostsKey) {
+            forcedHosts = Set(arr)
+        }
+    }
+
+    /// 必须走隧道的地址：YouTube 直播直链与它的分片
+    static func isForced(_ url: String) -> Bool {
+        let u = url.lowercased()
+        return u.contains("googlevideo.com") || u.contains("youtube.com")
+            || u.contains("ytimg.com") || u.contains("ggpht.com")
+    }
+
+    /// 直连试过、确实不通的主机（本次运行内记住）。
+    ///
+    /// 为什么需要它：有一类源的域名挂在 Cloudflare 上，而运营商到那几个 CF 边缘 IP 直接
+    /// connect 超时 —— 台湾龙华那 7 台（cdn.qd.je / 8.fast.hidns.vip）就是这样：
+    /// 源站是活的、分片我这边 5.7MB/s 能拉，用户家里连 TCP 都建不起来。
+    /// 这类只能走用户自己的节点，但**只对这台主机**，绝不全局开代理
+    /// （其它区实测走节点是减速：直连 6.8~12 Mbps → 节点 0.4~4.8 Mbps）。
+    private var forcedHosts: Set<String> = []
+    private let hostLock = NSLock()
+
+    /// 落盘：下次启动第一片就走节点，不用再白等一轮直连超时（8 秒 × 每台）。
+    private static let forcedHostsKey = "zaka.tunnel.hosts"
+
+    private func persist() {
+        UserDefaults.standard.set(Array(forcedHosts), forKey: Self.forcedHostsKey)
+    }
+
+    func forceHost(_ host: String) {
+        guard !host.isEmpty else { return }
+        hostLock.lock(); forcedHosts.insert(host.lowercased()); persist(); hostLock.unlock()
+    }
+
+    func releaseHost(_ host: String) {
+        guard !host.isEmpty else { return }
+        hostLock.lock(); forcedHosts.remove(host.lowercased()); persist(); hostLock.unlock()
+    }
+
+    func isForcedHost(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        hostLock.lock(); defer { hostLock.unlock() }
+        return forcedHosts.contains(h)
+    }
+
+    func shouldProxy(_ url: String) -> Bool {
+        guard port != 0 else { return false }
+        if Tunnel.isForced(url) { return true }
+        guard let h = URL(string: url)?.host else { return false }
+        return isForcedHost(h)
+    }
+
+    var proxiedSession: URLSession? {
+        lock.lock()
+        if let s = session { lock.unlock(); return s }
+        let p = port
+        lock.unlock()
+        guard p != 0 else { return nil }
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 10
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        cfg.connectionProxyDictionary = [
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": Int(p),
+        ] as [AnyHashable: Any]
+
+        let s = URLSession(configuration: cfg)
+        lock.lock(); session = s; lock.unlock()
+        return s
+    }
+
+    func start() {
+        sweepLatency()
+        lock.lock()
+        if started { lock.unlock(); return }
+        started = true
+        lock.unlock()
+
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            Diag.shared.add("YouTube 隧道：socket 失败")
+            return
+        }
+        SsIO.setNoSigPipe(fd)
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+        let brc = withUnsafePointer(to: &addr) { p -> Int32 in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                bind(fd, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard brc == 0, listen(fd, 32) == 0 else {
+            Diag.shared.add("YouTube 隧道：监听失败（\(errno)）")
+            close(fd)
+            return
+        }
+
+        var bound = sockaddr_in()
+        var blen = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &bound) { p -> Int32 in
+            p.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
+                getsockname(fd, sa, &blen)
+            }
+        }
+        lock.lock()
+        port = UInt16(bigEndian: bound.sin_port)
+        listenFD = fd
+        let p = port
+        lock.unlock()
+
+        Diag.shared.add("YouTube 隧道就绪 · 127.0.0.1:\(p)")
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            self?.acceptLoop(fd)
+        }
+    }
+
+    private func acceptLoop(_ fd: Int32) {
+        while true {
+            var sa = sockaddr()
+            var len = socklen_t(MemoryLayout<sockaddr>.size)
+            let c = accept(fd, &sa, &len)
+            if c < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            SsIO.setNoSigPipe(c)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                self?.handle(c)
+            }
+        }
+    }
+
+    /// SOCKS5（无认证，仅 CONNECT）
+    private func handle(_ fd: Int32) {
+        var handed = false
+        defer { if !handed { close(fd) } }
+
+        guard let g = SsIO.readExactly(fd, 2), g[0] == 5 else { return }
+        let nm = Int(g[1])
+        if nm > 0, SsIO.readExactly(fd, nm) == nil { return }
+        guard SsIO.writeAll(fd, Data([5, 0])) else { return }
+
+        guard let r = SsIO.readExactly(fd, 4), r[0] == 5, r[1] == 1 else { return }
+        let atyp = r[3]
+        var target = Data()
+        var host = "?"
+
+        switch atyp {
+        case 1:
+            guard let ip = SsIO.readExactly(fd, 4) else { return }
+            target.append(1)
+            target.append(ip)
+            host = ip.map { String($0) }.joined(separator: ".")
+        case 3:
+            guard let l = SsIO.readExactly(fd, 1) else { return }
+            let n = Int(l[0])
+            guard let d = SsIO.readExactly(fd, n) else { return }
+            host = String(data: d, encoding: .utf8) ?? "?"
+            target.append(3)
+            target.append(UInt8(n))
+            target.append(d)
+        case 4:
+            guard let ip = SsIO.readExactly(fd, 16) else { return }
+            target.append(4)
+            target.append(ip)
+        default:
+            return
+        }
+
+        guard let pb = SsIO.readExactly(fd, 2) else { return }
+        target.append(pb)
+        // 先回「连上了」，真正的上游延迟由播放器自己的缓冲吸收
+        guard SsIO.writeAll(fd, Data([5, 0, 0, 1, 0, 0, 0, 0, 0, 0])) else { return }
+
+        guard let up = openTunnel(target, host: host) else {
+            Diag.shared.addThrottled("隧道：节点都连不上（\(host)）", key: "tunnel-fail", seconds: 30)
+            return
+        }
+        handed = true
+        bridge(fd: fd, up: up)
+    }
+
+    private struct Upstream {
+        let fd: Int32
+        let writer: SsWriter
+        let reader: SsReader
+        let label: String
+    }
+
+    /// 从某个节点真发一个 HTTP 请求，量「套上节点之后第一个字节回来要多久」。
+    ///
+    /// 只量 TCP 握手没用：这台机场所有节点入口是同一个前置 IP（实测 9 个节点 42~55ms 全一样），
+    /// 差异全在机房里那一跳之后。所以要穿过隧道真发一次 `GET /generate_204`（Cloudflare，全球都有，
+    /// 回 204 就一个字节），谁先回谁就是这条路最快的节点。
+    private func firstByteVia(_ node: SsNode) -> Double? {
+        let t0 = Date()
+        var fd = SsIO.connect(node.host, node.port, timeout: 2.0)
+        if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 2.0) }
+        guard let conn = fd else { return nil }
+        defer { close(conn) }
+
+        let host = "cp.cloudflare.com"
+        var target = Data([3])
+        let hb = Data(host.utf8)
+        target.append(UInt8(hb.count)); target.append(hb)
+        target.append(0); target.append(80)
+
+        let writer = SsWriter(password: SsPool.password)
+        guard SsIO.writeAll(conn, writer.handshake(target)) else { return nil }
+        let req = "GET /generate_204 HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n\r\n"
+        guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return nil }
+
+        var pfd = pollfd(fd: conn, events: Int16(POLLIN), revents: 0)
+        guard poll(&pfd, 1, 3000) > 0 else { return nil }
+        return Date().timeIntervalSince(t0)
+    }
+
+    /// 扫一遍节点延迟：穿过隧道量首字节耗时（两次取小）。
+    /// 为什么要测：机场同一批节点里，今天快的明天可能就绕路；用户那边的体感
+    /// 全压在「第一片什么时候到」上，所以顺序不能写死。
+    func sweepLatency() {
+        lock.lock()
+        let stale = Date().timeIntervalSince(sweepAt) > 300
+        if !stale { lock.unlock(); return }
+        sweepAt = Date()
+        lock.unlock()
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let me = self else { return }
+            for node in SsPool.nodes {
+                var best: Double = 9
+                for _ in 0..<2 {
+                    if let ms = me.firstByteVia(node) { best = min(best, ms) }
+                }
+                me.lock.lock()
+                if best < 9 {
+                    me.nodeLatency[node.label] = best
+                    me.badUntil.removeValue(forKey: node.label)
+                } else {
+                    me.badUntil[node.label] = Date().addingTimeInterval(120)
+                }
+                me.lock.unlock()
+            }
+            me.lock.lock()
+            let top = me.nodeLatency.sorted { $0.value < $1.value }.prefix(3)
+                .map { "\($0.key) \(Int($0.value * 1000))ms" }.joined(separator: " / ")
+            me.lock.unlock()
+            if !top.isEmpty { Diag.shared.addThrottled("节点延迟最低：\(top)", key: "tunnel-lat", seconds: 300) }
+        }
+    }
+
+    /// 按目标主机挑顺序打节点。
+    ///
+    /// 以前是一条道走到黑：第一个能连上的节点就锁死给所有主机用。
+    /// 结果 YouTube 锁在台湾3（1.49MB/s，够）没事，龙华也走台湾3（0.46MB/s）就卡在欠载线上。
+    /// 现在每个主机按自己那套顺序试，连不上的节点拉黑 2 分钟，不让它每次白等 3 秒。
+    private func openTunnel(_ target: Data, host: String) -> Upstream? {
+        sweepLatency()   // 开机 5 分钟后自动重扫；这里是「到点才动」，不影响当前这次
+        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host))
+        lock.lock()
+        let now = Date()
+        let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
+        let lat = nodeLatency
+        lock.unlock()
+
+        // 延迟优先，但带上「吞吐信誉」的罚分：静态顺序每后一位 +60ms。
+        // 这样清单一变（比如香港1 今天抽风 300ms），排第一的自动换成延迟最低的那个；
+        // 而吞吐差一档的节点也不会因为快 20ms 就抢到第一位（台湾1 拉龙华只有 1Mbps）。
+        func score(_ n: SsNode) -> Double {
+            let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06
+        }
+        let ranked = pref.enumerated().sorted { a, b in
+            let sa = score(a.element), sb = score(b.element)
+            if abs(sa - sb) > 0.001 { return sa < sb }
+            return a.offset < b.offset
+        }.map { $0.element }
+        let usable = ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
+
+        for node in usable {
+            var fd = SsIO.connect(node.host, node.port, timeout: 3.0)
+            if fd == nil {
+                fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 3.0)
+            }
+            guard let conn = fd else {
+                lock.lock(); badUntil[node.label] = Date().addingTimeInterval(120); lock.unlock()
+                continue
+            }
+
+            SsIO.setReadTimeout(conn, 30)
+            let w = SsWriter(password: SsPool.password)
+            let r = SsReader(password: SsPool.password)
+            guard SsIO.writeAll(conn, w.handshake(target)) else {
+                close(conn)
+                lock.lock(); badUntil[node.label] = Date().addingTimeInterval(120); lock.unlock()
+                continue
+            }
+            lock.lock(); badUntil.removeValue(forKey: node.label); lock.unlock()
+            Diag.shared.addThrottled("隧道 · \(node.label) · \(host)", key: "tunnel-node", seconds: 60)
+            return Upstream(fd: conn, writer: w, reader: r, label: node.label)
+        }
+        return nil
+    }
+
+    /// 给裸流转发用的候选节点顺序：台湾主机台湾优先，连不上的排到最后（不拉黑，还得给别的台用）。
+    ///
+    /// 跟 `openTunnel` 的区别：那里「TCP 通 + 隧道握手成功」就算选中，
+    /// 但台湾那批机器是「握手成功、目标不给数据」，所以裸流这条路要在**内核同一条连接内**
+    /// 依次换节点重试（见 Relay.serveRaw 的节点循环），这里只负责给顺序。
+    func rawTunnelNodes(_ host: String) -> [SsNode] {
+        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host))
+        lock.lock()
+        let now = Date()
+        let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
+        let lat = nodeLatency
+        lock.unlock()
+        func score(_ n: SsNode) -> Double {
+            let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
+            // 台湾专属目标：非台湾节点加 1.5 秒罚分，保证「台湾几个都试完」才轮到香港
+            let penal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + penal
+        }
+        let ranked = pref.sorted { score($0) < score($1) }
+        return ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
+    }
+
+    private func bridge(fd: Int32, up: Upstream) {
+        let writer = up.writer
+        let reader = up.reader
+        DispatchQueue.global(qos: .utility).async {
+            while let d = SsIO.readSome(fd) {
+                if !SsIO.writeAll(up.fd, writer.encode(d)) { break }
+            }
+            close(up.fd)
+        }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var got = 0
+            while let d = SsIO.readSome(up.fd) {
+                let plain = reader.feed(d)
+                if !plain.isEmpty {
+                    got += plain.count
+                    if !SsIO.writeAll(fd, plain) { break }
+                }
+            }
+            close(fd)
+            // 一个字节都没回来 → 这条节点对这个主机等于不通，先降级再重扫延迟
+            if got == 0 {
+                self?.lock.lock()
+                self?.badUntil[up.label] = Date().addingTimeInterval(120)
+                self?.sweepAt = .distantPast
+                self?.lock.unlock()
+                Diag.shared.addThrottled("隧道 · \(up.label) 没数据，换延迟最低的节点", key: "tunnel-node-dead", seconds: 120)
+            }
+        }
+    }
+}
+
+// MARK: - 给探活/中继用的小工具
+
+extension URLSessionConfiguration {
+    /// 这条地址要出境就走隧道，其余一律不动（多一跳只会更慢）
+    func zakaRoute(for u: URL?) {
+        guard let u, Tunnel.shared.shouldProxy(u.absoluteString), Tunnel.shared.port != 0 else { return }
+        connectionProxyDictionary = [
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": Int(Tunnel.shared.port),
+        ] as [AnyHashable: Any]
+    }
+}

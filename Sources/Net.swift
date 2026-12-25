@@ -83,6 +83,13 @@ enum Net {
         // 这台机器刚回过 403/509：冷却期里一次都不打（再打只会把封禁续期）。
         // 返回「不确定」，不判死、不进黑名单 —— 解封后照常能播。
         if await HostGate.shared.penalized(key) { return .unknown }
+        // **播放优先（2026-12-25）**：这台机器上已经有真实播放/清单/分片连接在占着，
+        // 或者刚被我们自己挤满过 → 这一次探活**一次都不打**，直接按「不确定」放行。
+        //
+        // 实测那两个面板（`2k` origin / `15.204.105.50`）的配额只有 1~2 条：
+        // 播放一条常驻，探活再插一条就是 403，而 403 一封好几分钟 ——
+        // 用户日志里「探 N 条 → 0 条有数据」之后的整区全黑，就是这么自己敲出来的。
+        if HostConn.shared.liveCount(key) >= 1 || HostConn.shared.crowded(key) { return .unknown }
         // 这台机器本轮已经「连着 3 台都探不出结论」：不再敲它。
         // 实测（2026-12-25 用户日志）：8 台里 7 台都是「探 N 条 → 0 条有数据」，
         // 探活一个结论都没给出，却把 15.204.105.50 那个面板敲成了 403（一封好几分钟）。
@@ -105,6 +112,124 @@ enum Net {
         guard let u = URL(string: url), let h = u.host, !h.isEmpty else { return url }
         if let p = u.port { return "\(h):\(p)" }
         return h
+    }
+
+    /// 一台源站机器上「此刻真实挂着几条连接」的**全局一本账**。
+    ///
+    /// **为什么原来那道闸不够（2026-12-25 实测）**：`HostGate` 只管「探活别互相撞」，
+    /// 它看不见播放——于是同一台面板上会出现：播放常驻 1 条 + 探活 1 条 + 清单刷新 1 条 +
+    /// 分片预取 1 条 = 同时 4 条。实测那个 2k 面板（`2k.tstvs.com` → 185.245.0.223）
+    /// 账号 `max_connections=1`：
+    /// ```
+    /// 单条 15 秒：200 / 20,031,836 B（≈10.7 Mbps）
+    /// 并发 2 条：一条 200，另一条 403，0.4 秒就回
+    /// 并发 4 条：2 条 200，2 条 403
+    /// ```
+    /// 台湾成人那台（`15.204.105.50`）也是一秒三次就 403、一封好几分钟。
+    ///
+    /// 所以 403/509 里有一半不是「源烂了」，是**我们自己把它连接数打满了**。
+    /// 这种情况下换源是彻底错的：换源 = 再开一条新连接，配额更紧 → 403 更多 →
+    /// 用户看到的就是「切台后第一条不通、来回在第一第二条之间走、整区全黑」。
+    ///
+    /// 这本账跨模块共用（裸流播放 / 清单 / 分片 / 探活），谁开真实连接谁记账，
+    /// 上限按机器实测值（默认 2，实测只容 1 条的降到 1）。
+    final class HostConn: @unchecked Sendable {
+        static let shared = HostConn()
+
+        private let lock = NSLock()
+        /// 每台机器的上限（按 host:port 记，也就是「真实的那条 TCP 打到哪」）
+        private var capByHost: [String: Int] = [:]
+        /// 此刻占着的条数
+        private var live: [String: Int] = [:]
+        /// 最近一次「因为满了被拒」的时刻（3 秒内算刚撞过，探活别再打）
+        private var deniedAt: [String: Date] = [:]
+
+        /// 已经实测「同时只容得下一条」的机器。
+        ///
+        /// `2k.tstvs.com` 的门户只是 Cloudflare 壳，302 到真实 origin `185.245.0.223`；
+        /// `185.245.0.3` 是它另一台流媒体机；`15.204.105.50` 是台湾成人那批唯一活着的面板
+        /// （实测 1 秒 3 次就 403、停手 6 分钟还 403）。
+        private static let single: Set<String> = [
+            "2k.tstvs.com", "185.245.0.223", "185.245.0.3", "15.204.105.50"
+        ]
+
+        static func norm(_ key: String) -> String {
+            key.split(separator: ":").first.map(String.init)?.lowercased() ?? key.lowercased()
+        }
+
+        func cap(_ key: String) -> Int {
+            let n = Self.norm(key)
+            lock.lock(); defer { lock.unlock() }
+            if let c = capByHost[n] { return c }
+            let c = Self.single.contains(n) ? 1 : 2
+            capByHost[n] = c
+            return c
+        }
+
+        /// 此刻这台机器上占着几条
+        func liveCount(_ key: String) -> Int {
+            let n = Self.norm(key)
+            lock.lock(); defer { lock.unlock() }
+            return live[n] ?? 0
+        }
+
+        /// 没有余量了（播放正在占着）
+        func saturated(_ key: String) -> Bool {
+            liveCount(key) >= cap(key)
+        }
+
+        /// 这台 403 是不是「我们自己撞出来的」：账上已经不止一条在飞（>1）
+        func selfClash(_ key: String) -> Bool {
+            liveCount(key) > 1
+        }
+
+        /// 实测配额比账上更小（撞了 403）：永久降到 1 条。
+        func shrink(_ key: String) {
+            let n = Self.norm(key)
+            lock.lock()
+            capByHost[n] = 1
+            lock.unlock()
+        }
+
+        /// 占一个名额。`wait` 秒内拿不到就返回 false —— 调用方照旧放行（软限制）：
+        /// 宁可让面板偶尔被多打一下，也绝不能把起播卡在排队上。
+        @discardableResult
+        func acquire(_ key: String, wait: Double = 0) -> Bool {
+            let n = Self.norm(key)
+            let deadline = Date().addingTimeInterval(wait)
+            while true {
+                lock.lock()
+                let limit = capByHost[n] ?? (Self.single.contains(n) ? 1 : 2)
+                capByHost[n] = limit
+                let now = live[n] ?? 0
+                if now < limit {
+                    live[n] = now + 1
+                    lock.unlock()
+                    return true
+                }
+                deniedAt[n] = Date()
+                lock.unlock()
+                if Date() >= deadline { return false }
+                usleep(30_000)
+            }
+        }
+
+        func release(_ key: String) {
+            let n = Self.norm(key)
+            lock.lock()
+            live[n] = max((live[n] ?? 1) - 1, 0)
+            lock.unlock()
+        }
+
+        /// 这台机器现在「别去惹它」：满载，或者刚在 3 秒内被我们撞满过。
+        func crowded(_ key: String) -> Bool {
+            let n = Self.norm(key)
+            lock.lock(); defer { lock.unlock() }
+            let limit = capByHost[n] ?? (Self.single.contains(n) ? 1 : 2)
+            if (live[n] ?? 0) >= limit { return true }
+            if let d = deniedAt[n], Date().timeIntervalSince(d) < 3 { return true }
+            return false
+        }
     }
 
     /// 同一台机器同一时刻只放一个探活请求，不同机器照旧并行。
@@ -164,6 +289,9 @@ enum Net {
             penaltyUntil[key] = until
             // 解封之后也别马上连发：这台机器的两次探测之间拉长到 4 秒
             gapByHost[key] = 4.0
+            // 403/509 还说明一件事：这台机器的真实并发配额**比我们以为的小**。
+            // 后面一律按「只容 1 条」算，播放占着的时候清单/探活全部让路。
+            HostConn.shared.shrink(key)
         }
 
         /// 这台机器两次探测之间至少留多久（默认 0.5 秒；被判过限流的 4 秒）
