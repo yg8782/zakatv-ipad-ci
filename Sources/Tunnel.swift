@@ -530,6 +530,11 @@ final class Tunnel {
         UserDefaults.standard.set(Array(forcedHosts), forKey: Self.forcedHostsKey)
     }
 
+    /// 清空强制走隧道的主机表（一次性迁移用：旧版体检写坏的那批结论要能撤掉）
+    func resetForcedHosts() {
+        hostLock.lock(); forcedHosts.removeAll(); persist(); hostLock.unlock()
+    }
+
     func forceHost(_ host: String) {
         guard !host.isEmpty else { return }
         hostLock.lock(); forcedHosts.insert(host.lowercased()); persist(); hostLock.unlock()

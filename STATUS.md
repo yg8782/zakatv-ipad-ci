@@ -663,3 +663,12 @@ TCP 通、SS 握手成功、目标零字节 —— 这种要占满 30 秒才换�
 - 辽宁都市 / 辽宁公共：不该再出现「源本身可能死了」，应显示「主选源不通，但同台另有一条源可用」
 - CCTV-8K：不该出现「一个字节都没给」配「直连 1/1」
 - 总览里「未落地」> 0 时，说明那几台的现有走法没动——这是预期行为，不是失败
+
+### 补：一次性迁移（不然 89 装上也是白装）
+
+88 那份报告不只是「显示难看」，它**已经把结论写进本机配置了**：
+`node.bench.at.<区>` / `node.bench.host.<host>` 这两个时间戳一写，`AppConfig.applyStoredZoneRoutes()`
+就认定「本机测过，别覆盖」，站点下发的走法从此被屏蔽。
+
+89 首次启动做一次迁移：清掉 `node.bench.*` / `node.host.best.*` / `node.host.advice.*` / `node.best.*`
+和 `zaka.tunnel.hosts`（强制主机表），然后站点 `zone_routes` 重新落地。标记 `zaka.migrated.bench.v89`，只跑一次。

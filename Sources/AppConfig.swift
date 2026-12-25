@@ -75,8 +75,31 @@ enum AppConfig {
     private static let westKey = "zaka.west.hosts"
     private static let westPreKey = "zaka.west.prefixes"
 
+    /// 一次性迁移（1.10.38/89）：88 及以前的体检会**无条件**把结论写进本地配置。
+    /// 而体检时用户常常正开着台播——带宽被分走、单连接面板的槽位被占，
+    /// 于是「TVBS 直连 55KB/s（同一条源实测 915KB/s）」「松视 403×2（面板单连接被占）」
+    /// 「CCTV-8K 源本身可能死了（其实拿到过 66KB/s）」全被当成结论钉住，
+    /// 连带把站点下发的正确走法屏蔽掉（写了 node.bench.at./node.bench.host. 就等于「本机测过，别覆盖」）。
+    /// 89 起只有「拿到数据且够看」才落地；旧版写的那批先清一次，让站点下发重新生效。
+    static func migrateBenchStateIfNeeded() {
+        let key = "zaka.migrated.bench.v89"
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: key) else { return }
+        for k in d.dictionaryRepresentation().keys {
+            if k.hasPrefix("node.bench.at.") || k.hasPrefix("node.bench.host.")
+                || k.hasPrefix("node.host.best.") || k.hasPrefix("node.host.advice.")
+                || k.hasPrefix("node.best.") {
+                d.removeObject(forKey: k)
+            }
+        }
+        d.removeObject(forKey: "zaka.tunnel.hosts")
+        Tunnel.shared.resetForcedHosts()
+        d.set(true, forKey: key)
+    }
+
     /// 落盘：这些表改了要重启才生效太难受，存一份，下次启动先按上次的来。
     static func loadPersisted() {
+        migrateBenchStateIfNeeded()
         if let a = UserDefaults.standard.stringArray(forKey: twKey), !a.isEmpty {
             taiwanHosts.formUnion(a.map { $0.lowercased() })
         }
