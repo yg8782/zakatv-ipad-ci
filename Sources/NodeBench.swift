@@ -383,7 +383,7 @@ final class NodeBenchModel: ObservableObject {
                            picked: nil, pin: nil, forceTunnel: false, dead: true)
         }
         return Verdict(advice: "两样都拿不到数据（主选源和同台其它源都不通）→ 本轮不落地",
-                       pin: nil, forceTunnel: false, dead: true, picked: nil)
+                       picked: nil, pin: nil, forceTunnel: false, dead: true)
     }
 
     // MARK: - 开始
