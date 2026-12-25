@@ -719,25 +719,44 @@ final class Tunnel {
     /// 两者叠在一起 = 欧美区怎么测都是 0，体检结论直接反向。
     /// 所以这里按「一路走到真分片」打：跟 302（≤2 跳）→ 遇到 m3u8 就取其中第一条真分片
     /// （master 会再取一层变体，≤2 跳）→ 最后返回的是**分片**的 code/bytes，不是清单的。
+    /// 体检一次「某种走法 × 某台源」的回执。
+    ///
+    /// `denied` 与 `noSub` 必须分开：403 是**面板按来源 IP 拒**（换出口能救），
+    /// 407 是**账号没订这个频道 / 单连接槽位被占**（换出口救不了，得账号侧开权限）。
+    /// `gone`（404/410）又是第三件事：清单拿到了、但里面那条分片上游已经删了 ——
+    /// 以前把这种也归进「被面板拒」，于是把好源判死、还去强制走隧道，白忙。
+    struct BenchStat {
+        var first: Double?
+        var bytes = 0
+        var code = 0
+        var listOK = 0   // 清单拿到过（200/206 且是 #EXTM3U）
+        var denied = 0   // 403：面板按 IP 拒
+        var noSub = 0    // 407：账号没订 / 槽位被占
+        var gone = 0     // 404/410：清单在、分片没了（上游缺片）
+    }
+
     func benchVia(_ node: SsNode, host: String, port: UInt16, path: String,
-                  budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int) {
+                  budget: Double = 6.0) -> BenchStat {
         benchWalk(node, host: host, port: port, path: path, budget: budget)
     }
 
     /// 同一个区、同一台源，**直连**打一遍（结果拿来和每个节点对照：
     /// 才知道这个区到底是直连流畅、还是非走节点不可）。
     func benchDirect(host: String, port: UInt16, path: String,
-                     budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int) {
+                     budget: Double = 6.0) -> BenchStat {
         benchWalk(nil, host: host, port: port, path: path, budget: budget)
     }
 
     /// 体检主循环：跟 302 → 遇 m3u8 取真分片 → 返回**分片**的 code/bytes。
     /// node == nil 走直连，其它走这条 SS 隧道；两条路用的是同一套判据。
     private func benchWalk(_ node: SsNode?, host: String, port: UInt16, path: String,
-                           budget: Double) -> (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int) {
+                           budget: Double) -> BenchStat {
         let t0 = Date()
+        var st = BenchStat()
         var listOK = 0          // 清单拿到过（200/206）——用来分清「被面板拒」和「源真死」
-        var denied = 0          // 403/407 次数
+        var denied = 0          // 403 次数
+        var noSub = 0           // 407 次数
+        var gone = 0            // 404/410 次数
         var host = host
         var port = port
         var path = path
@@ -750,7 +769,9 @@ final class Tunnel {
             let r = benchOnce(node, host: host, port: port, path: path,
                               wantRange: !isPlaylistPath, budget: left, base: t0)
             last = r
-            if r.code == 403 || r.code == 407 { denied += 1 }
+            if r.code == 403 { denied += 1 }
+            if r.code == 407 { noSub += 1 }
+            if r.code == 404 || r.code == 410 { gone += 1 }
             if (r.code == 200 || r.code == 206), r.body.starts(with: Data("#EXTM3U".utf8)) {
                 listOK += 1
             }
@@ -763,7 +784,7 @@ final class Tunnel {
                 continue
             }
 
-            // ② HLS 清单：取里面第一条真分片（master 就再取一层变体）
+            // ② HLS 清单：取里面**最新一片**真分片（master 就再取一层变体）
             let isList = isPlaylistPath
                 || (r.headers["content-type"]?.lowercased().contains("mpegurl") ?? false)
                 || r.body.starts(with: Data("#EXTM3U".utf8))
@@ -775,7 +796,14 @@ final class Tunnel {
             }
             break
         }
-        return (last.first, last.body.count, last.code, listOK, denied)
+        st.first = last.first
+        st.bytes = last.body.count
+        st.code = last.code
+        st.listOK = listOK
+        st.denied = denied
+        st.noSub = noSub
+        st.gone = gone
+        return st
     }
 
     /// 体检的一次 HTTP 往返：穿节点发一条 GET，读满 budget 或对端关连接。
@@ -861,14 +889,26 @@ final class Tunnel {
     }
 
     /// m3u8 里第一条非注释行（master 的第一条变体 / 媒体的第一条分片）。
+    /// 从 HLS 清单里挑一条**真能拉到的** URI。
+    ///
+    /// 以前取第一条 —— 而 HLS 清单的第一条是**最旧**的那片：直播源只保留最近 20~30 片，
+    /// 最旧那条早被上游删了，服务器回 404。2026-12-25 实测铁证：
+    ///   `www.dalitv.com.tw:4568/live/dali/index.m3u8` 首片 `189699.ts` → 404，
+    ///   同一份清单的最后一片 `189732.ts` → 206 / 400KB / 0.44s（源完全正常）。
+    /// 于是体检把一家好源判成「清单通·分片断」，甚至判成源死 —— 判据本身把源测坏了。
+    /// 现在：媒体清单取**最后一片**（上游正在产的那片）；master 清单（行都是 .m3u8）取第一条变体。
     static func benchFirstURI(in body: Data) -> String? {
         guard let text = String(data: Data(body.prefix(65536)), encoding: .utf8) else { return nil }
+        var uris: [String] = []
         for raw in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
-            return line
+            uris.append(line)
         }
-        return nil
+        guard !uris.isEmpty else { return nil }
+        let allVariants = uris.allSatisfy { $0.lowercased().contains(".m3u8") }
+        if allVariants { return uris[0] }        // master：取第一档变体
+        return uris[uris.count - 1]              // 媒体清单：最后一片才是还在产的
     }
 
     /// "HTTP/1.1 200 OK" → 200；解析不出回 0

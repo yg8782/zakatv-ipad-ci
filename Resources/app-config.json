@@ -1,17 +1,9 @@
 {
  "gw_base": "http://43.143.112.172:8168/fytv/live.php?uid=13600944913&ukey=123456&id=",
  "site": "https://zakatv-src.web.zaka.live",
- "taiwan_hosts": [
-  "125.227.210.55"
- ],
- "raw_relay_hosts": [
-  "kstv.us",
-  "206.212.244.188"
- ],
  "tunnel_hosts": [
   "8.fast.hidns.vip",
-  "cdn.qd.je",
-  "125.227.210.55"
+  "cdn.qd.je"
  ],
  "gw_yt": "https://zakatv-yt-probe-x7k2.web.zaka.live/api/collections/yt_chan/records?filter=key=%22",
  "west_hosts": [
@@ -29,14 +21,61 @@
    "mode": "node:香港-Pro专线-01",
    "hosts": [
     "15.204.105.50"
-   ]
+   ],
+   "tested": "2026-12-25 两轮真机实测：直连 30KB/s / 0-1 通，香港-Pro专线-01 825KB/s（本轮 86 报告美国-Pro直连-07 666KB/s 次之，保留香港）"
   },
   "taiwan_news": {
-   "mode": "node:美国-Basic-01",
+   "mode": "node:日本-Pro家宽-03",
    "hosts": [
     "50.7.38.210",
     "38.64.72.148"
-   ]
+   ],
+   "tested": "2026-12-25 15:58 真机 60 节点实测：直连 0/1，日本-Pro家宽-03 244KB/s（美国-Basic-01 上轮 175KB/s 仍在可选之列）"
+  },
+  "h_dalitv": {
+   "mode": "direct",
+   "hosts": [
+    "www.dalitv.com.tw"
+   ],
+   "tested": "复核推翻报告：报告写『被面板拒』实为取片取错——首片189699.ts已淘汰回404，末片189732.ts 206/400KB/0.44s，直连正常"
+  },
+  "h_2k": {
+   "mode": "tunnel",
+   "hosts": [
+    "2k.tstvs.com",
+    "2k.asstvs.com",
+    "185.245.0.223"
+   ],
+   "tested": "面板按来源 IP 拒分片（清单给、分片403），必须换出口；单连接账号 max_connections=1，不钉节点，交给通道层动态挑，别把槽位撞满"
+  },
+  "h_primep2": {
+   "mode": "tunnel",
+   "hosts": [
+    "primep2.tv",
+    "152.233.94.112"
+   ],
+   "tested": "亚洲出口 403 / wrong server，非亚洲出口 200+真 TS；不钉节点"
+  },
+  "h_kstv": {
+   "mode": "tunnel",
+   "hosts": [
+    "kstv.us"
+   ],
+   "tested": "上游每 10.7MB 掐一次连接，中继接管续接；出口按节点动态挑"
+  },
+  "h_192": {
+   "mode": "tunnel",
+   "hosts": [
+    "192.151.150.154"
+   ],
+   "tested": "2026-12-25 真机实测：直连 53KB/s，美国-Pro直连-07 154KB/s（CCTV-8K）"
+  },
+  "h_107": {
+   "mode": "direct",
+   "hosts": [
+    "107.150.60.122"
+   ],
+   "tested": "复核：清单在、分片一律 404（末片也 404，换路径无效），是上游缺片不是出口问题——走节点救不了，直连少一跳"
   }
  }
 }

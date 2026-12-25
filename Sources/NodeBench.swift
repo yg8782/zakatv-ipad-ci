@@ -48,7 +48,9 @@ final class NodeBenchModel: ObservableObject {
         var seconds: Double = 0
         var bestFirst: Double? = nil
         var listOK = 0        // 清单拿到过（200/206）
-        var denied = 0        // 403 / 407
+        var denied = 0        // 403：面板按来源 IP 拒（换出口能救）
+        var noSub = 0         // 407：账号没订这个频道 / 单连接槽位被占（换出口救不了）
+        var gone = 0          // 404/410：清单在、分片被上游删了（取错片或真缺片）
         var touched = 0       // 连上并回了 HTTP 头
 
         var avgFirst: Double? { firstN > 0 ? firstSum / Double(firstN) : nil }
@@ -114,7 +116,7 @@ final class NodeBenchModel: ObservableObject {
         var agg = RunResult()
         agg.total = 1
         let t0 = Date()
-        let r: (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int)
+        let r: Tunnel.BenchStat
         if let n = node {
             r = Tunnel.shared.benchVia(n, host: target.host, port: target.port,
                                        path: target.path, budget: budget)
@@ -125,6 +127,8 @@ final class NodeBenchModel: ObservableObject {
         let dt = max(0.2, Date().timeIntervalSince(t0))
         agg.listOK = r.listOK
         agg.denied = r.denied
+        agg.noSub = r.noSub
+        agg.gone = r.gone
         if r.code != 0 { agg.touched = 1 }
         agg.bytes = r.bytes
         agg.seconds = dt
@@ -135,6 +139,24 @@ final class NodeBenchModel: ObservableObject {
             }
         }
         return agg
+    }
+
+    /// 两次测量合并（复测用）：任一成功就算成功，字节/耗时累加，错误分类累加。
+    static func merge(_ a: RunResult, _ b: RunResult) -> RunResult {
+        var m = a
+        m.ok += b.ok
+        m.total += b.total
+        m.bytes += b.bytes
+        m.seconds += b.seconds
+        m.firstSum += b.firstSum
+        m.firstN += b.firstN
+        m.listOK += b.listOK
+        m.denied += b.denied
+        m.noSub += b.noSub
+        m.gone += b.gone
+        m.touched += b.touched
+        if let f = b.bestFirst { m.bestFirst = min(m.bestFirst ?? f, f) }
+        return m
     }
 
     /// 一种走法打一批台（同一台机器的主机组）。
@@ -162,17 +184,30 @@ final class NodeBenchModel: ObservableObject {
 
     // MARK: - 判定
 
-    /// 一台主机到底怎么走。返回：说明文字 / 选中的节点 / 要不要强行走隧道。
+    /// 一台主机到底怎么走。
     ///
+    /// `picked` 就是「最优节点」那一列要显示的东西 —— 以前表格自己另算一次最优，
+    /// 排序口径和 decide 不同（一个按 usable→ok→吞吐差 40 才比首字节，一个按吞吐直接取 max），
+    /// 于是出现过「最优节点列写 新加坡-IEPL-Basic，结论列写走节点 hk3」这种自相矛盾。
+    /// 现在两边用同一个结果，报告不会再自己打自己。
+    struct Verdict {
+        var advice: String
+        var picked: (node: SsNode, r: RunResult)?
+        var pin: SsNode?
+        var forceTunnel: Bool
+        var dead: Bool
+    }
+
     /// 判据顺序（先看能不能看，再看谁更快）：
     ///   ① 直连够看、节点不够看 → 直连
     ///   ② 都够看 → 节点要快 25% 以上才值得多跳一次
-    ///   ③ 只有节点够看 → 走节点
-    ///   ④ 都不够看但节点拿到过数据 → 走节点（记下「太慢」）
-    ///   ⑤ 都拿不到、但清单通 / 回过 403 → 被面板拒，强行走节点（出口问题，不是源死）
-    ///   ⑥ 连清单都拿不到 → 源本身不通
-    static func decide(direct: RunResult, rows: [(node: SsNode, r: RunResult)])
-        -> (advice: String, node: SsNode?, forceTunnel: Bool) {
+    ///   ③ 只有节点够看 → 走节点（钉死这个节点）
+    ///   ④ 都不够看但拿到过数据 → 走节点（不钉，记「太慢」）
+    ///   ⑤ 403 → 面板按 IP 拒，强行走隧道（出口问题，不是源死）
+    ///   ⑥ 407 → 账号没订这频道 / 单连接槽位被占，换出口救不了
+    ///   ⑦ 404 → 清单在、分片被上游删了，源本身坏了
+    ///   ⑧ 连清单都拿不到 → 源不通
+    static func decide(direct: RunResult, rows: [(node: SsNode, r: RunResult)]) -> Verdict {
         var sorted = rows
         sorted.sort { a, b in
             if a.r.usable != b.r.usable { return a.r.usable }
@@ -181,35 +216,50 @@ final class NodeBenchModel: ObservableObject {
             return (a.r.avgFirst ?? 9) < (b.r.avgFirst ?? 9)
         }
         let best = sorted.first
+        // 表格显示用：优先「能看的最快」，没有就「拿到过数据最快的」，再没有就空
+        let usable = sorted.filter { $0.r.usable }
+        let any = sorted.filter { $0.r.ok > 0 }
+        let display = usable.max(by: { $0.r.kBps < $1.r.kBps }) ?? any.max(by: { $0.r.kBps < $1.r.kBps })
         let dUse = direct.usable
         let nUse = best?.r.usable ?? false
 
-        if dUse && !nUse { return ("直连（节点没更快，少一跳）", nil, false) }
+        if dUse && !nUse { return Verdict(advice: "直连（节点没更快，少一跳）", picked: display, pin: nil, forceTunnel: false, dead: false) }
         if dUse && nUse, let b = best {
             if b.r.ok > direct.ok || b.r.kBps > direct.kBps * 1.25 {
-                return ("走节点 \(b.node.label)", b.node, true)
+                return Verdict(advice: "走节点 \(b.node.label)", picked: (b.node, b.r), pin: b.node, forceTunnel: true, dead: false)
             }
-            return ("直连（节点没更快，少一跳）", nil, false)
+            return Verdict(advice: "直连（节点没更快，少一跳）", picked: display, pin: nil, forceTunnel: false, dead: false)
         }
         if !dUse && nUse, let b = best {
-            return ("走节点 \(b.node.label)", b.node, true)
+            return Verdict(advice: "走节点 \(b.node.label)", picked: (b.node, b.r), pin: b.node, forceTunnel: true, dead: false)
         }
         if let b = best, b.r.ok > 0 {
             // 拿到了但太慢（<80KB/s）：**不钉死这个节点**。
-            // 钉死等于把整区绑在一条根本不够看的线路上；而且这种数字多半是当刻抖动，
+            // 钉死等于把这台主机绑在一条根本不够看的线路上；而且这种数字多半是当刻抖动，
             // 钉上去下次还认它。正确做法：隧道照走（出口还是要换），节点交给通道层动态挑。
-            return ("走节点（\(b.node.label) 只拿到 \(Int(b.r.kBps))KB/s，太慢不钉死）", nil, true)
+            return Verdict(advice: "走节点（\(b.node.label) 只拿到 \(Int(b.r.kBps))KB/s，太慢不钉死）",
+                           picked: (b.node, b.r), pin: nil, forceTunnel: true, dead: false)
         }
-        // 一个字节都没拿到：分清「被面板拒」和「源真死」
-        let refused = direct.denied > 0 || direct.listOK > 0
-            || sorted.contains(where: { $0.r.denied > 0 || $0.r.listOK > 0 })
-        if refused {
-            return ("被面板拒（清单通但分片 403），已强制走节点", nil, true)
+        // 一个字节都没拿到：分清「面板按 IP 拒」「账号没订」「上游缺片」「源真死」
+        if direct.denied > 0 || sorted.contains(where: { $0.r.denied > 0 }) {
+            return Verdict(advice: "被面板拒（清单通但分片 403），已强制走节点",
+                           picked: display, pin: nil, forceTunnel: true, dead: false)
+        }
+        if direct.noSub > 0 || sorted.contains(where: { $0.r.noSub > 0 }) {
+            // 407 是账号层的事（没订这频道 / max_connections 被占），换出口白搭。
+            return Verdict(advice: "407（账号没订这频道 / 槽位被占），换出口救不了",
+                           picked: display, pin: nil, forceTunnel: false, dead: true)
+        }
+        if direct.gone > 0 || sorted.contains(where: { $0.r.gone > 0 }) {
+            return Verdict(advice: "清单通·分片 404（上游缺片），源本身坏了",
+                           picked: display, pin: nil, forceTunnel: false, dead: true)
         }
         if direct.touched > 0 || sorted.contains(where: { $0.r.touched > 0 }) {
-            return ("连上了但一个字节没给，源本身可能死了", nil, false)
+            return Verdict(advice: "连上了但一个字节没给，源本身可能死了",
+                           picked: display, pin: nil, forceTunnel: false, dead: true)
         }
-        return ("两样都拿不到数据（这台源本身可能死了）", nil, false)
+        return Verdict(advice: "两样都拿不到数据（复测 \(max(1, direct.total)) 次仍无数据，源本身可能死了）",
+                       picked: display, pin: nil, forceTunnel: false, dead: true)
     }
 
     // MARK: - 开始
@@ -253,7 +303,17 @@ final class NodeBenchModel: ObservableObject {
                 var rowSets: [[(node: SsNode, r: RunResult)]] = []
 
                 guard let head = region.targets.first else { continue }
-                let d0 = Self.measure(nil, target: head, budget: 4.0)
+                // 一次 4 秒没数据 ≠ 源死：上游这会儿可能正好在换片、丢包、或被限频退避。
+                // 2026-12-25 的铁证：报告判「台湾频道 源本身可能死了」的那台，
+                // 换一分钟连测三次全 206/2MB。所以判死前**必须复测**，任一成功就以成功那次为准。
+                var d0 = Self.measure(nil, target: head, budget: 4.0)
+                if d0.ok == 0 {
+                    for _ in 0..<2 {
+                        Thread.sleep(forTimeInterval: 1.2)
+                        d0 = Self.merge(d0, Self.measure(nil, target: head, budget: 4.0))
+                        if d0.ok > 0 { break }
+                    }
+                }
                 directs.append(d0)
 
                 let box = NBBox([RunResult](repeating: RunResult(), count: nodes.count))
@@ -271,12 +331,28 @@ final class NodeBenchModel: ObservableObject {
                 }
                 grp.wait()
                 var headRows: [(node: SsNode, r: RunResult)] = zip(nodes, box.value).map { (node: $0.0, r: $0.1) }
-                headRows.sort { a, b in
-                    if a.r.usable != b.r.usable { return a.r.usable }
-                    if a.r.ok != b.r.ok { return a.r.ok > b.r.ok }
-                    if a.r.listOK != b.r.listOK { return a.r.listOK > b.r.listOK }
-                    if a.r.denied != b.r.denied { return a.r.denied < b.r.denied }
-                    return a.r.kBps > b.r.kBps
+                let sortRows: ([(node: SsNode, r: RunResult)]) -> [(node: SsNode, r: RunResult)] = { rows in
+                    var s = rows
+                    s.sort { a, b in
+                        if a.r.usable != b.r.usable { return a.r.usable }
+                        if a.r.ok != b.r.ok { return a.r.ok > b.r.ok }
+                        if a.r.listOK != b.r.listOK { return a.r.listOK > b.r.listOK }
+                        if a.r.denied != b.r.denied { return a.r.denied < b.r.denied }
+                        return a.r.kBps > b.r.kBps
+                    }
+                    return s
+                }
+                headRows = sortRows(headRows)
+
+                // 直连和全部节点都没拿到数据时，再给「节点里的前三名」各补一次：
+                // 单次抖动不能让整台源被判成「两样都拿不到」。
+                if d0.ok == 0, !headRows.contains(where: { $0.r.ok > 0 }) {
+                    for i in 0..<min(3, headRows.count) {
+                        Thread.sleep(forTimeInterval: 1.0)
+                        let again = Self.measure(headRows[i].node, target: head, budget: 4.0)
+                        headRows[i].r = Self.merge(headRows[i].r, again)
+                    }
+                    headRows = sortRows(headRows)
                 }
                 rowSets.append(headRows)
 
@@ -286,7 +362,10 @@ final class NodeBenchModel: ObservableObject {
                     await MainActor.run {
                         me.progress = "[\(ri + 1)/\(regions.count)] \(region.name) · 第 \(ti + 2) 台 × 前 8 个节点"
                     }
-                    let dd = Self.measure(nil, target: t, budget: 4.0)
+                    let dd0 = Self.measure(nil, target: t, budget: 4.0)
+                    // 同样：判死前补一次，别让一台源抖一下就把这台主机判成「不通」
+                    let dd: RunResult = dd0.ok > 0 ? dd0
+                        : Self.merge(dd0, Self.measure(nil, target: t, budget: 4.0))
                     let tbox = NBBox([RunResult](repeating: RunResult(), count: top.count))
                     let tlock = NSLock()
                     let tgrp = DispatchGroup()
@@ -334,14 +413,11 @@ final class NodeBenchModel: ObservableObject {
                     let direct = i < item.direct.count ? item.direct[i] : RunResult()
                     let rows = i < item.rows.count ? item.rows[i] : []
                     let d = Self.decide(direct: direct, rows: rows)
-                    let usableRows = rows.filter { $0.r.usable }
-                    let anyRows = rows.filter { $0.r.ok > 0 }
-                    let best: (node: SsNode, r: RunResult)? =
-                        usableRows.isEmpty ? anyRows.max(by: { $0.r.kBps < $1.r.kBps })
-                                           : usableRows.max(by: { $0.r.kBps < $1.r.kBps })
-
+                    // 表格「最优节点」列直接用 decide 选中的那一个 —— 两边各算一次会出现
+                    // 「最优列写新加坡-IEPL-Basic、结论列写走节点 hk3」这种自相矛盾。
+                    let shown = d.picked
                     lines.append(Self.pad(t.label, 14) + Self.pad(Self.cell(direct), 22)
-                                 + Self.pad(best.map { "\($0.node.label) \(Self.cell($0.r))" } ?? "—", 30)
+                                 + Self.pad(shown.map { "\($0.node.label) \(Self.cell($0.r))" } ?? "—", 30)
                                  + d.advice)
                     routeLines.append("\(region.key) · \(t.host) = " + d.advice)
 
@@ -349,11 +425,11 @@ final class NodeBenchModel: ObservableObject {
                     // 欧美区里 31.43/88.212 直连就通、2k/primep2 直连必 403，
                     // 一个区一个结论会把这两种台拧成同一种走法，必有一半是错的。
                     let h = t.host.lowercased()
-                    if let n = d.node {
+                    if let n = d.pin {
                         Tunnel.shared.forceHost(h)
                         UserDefaults.standard.set(n.label, forKey: "node.host.best.\(h)")
                         nodeCount += 1
-                    } else if d.forceTunnel {
+                    } else if d.forceTunnel, !d.dead {
                         Tunnel.shared.forceHost(h)
                         UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
                         nodeCount += 1
@@ -365,6 +441,9 @@ final class NodeBenchModel: ObservableObject {
                         deadCount += 1
                     }
                     UserDefaults.standard.set(d.advice, forKey: "node.host.advice.\(h)")
+                    // 这台主机本轮在真机上测过了：站点下发的按主机规则要给它让路
+                    // （优先级是本机实测 > 站点 zone_routes，不然每次启动都被下发覆盖回去）
+                    UserDefaults.standard.set(Date(), forKey: "node.bench.host.\(h)")
                 }
 
                 // 区级兜底（老逻辑还按区查，写真机上最优的那个标签）
@@ -430,10 +509,13 @@ final class NodeBenchModel: ObservableObject {
         return String(format: "%.0f KB/s", r.kBps)
     }
 
-    /// 一格结果：分清「通」「被拒」「清单通但分片断」「死」——这是以前最大的误判来源。
+    /// 一格结果：分清「通」「403 被拒」「407 没订」「404 缺片」「清单通但分片断」「死」
+    /// —— 这是以前最大的误判来源：把 404（上游缺片）和 403（面板按 IP 拒）混成一种。
     static func cell(_ r: RunResult) -> String {
         if r.ok > 0 { return "\(r.ok)/\(r.total) " + rate(r) }
-        if r.denied > 0 { return "\(r.ok)/\(r.total) 被拒\(r.denied)次" }
+        if r.denied > 0 { return "\(r.ok)/\(r.total) 403×\(r.denied)" }
+        if r.noSub > 0 { return "\(r.ok)/\(r.total) 407×\(r.noSub)" }
+        if r.gone > 0 { return "\(r.ok)/\(r.total) 分片404×\(r.gone)" }
         if r.listOK > 0 { return "\(r.ok)/\(r.total) 清单通·分片断" }
         return "\(r.ok)/\(r.total) —"
     }

@@ -195,15 +195,27 @@ enum AppConfig {
             // 本机测过的区不动：实测 > 下发
             if UserDefaults.standard.object(forKey: "node.bench.at.\(key)") != nil { continue }
             let r = route.lowercased()
+            // 再逐台主机核一次：体检也按主机写了时间戳（node.bench.host.<host>），
+            // 那台在真机上测过就听真机的，站点只补「本机没测过的」。
+            // 不然按主机下发的规则会在每次启动时把用户自己的体检结果盖回去。
+            let hosts = defaultHosts(forRegion: key).filter {
+                UserDefaults.standard.object(forKey: "node.bench.host.\($0)") == nil
+            }
+            guard !hosts.isEmpty else { continue }
             if r == "direct" {
-                let hosts = defaultHosts(forRegion: key)
-                guard !hosts.isEmpty else { continue }
                 for h in hosts { Tunnel.shared.releaseHost(h) }
+            } else if r == "tunnel" {
+                // 只换出口、**不钉节点**：面板按来源 IP 拒分片时用这条
+                //（2k 那种单连接账号，钉死一个节点反而会把槽位撞满）。
+                for h in hosts {
+                    Tunnel.shared.forceHost(h)
+                    UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
+                }
             } else if r.hasPrefix("node:") {
                 let label = String(route.dropFirst(5))
                 guard !label.isEmpty else { continue }
                 UserDefaults.standard.set(label, forKey: "node.best.\(key)")
-                for h in defaultHosts(forRegion: key) {
+                for h in hosts {
                     Tunnel.shared.forceHost(h)
                     // 主机级也写一份：bestNodeLabel 第一优先查这个，
                     // 否则「台湾新闻」这类非成人区（regionKey 返回 nil）就查不到下发的结论。
