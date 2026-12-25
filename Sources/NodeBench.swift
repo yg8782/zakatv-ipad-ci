@@ -268,7 +268,7 @@ final class NodeBenchModel: ObservableObject {
                     }
                 }
                 grp.wait()
-                var headRows = zip(nodes, box.value).map { (node: $0.0, r: $0.1) }
+                var headRows: [(node: SsNode, r: RunResult)] = zip(nodes, box.value).map { (node: $0.0, r: $0.1) }
                 headRows.sort { a, b in
                     if a.r.usable != b.r.usable { return a.r.usable }
                     if a.r.ok != b.r.ok { return a.r.ok > b.r.ok }
@@ -300,7 +300,9 @@ final class NodeBenchModel: ObservableObject {
                     }
                     tgrp.wait()
                     directs.append(dd)
-                    rowSets.append(zip(top.map { $0.node }, tbox.value).map { (node: $0.0, r: $0.1) })
+                    let tRows: [(node: SsNode, r: RunResult)] =
+                        zip(top.map { $0.node }, tbox.value).map { (node: $0.0, r: $0.1) }
+                    rowSets.append(tRows)
                 }
 
                 perRegion.append((region: region, direct: directs, rows: rowSets))
