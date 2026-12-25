@@ -51,6 +51,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showLists = true
     @State private var showSettings = false
+    @State private var showDiag = false
     @State private var passAsk: GroupDTO? = nil
     @State private var passWrong = false
 
@@ -92,6 +93,13 @@ struct RootView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(store: store)
+        }
+        // 自检别再藏进设置里兜圈子：播放区右上角一颗按钮直接开。
+        .onReceive(NotificationCenter.default.publisher(for: .zakaShowDiag)) { _ in
+            showDiag = true
+        }
+        .sheet(isPresented: $showDiag) {
+            SelfCheckSheet(store: store)
         }
         // 回到前台就对一次线上清单：以前只在启动拉一次，App 一直挂着不退出，
         // 线上发了新分区也永远看不到（这就是「没看见新开的区」的根因）。
@@ -476,6 +484,19 @@ struct PlayerPane: View {
                             .foregroundColor(.white.opacity(0.6))
                             .lineLimit(1)
                         Spacer()
+                        Button {
+                            // 磁力片播不出来时，用户第一件事就是找「到底卡在哪」。
+                            // 自检入口必须在主界面上，不能只在设置第二屏。
+                            NotificationCenter.default.post(name: .zakaShowDiag, object: nil)
+                        } label: {
+                            Image(systemName: "stethoscope")
+                                .font(.system(size: 17))
+                                .foregroundColor(.white)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
                         Button { withAnimation(.easeInOut(duration: 0.18)) { showLists.toggle() } } label: {
                             Image(systemName: showLists
                                   ? "sidebar.left"
@@ -1025,5 +1046,112 @@ struct PasswordSheet: View {
             }
         }
         .padding(28)
+    }
+}
+
+// MARK: - 自检（主界面就能开到）
+
+extension Notification.Name {
+    static let zakaShowDiag = Notification.Name("zaka.showDiag")
+}
+
+/// 磁力片播不出来时，第一件事就是看「到底卡在哪」。
+/// 以前这个入口只在设置第二屏，用户找不到就等于没有 —— 直接放到播放区右上角。
+struct SelfCheckSheet: View {
+    @ObservedObject var store: LiveStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var out: [String] = []
+    @State private var busy = false
+    @State private var copied = false
+    @State private var log = ""
+    @State private var stat = ""
+    @State private var free = ""
+
+    private func firstMagnetHash() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("vmg:") else { continue }
+                    let h = String(u.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+                    if h.count == 40 { return h }
+                }
+            }
+        }
+        return nil
+    }
+
+    private func refresh() {
+        stat = MagnetEngine.shared.engineStat()
+        free = MagnetEngine.shared.diskFreeText()
+        log = Diag.shared.dump()
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 10) {
+                Group {
+                    Text(Diag.shared.versionLine)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("磁力引擎：\(stat.isEmpty ? "…" : stat)")
+                        .font(.system(size: 11, design: .monospaced))
+                    Text("缓存盘可用：\(free.isEmpty ? "…" : free)  ·  4K 一部约 7GB，空间不够会读不出字节")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+
+                HStack(spacing: 8) {
+                    Button(busy ? "自检中…" : "跑磁力自检") {
+                        guard !busy else { return }
+                        busy = true
+                        out = ["正在读取清单…"]
+                        Task { @MainActor in
+                            guard let ih = firstMagnetHash() else {
+                                out = ["清单里没找到磁力片"]
+                                busy = false
+                                return
+                            }
+                            out = ["开始自检 · \(ih.prefix(8))"]
+                            let lines = await MagnetEngine.shared.selfTest(ih, wait: 30)
+                            out = lines
+                            busy = false
+                            refresh()
+                        }
+                    }
+                    .disabled(busy)
+
+                    Button("刷新") { refresh() }
+                    Button(copied ? "已复制" : "复制") {
+                        UIPasteboard.general.string = (out.joined(separator: "\n") + "\n" + log)
+                        copied = true
+                    }
+                }
+                .font(.system(size: 13))
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !out.isEmpty {
+                            Text(out.joined(separator: "\n"))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(.green)
+                                .textSelection(.enabled)
+                            Divider()
+                        }
+                        Text(log)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(12)
+            .navigationTitle("自检")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .onAppear { refresh() }
+        }
     }
 }

@@ -809,7 +809,14 @@ final class LiveStore: ObservableObject {
                 // 大批能播的台就是这么被判死的（快探仍在，明确死源 1 秒内就跳）
                 // 网关入口实测 302+首字节约 2 秒：10 秒足够判这一轮，不必让用户盯黑屏等 15 秒
                 let budget: Double
-                if slowSet.contains(url) {
+                if url.contains("/bt/") {
+                    // 本机磁力片（中继 /bt/<infohash>）：
+                    // 元数据到了只代表「知道文件长什么样」，首片还得从 peer 真拉下来。
+                    // 4K 一片 1~4MB，国内做种的人少，几秒到几十秒都正常。
+                    // 以前沿用直播那条 4.5 秒预算 —— 真机日志里 07:37:27 就是这么判死的：
+                    // 「第 1 条没出画面（超时）→ 所有候选都不通」，而片源其实正在往里下。
+                    budget = attempt == 1 ? 40.0 : 25.0
+                } else if slowSet.contains(url) {
                     // 8K 这类高码率源首帧就是十几秒，预算给够再判
                     budget = attempt == 1 ? 16.0 : 12.0
                 } else if Net.isRaw(url) {

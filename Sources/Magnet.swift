@@ -68,6 +68,16 @@ final class MagnetEngine {
         return c.stat()
     }
 
+    /// 缓存盘可用空间。空间不足是「磁力片能拿元数据、但一个字节都读不出来」的最常见原因：
+    /// 4K 一部 7GB，库在写盘失败后会把整个任务标成「禁止下载」。
+    func diskFreeText() -> String {
+        guard let c = client else {
+            _ = ensureClient()
+            return client?.freeDisk() ?? "引擎未启动"
+        }
+        return c.freeDisk()
+    }
+
     private func magnetURL(_ ih: String) -> String {
         let tr = Self.trackers
             .map { "&tr=" + ($0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? $0) }
@@ -92,7 +102,7 @@ final class MagnetEngine {
         var reason = ""
         let t0 = Date()
         if let c = ensureClient() {
-            Diag.shared.add("磁力开始 \(key.prefix(8)) · 等片源（最多 \(Int(wait)) 秒）")
+            Diag.shared.add("磁力开始 \(key.prefix(8)) · 等片源（最多 \(Int(wait)) 秒）· 缓存盘可用 \(c.freeDisk())")
             // 等的时候每 1.5 秒把引擎状态打进日志：连了几个 peer、下了多少、元数据到没到。
             // 以前这里是一片空白，用户只能看到「正在连接 4K 片源…」然后失败，
             // 到底是没人做种、还是网络封了 BT，谁都看不出来。

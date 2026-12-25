@@ -672,3 +672,50 @@ TCP 通、SS 握手成功、目标零字节 —— 这种要占满 30 秒才换�
 
 89 首次启动做一次迁移：清掉 `node.bench.*` / `node.host.best.*` / `node.host.advice.*` / `node.best.*`
 和 `zaka.tunnel.hosts`（强制主机表），然后站点 `zone_routes` 重新落地。标记 `zaka.migrated.bench.v89`，只跑一次。
+
+## 1.10.40(91)：90 报告的复盘 —— 复测把好结论废掉了
+
+90 那份报告只有 2 台进配置、10 台写「复测 X/Y，不够稳」，问题不在源，在三处：
+
+1. **复测打错了台**（`NodeBench.start` ③）。`entries.first(where: { host == h })`
+   取的是「同一台主机在**第一个**区的代表台」：107.150.60.122 在辽宁是 `lnys.m3u8`、
+   在央视是另一条，结论若来自央视那条，复测却拿辽宁那条去打 → 0/3 → 不落地。
+   现在 `hostPick` 保存 `(verdict, box)`，胜出的那条连它的代表台一起带走，复测打同一条台。
+2. **吞吐被失败补测拖低**（`RunResult`）。`kBps = bytes / seconds`，而 `merge` 把
+   失败补测的 4 秒也加进 `seconds`：直连第一次 400KB/1 秒 + 补测超时 4 秒 = 400KB/5s = 80KB/s
+   → 卡在门槛上被判「不够看」，于是出现「直连 1/2 88KB/s」这种系统性低值。
+   现在单独 `okBytes` / `okSeconds`，只算拿到数据那几次。
+3. **复测把「自己打限频」当「源不稳」**。体检串行打 60 个节点，同一台主机几十次，
+   复测落在限频窗口里必回 403/407。现在 `again.denied/noSub > 0` 且首次够看 →
+   判「复测遇上游限频（自伤），按首次结果落地」；只有 404 / 空清单 / 超时才真判不稳。
+   复测前加 1.2 秒冷却。
+
+展示侧：合并结论会注明「按 <区>·<台> 那次」，因为结论里内嵌的数字来自胜出那台，
+不写明就会出现「直连 88 / 节点 282，结论写直连」的横读矛盾（90 报告辽宁卫视、CCTV-1）。
+KB/s 取整统一走 `kb()`（Int 截断 vs %.0f 四舍五入曾出现同一格 50/51）。
+
+### 回归口径（装 91 后按这个对）
+
+- 「复测 0/3」这类应大幅减少；剩下的应带具体原因（分片404 / 无数据 / 复测遇 403 按首次落地）
+- 辽宁卫视 / CCTV-1 这种跨区同主机的行，结论后应写清「按 央视·CCTV-3 那次」
+- 直连数字应明显回升（400KB/1 秒就该是 400KB/s，不再被补测的 4 秒摊薄）
+
+## 2026-12-25 23:2x · 4K新片/女优区全配封面（清单 v136/v137）+ 女优区全站重做 + 1.10.41(92)
+
+**封面**
+- 来源：磁力站 xxxclub.to 同一条目的封面（catalog.json / names_ih.json 的 poster），按 infohash 一一对应。
+- 落自建图床：`https://magnet-vault.web.zaka.live/covers/xc/<infohash>.jpg?v=<清单版本>`（CF 会缓存旧 404 兜底，必须带版本参数）。
+- 补齐：4K 系列缺 187 张、女优区缺 294 张，全部下到 `magnet-vault/covers/xc/` 并 rsync 到部署机。
+- 校验：4K 系列 1793/1793、女优区 428/428 全部 200 + image/jpeg。
+
+**清单 v136**：8 个 4K 系列区 1649 部 + 8 个女优区 144 部每条加 `cover` 字段（v135 拉到 1793 台时只有 4K 系列带，v136 统一带 ?v=）。
+**清单 v137**：8 个女优区按全站数据重做 —— 8 人共 428 部（Melissa 4→87 / Sophia 2→125 / Angel 14→51 / Jessi 10→9 / Lexi 3→40 / Savvy 26 / Amber 31 / Penny 59）。
+- 规则：names_ih.json（474 条全站按名）→ filter_solo.is_duo 只留独演 → 只 4K/1080P → 同片取最高 → 按发布日期倒序 → 每部带 cover。
+- 生成脚本 `vmgvod/gen_v137.py [版本号]`（读最新 sources.v*.json 做基线）。
+
+**增量同步**
+- `vmgvod/sync_actors.py [页数=30] [--deploy]`：抓 xxxclub 4K/1080P 分类最新页 → 命中 8 位女优且没见过的条目 → 取 magnet/infohash/poster → 合并 names_ih.json → 补封面 → 生成下一版清单（--deploy 直接上线）。
+
+**App 1.10.41(92)**（提交 ae10aa1e / 7a137fb）
+- ChannelDTO 加 `cover`（缺字段不崩）；ChannelRow 有封面时左侧 60×80 缩略图 + 片名两行 + note 一行。
+- 磁力边下边播引擎接线：Magnet.swift + Relay /bt/<infohash>；build-ipa / build-intel 两条流水线都加「装 Go → 编磁力引擎库（gomobile bind TorrentKit.xcframework）」。

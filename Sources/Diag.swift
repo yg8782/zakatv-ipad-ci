@@ -16,7 +16,7 @@ final class Diag {
     var versionLine: String {
         let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "ZakaTV iPad \(v) (\(b))"
+        return "ZakaTV iPad \(v) (\(b)) · b94"
     }
 
     func add(_ s: String) {

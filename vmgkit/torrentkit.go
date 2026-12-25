@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/storage"
 )
 
 var (
@@ -52,10 +56,73 @@ func initClient(dir string) (*torrent.Client, error) {
 		// 放宽到 80 路半开 40，找人的速度明显快一档。
 		cfg.EstablishedConnsPerTorrent = 80
 		cfg.HalfOpenConnsPerTorrent = 40
+		// **必须显式指定存储，别用默认的 mmap**
+		//
+		// 真机日志（1.10.42(93)，07:37:28）：
+		//   磁力读流出错 2fabfd12 off=0：torrent data downloading disabled
+		// 这句不是网络错误。anacrolix 在「往磁盘写一个 piece 失败」时会调用
+		// disallowDataDownloadLocked()，把整个任务标成「禁止下载」，
+		// 之后 Reader 每次等数据都会直接返回这个错误 —— 一个字节都进不来。
+		// 默认存储给文件建 mmap，4K 片是 7GB 稀疏文件：ftruncate 先成功、
+		// 真写页的时候空间不够才失败，于是「能拿到元数据、能做种、但永远读不出字节」。
+		// 换成普通 read/write（DisableMmap），写失败至少是一个明确错误，不会连带废掉整个任务。
+		cfg.DefaultStorage = storage.NewFileOpts(storage.NewFileClientOpts{
+			ClientBaseDir: dir,
+			DisableMmap:   true,
+		})
+		// 上次退出的残留文件一律清掉：我们从不续传，留着只占空间。
+		// 一部 4K 7GB，看两三部不删就把 iPad 塞满了，塞满之后就是上面那条「下载被禁用」。
+		pruneCache(dir)
 		clientDir = dir
 		client, clientErr = torrent.NewClient(cfg)
 	})
 	return client, clientErr
+}
+
+// pruneCache 清空缓存目录里的残留（只在启动时调，此时没有任何活动任务）。
+func pruneCache(dir string) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+	}
+}
+
+// freeBytes 当前缓存目录所在的剩余空间（字节）。拿不到就返回 -1。
+func freeBytes(dir string) int64 {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return -1
+	}
+	return int64(st.Bavail) * int64(st.Bsize)
+}
+
+// human 把字节数说成人话（1.2GB / 780MB）。
+func human(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1fGB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.0fMB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.0fKB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}
+
+// FreeDisk 缓存目录可用空间，自检页显示用。
+func (c *Client) FreeDisk() string {
+	if clientDir == "" {
+		return "未知"
+	}
+	f := freeBytes(clientDir)
+	if f < 0 {
+		return "未知"
+	}
+	return human(f)
 }
 
 // Client 让 Swift 侧启动一次磁力引擎。
@@ -107,9 +174,10 @@ type Stream struct {
 	t       *torrent.Torrent
 	f       *torrent.File
 	r       torrent.Reader
-	mu      sync.Mutex
-	closed  bool
-	lastErr string
+	mu        sync.Mutex
+	closed    bool
+	lastErr   string
+	recovered bool
 }
 
 // 把首尾各几片提到最高优先级：MP4 的 moov 索引常挂在文件尾部，
@@ -167,6 +235,15 @@ func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 
 	primePieces(t)
 
+	// 空间不够就别开始。7GB 的 4K 在只剩 3GB 的设备上写进去会一路失败，
+	// 最终表现是「元数据有了、画面永远不出来」——用户根本看不出是空间问题。
+	// 留 1GB 余量给索引和碎片。
+	if free := freeBytes(clientDir); free > 0 && free < bestLen+(1<<30) {
+		t.Drop()
+		clearLast(t)
+		return nil, fmt.Errorf("iPad 空间不够：这部片 %s，缓存盘只剩 %s —— 清点空间再试", human(bestLen), human(free))
+	}
+
 	r := best.NewReader()
 	r.SetReadahead(8 << 20)
 
@@ -216,9 +293,21 @@ func (s *Stream) Read(off int64, n int) []byte {
 	}
 	buf := make([]byte, n)
 	got, err := io.ReadFull(s.r, buf)
+	// 「torrent data downloading disabled」= 库因为一次写盘失败把整个任务标成禁止下载。
+	// 以前遇到这个就一路死到底（真机日志 07:37:28 就是这句），用户看到的是永远转圈。
+	// 现在打开下载许可、把首尾片重新提优先级，原地再读一次。
+	if err != nil && strings.Contains(err.Error(), "downloading disabled") {
+		s.t.AllowDataDownload()
+		primePieces(s.t)
+		if _, e2 := s.r.Seek(off, io.SeekStart); e2 == nil {
+			got, err = io.ReadFull(s.r, buf)
+			s.recovered = true
+			s.lastErr = "写盘失败后已自动恢复下载"
+		}
+	}
 	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
 		s.lastErr = err.Error()
-	} else {
+	} else if !s.recovered {
 		s.lastErr = ""
 	}
 	return buf[:got]
@@ -242,6 +331,20 @@ func (s *Stream) Close() {
 	}
 	if s.t != nil {
 		clearLast(s.t)
+		rel := ""
+		if s.f != nil {
+			rel = s.f.Path()
+		}
 		s.t.Drop()
+		// 切走的片立刻删掉数据。以前 Drop 只停任务、文件全留在缓存里，
+		// 4K 一部 7GB，看两三部就把 iPad 塞满，塞满之后所有磁力片都变成
+		// 「torrent data downloading disabled」——一个字节都读不出来。
+		if rel != "" && clientDir != "" {
+			p := filepath.Join(clientDir, rel)
+			_ = os.Remove(p + ".part")
+			_ = os.Remove(p)
+			// 顺带收掉空的种子目录（file 存储是按种子名分目录的）
+			_ = os.Remove(filepath.Dir(p))
+		}
 	}
 }
