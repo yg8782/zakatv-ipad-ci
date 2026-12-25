@@ -1208,10 +1208,10 @@ final class PlaylistRelay {
                 let hb = Data(tHost.utf8)
                 tg.append(UInt8(hb.count)); tg.append(hb)
                 tg.append(UInt8(tPort >> 8)); tg.append(UInt8(tPort & 0xff))
-                let w = SsWriter(password: SsPool.password)
+                let w = SsWriter(password: nd.password)
                 guard SsIO.writeAll(c, w.handshake(tg)) else { close(c); return nil }
                 writer = w
-                reader = SsReader(password: SsPool.password)
+                reader = SsReader(password: nd.password)
             } else {
                 conn = SsIO.connect(tHost, tPort, timeout: 6.0)
                 guard let c = conn else { return nil }

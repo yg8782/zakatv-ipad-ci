@@ -680,6 +680,9 @@ struct SettingsSheet: View {
     @State private var fastBad = 0
     @State private var showEmpty = Prefs.showEmptyChannels
     @State private var autoBest = Prefs.autoBest
+    @State private var subText = ""
+    @State private var subMsg = ""
+    @State private var subRunning = false
 
     var body: some View {
         NavigationView {
@@ -721,6 +724,40 @@ struct SettingsSheet: View {
                             remoteMsg = "正在检查…"
                             remoteMsg = await store.syncPlaylist(force: true)
                         }
+                    }
+                }
+
+                Section("订阅节点（把你机场的全部节点加进来）") {
+                    Text("粘机场订阅链接（或直接粘 ss:// 列表）。导进来的节点跟内置这 \(SsPool.builtin.count) 个一起体检、一起走隧道，节点变了再导一次就行，不用重装。只收 Shadowsocks + chacha20-ietf-poly1305，其它协议隧道连不上，会如实跳过去。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    TextField("https://…/sub?token=…", text: $subText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 12))
+                    Button(subRunning ? "导入中…" : "导入订阅") {
+                        subRunning = true
+                        subMsg = ""
+                        SubImport.pull(subText) { msg in
+                            subMsg = msg
+                            subRunning = false
+                        }
+                    }
+                    .disabled(subRunning)
+                    HStack {
+                        Text("已导入")
+                        Spacer()
+                        Text("\(SubImport.items.count) 个").foregroundColor(.secondary)
+                    }
+                    if !subMsg.isEmpty {
+                        Text(subMsg).font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    if !SubImport.items.isEmpty {
+                        Button("清空导入的节点") {
+                            SubImport.clear()
+                            subMsg = "已清空，回到内置 \(SsPool.builtin.count) 个"
+                        }
+                        .foregroundColor(.red)
                     }
                 }
 

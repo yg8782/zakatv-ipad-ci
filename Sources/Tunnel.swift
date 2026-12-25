@@ -12,13 +12,17 @@ struct SsNode {
     let host: String
     let port: UInt16
     let label: String
+    /// 这个节点自己的密码：内置 9 个共用机房账号；订阅导入的节点按 ss:// 里自带的密码走。
+    var password: String = SsPool.password
 }
 
 enum SsPool {
     static let password = "bba532be-4cb6-4dfd-9d10-4035335e8532"
     static let method = "chacha20-ietf-poly1305"
 
-    static let nodes: [SsNode] = [
+    /// 内置那 9 个节点（同一个机房账号）。体检 / 挑顺序用的是 `nodes`：
+    /// 内置 + 用户订阅导入的全部节点。
+    static let builtin: [SsNode] = [
         SsNode(host: "tw03.network-cdn-gw-yd.net", port: 46613, label: "台湾3"),
         SsNode(host: "tw02.network-cdn-gw-yd.net", port: 46612, label: "台湾2"),
         SsNode(host: "tw04.network-cdn-gw-yd.net", port: 46614, label: "台湾4"),
@@ -29,6 +33,9 @@ enum SsPool {
         SsNode(host: "jp01.network-cdn-gw-yd.net", port: 48821, label: "日本1"),
         SsNode(host: "usp01.network-cdn-gw-yd.net", port: 44416, label: "美国1"),
     ]
+
+    /// 真正参与体检 / 走隧道的节点表 = 内置 9 个 + 订阅导入的（见 SubImport）。
+    static var nodes: [SsNode] { builtin + SubImport.nodes }
 
     /// 按目标主机挑节点顺序（2026-12-24 逐节点实测，同一片记 bytes / 秒）。
     ///
@@ -373,8 +380,8 @@ final class Tunnel {
         let hb = Data(host.utf8)
         target.append(UInt8(hb.count)); target.append(hb)
         target.append(0); target.append(80)
-        let w = SsWriter(password: SsPool.password)
-        let rd = SsReader(password: SsPool.password)
+        let w = SsWriter(password: node.password)
+        let rd = SsReader(password: node.password)
         guard SsIO.writeAll(conn, w.handshake(target)) else { return nil }
         let req = "GET /cdn-cgi/trace HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n\r\n"
         guard SsIO.writeAll(conn, w.encode(Data(req.utf8))) else { return nil }
@@ -700,7 +707,7 @@ final class Tunnel {
         target.append(UInt8(hb.count)); target.append(hb)
         target.append(UInt8(port >> 8)); target.append(UInt8(port & 0xff))
 
-        let writer = SsWriter(password: SsPool.password)
+        let writer = SsWriter(password: node.password)
         guard SsIO.writeAll(conn, writer.handshake(target)) else { return (0, [:], Data(), nil) }
         var req = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n"
             + "Accept: */*\r\nConnection: close\r\n"
@@ -709,7 +716,7 @@ final class Tunnel {
         guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return (0, [:], Data(), nil) }
 
         SsIO.setReadTimeout(conn, Int(max(2.0, budget)))
-        let reader = SsReader(password: SsPool.password)
+        let reader = SsReader(password: node.password)
         var buf = Data()
         var first: Double?
         while Date().timeIntervalSince(base) < budget {
@@ -796,7 +803,7 @@ final class Tunnel {
         target.append(UInt8(hb.count)); target.append(hb)
         target.append(0); target.append(80)
 
-        let writer = SsWriter(password: SsPool.password)
+        let writer = SsWriter(password: node.password)
         guard SsIO.writeAll(conn, writer.handshake(target)) else { return nil }
         let req = "GET /generate_204 HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n\r\n"
         guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return nil }
@@ -893,8 +900,8 @@ final class Tunnel {
             }
 
             SsIO.setReadTimeout(conn, 30)
-            let w = SsWriter(password: SsPool.password)
-            let r = SsReader(password: SsPool.password)
+            let w = SsWriter(password: node.password)
+            let r = SsReader(password: node.password)
             guard SsIO.writeAll(conn, w.handshake(target)) else {
                 close(conn)
                 lock.lock(); badUntil[node.label] = Date().addingTimeInterval(120); lock.unlock()
