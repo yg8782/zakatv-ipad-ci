@@ -762,10 +762,10 @@ struct SettingsSheet: View {
                 }
 
                 Section("节点体检 / 节点自检（按区测全部节点）") {
-                    Text("把 App 里这 \(SsPool.nodes.count) 个隧道节点（台湾 1~5 / 香港 1·3 / 日本 1 / 美国 1）逐个拿去打「欧美成人」和「台湾成人」两区的真实源（每区 3 台），一路跟到真分片，看谁真能拿到数据，然后按区自动匹配最优节点。不看延迟——亚洲出口延迟再低，欧美源也是 403。")
+                    Text("清单里每个区都测一遍：每区挑最多 2 台代表台，**同一台源**分别用「直连」和「这 \(SsPool.nodes.count) 个节点」各打一次，一路跟到真分片（302 → m3u8 → 分片），看谁真拿到数据——不看延迟。每个区各自比出「直连还是走哪个节点」，测完自动落地（切台立刻生效）。所以它同时告诉你：哪个区直连就够、哪个区非走节点不可。")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
-                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（约 1~3 分钟，耗几十 MB）") {
+                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（全部区 × 直连 + \(SsPool.nodes.count) 个节点，约 2~5 分钟）") {
                         nb.start(playlist: store.playlist)
                     }
                     .disabled(nb.running)

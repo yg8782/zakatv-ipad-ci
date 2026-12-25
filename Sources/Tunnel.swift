@@ -655,6 +655,20 @@ final class Tunnel {
     /// （master 会再取一层变体，≤2 跳）→ 最后返回的是**分片**的 code/bytes，不是清单的。
     func benchVia(_ node: SsNode, host: String, port: UInt16, path: String,
                   budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int) {
+        benchWalk(node, host: host, port: port, path: path, budget: budget)
+    }
+
+    /// 同一个区、同一台源，**直连**打一遍（结果拿来和每个节点对照：
+    /// 才知道这个区到底是直连流畅、还是非走节点不可）。
+    func benchDirect(host: String, port: UInt16, path: String,
+                     budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int) {
+        benchWalk(nil, host: host, port: port, path: path, budget: budget)
+    }
+
+    /// 体检主循环：跟 302 → 遇 m3u8 取真分片 → 返回**分片**的 code/bytes。
+    /// node == nil 走直连，其它走这条 SS 隧道；两条路用的是同一套判据。
+    private func benchWalk(_ node: SsNode?, host: String, port: UInt16, path: String,
+                           budget: Double) -> (first: Double?, bytes: Int, code: Int) {
         let t0 = Date()
         var host = host
         var port = port
@@ -694,34 +708,48 @@ final class Tunnel {
 
     /// 体检的一次 HTTP 往返：穿节点发一条 GET，读满 budget 或对端关连接。
     /// 返回状态码 / 头 / body / 首字节耗时（**相对 base**，这样多跳累计才是真实首字节）。
-    private func benchOnce(_ node: SsNode, host: String, port: UInt16, path: String,
+    /// node == nil 就是**直连**（体检要拿「同一个源：直连 vs 各节点」做对照）。
+    private func benchOnce(_ node: SsNode?, host: String, port: UInt16, path: String,
                            wantRange: Bool, budget: Double, base: Date)
         -> (code: Int, headers: [String: String], body: Data, first: Double?) {
-        var fd = SsIO.connect(node.host, node.port, timeout: 2.5)
-        if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 2.5) }
+        var fd: Int32?
+        var writer: SsWriter?
+        var reader: SsReader?
+
+        if let n = node {
+            fd = SsIO.connect(n.host, n.port, timeout: 2.5)
+            if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, n.port, timeout: 2.5) }
+            guard let c = fd else { return (0, [:], Data(), nil) }
+            SsIO.setNoSigPipe(c)
+            var target = Data([3])
+            let hb = Data(host.utf8)
+            target.append(UInt8(hb.count)); target.append(hb)
+            target.append(UInt8(port >> 8)); target.append(UInt8(port & 0xff))
+            let w = SsWriter(password: n.password)
+            guard SsIO.writeAll(c, w.handshake(target)) else { close(c); return (0, [:], Data(), nil) }
+            writer = w
+            reader = SsReader(password: n.password)
+        } else {
+            fd = SsIO.connect(host, port, timeout: 2.5)
+            guard let c = fd else { return (0, [:], Data(), nil) }
+            SsIO.setNoSigPipe(c)
+        }
         guard let conn = fd else { return (0, [:], Data(), nil) }
         defer { close(conn) }
 
-        var target = Data([3])
-        let hb = Data(host.utf8)
-        target.append(UInt8(hb.count)); target.append(hb)
-        target.append(UInt8(port >> 8)); target.append(UInt8(port & 0xff))
-
-        let writer = SsWriter(password: node.password)
-        guard SsIO.writeAll(conn, writer.handshake(target)) else { return (0, [:], Data(), nil) }
         var req = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n"
             + "Accept: */*\r\nConnection: close\r\n"
         if wantRange { req += "Range: bytes=0-400000\r\n" }
         req += "\r\n"
-        guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return (0, [:], Data(), nil) }
+        let payload = writer?.encode(Data(req.utf8)) ?? Data(req.utf8)
+        guard SsIO.writeAll(conn, payload) else { return (0, [:], Data(), nil) }
 
         SsIO.setReadTimeout(conn, Int(max(2.0, budget)))
-        let reader = SsReader(password: node.password)
         var buf = Data()
         var first: Double?
         while Date().timeIntervalSince(base) < budget {
             guard let chunk = SsIO.readSome(conn, max: 32768), !chunk.isEmpty else { break }
-            let plain = reader.feed(chunk)
+            let plain = reader?.feed(chunk) ?? chunk
             if plain.isEmpty { continue }
             if first == nil { first = Date().timeIntervalSince(base) }
             buf.append(plain)
