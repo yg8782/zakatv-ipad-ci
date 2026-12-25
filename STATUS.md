@@ -354,3 +354,67 @@ Brazzers 首源 `193.239.187.102` 用户那边报 `PES packet size mismatch` / `
 
 ### 验收
 CI：`build-ipa.yml` + `build-intel.yml` 双池跑 head `436be1e`。
+
+## 2026-12-25 10:26– · 1.10.24(75)：连接账补最后一格 + 硬解崩了降软解（不整台重开）
+
+用户：「开工」（＝补上轮说好剩下的 1.10.24 两处）
+
+### 上一轮的骨架是半成品（重要，别再以为已经做完了）
+工作树里已经有 `Net.HostConn.holdLive` 和 Player 的 `directHoldKey` / `hwFallback` /
+`hwFailHits` / `hwDowngraded` 字段，但**没有任何调用点**——账本盖好了没人记账，
+字段声明了没人写。这轮补的就是接线。
+
+### 改动一：内核直连也计进连接账
+- `PlaylistRelay.routesThroughRelay(_:)` 新增（`port != 0 && needsRelay`），`wrap` 改用它，
+  让播放器能判「这条地址是我自己转，还是内核自己去连上游」。
+- `Player.noteDirectPlayback(_:)`：不走中继的地址 → `HostConn.holdLive(Net.hostKey(url))`；
+  走中继的不记（上游连接在中继手里，那边 acquire/release）；同 host 换台不重复记；
+  `load` 里下发 `loadfile` 前调用；`stop()` 里 `releaseDirectHold()`。
+- 接线后实测生效路径（代码核对）：`Net.swift:92` 探活见到 `liveCount >= 1` 直接判 unknown 不打；
+  `Relay.swift:678` 清单请求见 `saturated` 就不新开连接。＝「播放优先」对内核直连那批台也生效了。
+
+### 改动二：硬解撞崩 → 软解重载，不整台重开
+真机证据链（1.10.21/22 日志）：
+```
+vt decoder cb: output image buffer is null: -12909, reconfig 1
+hardware accelerator failed to decode picture
+vd: Error while decoding frame (hardware decoding)!
+cplayer: Invalid video timestamp: 50.917933 -> 50.052089
+→ 音画时间轴已错位，整台重开重新对齐
+```
+- `readEvents` 日志分类新增两类硬解失败识别：
+  重症（一次即降）`hardware accelerator failed` / `Failed setup for format videotoolbox` /
+  `hwaccel initialisation returned error` / `Error while decoding frame (hardware decoding)` /
+  `Cannot use hardware decoding`；
+  轻症（两次才降）`output image buffer is null` / `vt decoder cb`。
+- `noteHardwareFail(_:)`：出画后才算（起播期 PPS/SPS 噪音不误判）→ 记源站进 `hwFallback` →
+  `setProp("hwdec","no")` + `loadfile replace` 同一条地址。不换源、不重新探活、不动候选顺序；
+  重置 `loadAt/lastProgress/avJumpHits/softReconnects` 免得被上一轮计时器判死。
+  每台每代只降一次（`hwDowngraded`）。
+- `load()` 里 `softOnly = raw || softOnlySource(url)`（按 host 查 `hwFallback`），
+  同源站下一个台直接软解起播，不再崩一次。
+- `noteAvJump` 的「整台重开」前加一道：`!hwDowngraded && hwActive && 12 秒内报过硬解失败`
+  → 先走 `noteHardwareFail(true)` 并 return。降过一次还错位才认「源本身时间轴乱」。
+- 顺手把 `TsStitcher.gaveUpReason` 的「回退段超过 8MB」改成按 `dropLimit` 实际值打印（上轮遗留 #4）。
+
+### 交付
+- 1.10.24(75) / arm64 / iPad 专用 / iOS16 / 16,128,803 B
+- sha256 `962156c378ef84d440625e8417a701bf004efc9cf69b61d472c714868da6c6fd`
+- md5 `aefcb8c39a16ed4922f72864edee0595`
+- Release tag `v1.10.24-75`；内嵌清单 **v121**（8 组 / 197 台）
+- 新代码进包证据（与 output/ZakaTV-iPad-1.10.23_74.ipa 逐字节对照）：
+  `内核直连上游，连接账 +1（探活/清单会让路）` 旧 0 / 新 1；
+  `硬解被这台源的坏 GOP 撞崩了，改软解重载（不整台重开）` 旧 0 / 新 1
+- 注意：CI 里 `grep -a` 查中文串会被二进制里的 NUL 骗成 0，必须用 python `bytes.count()` 核。
+
+### 踩过的坑
+- `build-ipa.yml` dispatch 与 push 触发的 `build-intel.yml` 会并发，一个 run 显示 `cancelled`、
+  另一个 `success` 并出 Release —— 别看到 cancelled 就以为构建失败，看 Release/artifacts。
+- 二进制被 strip，`nm` 查不到符号；验证新代码只能靠「字符串常量 + 新旧包对照」。
+
+### 下轮
+1. 等真机日志：看 `连接账 +1` 后「探 N 条 → 0 条有数据」是否明显减少；
+   看硬解降级那条是否替代了「整台重开」。
+2. 源的天花板没动（台湾成人 10 台单点 / 欧美 10 台单 2k、真 origin 只 185.245.0.223 一台）。
+   要动只有「同上游不同 origin 的 reseller」或「订第二家」，都要花钱，等用户拍板。
+3. 未做：PTS/PCR 平移（零带宽续接）——当前仍是丢回退段追平，约 2.4GB/小时额外流量。
