@@ -77,8 +77,19 @@ final class PlaylistRelay {
         var durations: [String] = []
         /// 输出给播放器的媒体序号：等于「已经被挤出去的片数」
         var mediaSeq: Int = 0
+        /// 上游清单最后一次**真的多出新分片**的时刻（2026-12-25 新增）。
+        ///
+        /// 为什么要它：用户 1.10.23 日志里 Blacked Raw（2k 面板 629288）的清单
+        /// 从 10:48:07 到 10:48:39 六次刷新都是 421 字节，一个分片没多 ——
+        /// 上游那一路早就停更了。可外层 monitor 只认「播放位置 20 秒不动」，
+        /// 于是 10:48:21 就卡住、10:48:41 才判死，用户白卡 20 秒。
+        /// 有了这个时刻，8 秒就能收（见 Store.monitor）。
+        var lastAdvanceAt = Date()
     }
     private var rolling: [String: Rolling] = [:]
+
+    /// 最近一次被转发的那份清单属于哪个台。monitor 只有一个播放，用它就够了。
+    private var lastPlaylistID: String?
 
     /// 分片代理（2026-12-23）：源站序号 → 上游地址。
     ///
@@ -480,6 +491,37 @@ final class PlaylistRelay {
         lock.lock(); defer { lock.unlock() }
         guard lastRawBytesAt != .distantPast else { return .infinity }
         return Date().timeIntervalSince(lastRawBytesAt)
+    }
+
+    /// 每一次起播 / 换台都要先过这一下，把「上一台的中继状态」清干净。
+    ///
+    /// **为什么必须清（2026-12-25 实测）**：`rawIdleSeconds` 以前是全实例一个字段，
+    /// 换台从不重置。用户 1.10.23 日志里 Blacked Raw（HLS 台）判断流时打的是
+    /// 「中继 178.8 秒前还在收上游数据」—— 178.8 秒前 = 10:45:42.9，
+    /// 那正是**上一台 Redlight HD 那条裸流**最后收字节的时刻；
+    /// 而 Blacked Raw 是 HLS，从头到尾没往这个字段写过一次。
+    /// 这次数值大、恰好判对；反过来（残值是 2 秒前）就会让真卡死显示成
+    /// 「中继还在收、卡在内核」→ 不重连 → 真冻住。
+    func beginSession() {
+        lock.lock()
+        lastRawBytesAt = .distantPast
+        lastRawSeamAt = .distantPast
+        lastPlaylistID = nil
+        // 上游推进时刻一起重算：不刷的话，同一个台重连回来会立刻被判成
+        // 「上游已经停更 30 秒」→ 刚接上又被判断流，来回打转。
+        let now = Date()
+        for k in Array(rolling.keys) { rolling[k]?.lastAdvanceAt = now }
+        lock.unlock()
+    }
+
+    /// 上游清单已经多少秒没出新分片（Infinity = 这一轮还没拿到过清单）。
+    ///
+    /// 给外层 monitor 用：这个值变大 + 播放位置不动 = 上游真停更，立刻重连，
+    /// 不必傻等满 20 秒。实测 Blacked Raw 那 20 秒就是白等的。
+    func upstreamStaleSeconds() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        guard let k = lastPlaylistID, let st = rolling[k] else { return .infinity }
+        return Date().timeIntervalSince(st.lastAdvanceAt)
     }
 
     var relayedCount: Int {
@@ -1379,6 +1421,8 @@ final class PlaylistRelay {
         private(set) var aborted = false
         private(set) var finishedClean = false
         private(set) var acc = Data()
+        /// 上一次往「中继收字节时刻」记账的时间（限到 0.3 秒一次，别每 16KB 就抢锁）
+        private var lastNoteAt = Date.distantPast
         let headReady = DispatchSemaphore(value: 0)
         let done = DispatchSemaphore(value: 0)
 
@@ -1430,6 +1474,15 @@ final class PlaylistRelay {
         func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
             guard headSent, !aborted else { return }
             if acc.count + data.count <= keepCap { acc.append(data) }
+            // HLS 台也要往「中继上次真收到上游字节」记一笔。
+            // 以前只有裸流 serveRaw 记，HLS 台判断流时读到的是上一台裸流的残值
+            // （实测打出「中继 178.8 秒前还在收上游数据」，那其实是上一台 Redlight HD 的时刻）。
+            mtx.lock()
+            let now = Date()
+            let needNote = now.timeIntervalSince(lastNoteAt) > 0.3
+            if needNote { lastNoteAt = now }
+            mtx.unlock()
+            if needNote { PlaylistRelay.shared.noteRawBytes() }
             if !PlaylistRelay.sendAllBytes(fd, data) {
                 // 内核换台/关连接了：别再往这条死连接上灌
                 aborted = true
@@ -2180,6 +2233,7 @@ final class PlaylistRelay {
         // 就是用户说的「反复播同一个画面」。序号是源站唯一稳定的坐标，用它才不会错。
         lock.lock()
         var st = rolling[id] ?? Rolling()
+        lastPlaylistID = id
 
         // 源站重置过序号（换了会话/重新编码）→ 旧窗口整体作废，从头累积
         if let base = sourceSeq, let last = st.seqs.last, base < last - 200 {
@@ -2189,6 +2243,8 @@ final class PlaylistRelay {
         }
 
         var segMap = segURL[id] ?? [:]
+        /// 这次清单比上次多出来的分片数。0 = 上游没出新片（可能已经停更）。
+        var added = 0
         for (i, u) in segs.enumerated() {
             // 有源站序号就用它，没有就用本地递增的假序号（保证单调）
             let s: Int
@@ -2199,6 +2255,7 @@ final class PlaylistRelay {
             }
             if let last = st.seqs.last, s <= last { continue }   // 这一片已经在窗口里
             st.seqs.append(s)
+            added += 1
             st.segs.append(u)
             st.durations.append(i < durs.count && !durs[i].isEmpty ? durs[i] : "#EXTINF:6,")
             // 序号→上游地址要留得比窗口久：播放器卡一下要的那片往往刚被挤出窗口，
@@ -2217,6 +2274,9 @@ final class PlaylistRelay {
         //   · 上界 = 源站清单片数（源站只留 5 片就别给 8 片，否则下发的是已被删的 404 死链）
         //   · 下界 3 片、最多 8 片（8 片×10 秒=80 秒缓冲，足够吸收卡顿，也不会把延迟拉大，
         //     起播位置由 live-edge 决定，跟窗口长度无关）
+        // 上游这次真多出片了就记一笔：「清单停更 → 立刻判死」靠它（见 upstreamStaleSeconds）
+        if added > 0 { st.lastAdvanceAt = Date() }
+
         let srcKept = max(segs.count, 1)
         // 2026-12-24 改成**按秒**定窗口，不再按片数。
         //

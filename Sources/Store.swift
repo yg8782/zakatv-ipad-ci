@@ -788,6 +788,9 @@ final class LiveStore: ObservableObject {
                 // 2k 那批按并发连接数限流，旧连接只要静默挂着就一直占着配额，
                 // 切过去第一条必吃 509 → 被判「没数据」→ 自动跳，用户看到的是「切台后第一条不通」。
                 PlaylistRelay.shared.dropRawPipes(reason: "起播 \(ch.name)")
+                // 顺手把中继的「上游时刻」清干净：不清的话，这台判断流时读到的是
+                // 上一台留下来的残值（实测打出过「中继 178.8 秒前还在收上游数据」）。
+                PlaylistRelay.shared.beginSession()
                 status = "第 \(pos)/\(sourceCount) 条 · 第 \(attempt) 次连接"
                 engine.load(url: url)
                 // 首帧预算：成人线实测首字节 1.6~6.6 秒，以前 7 秒根本等不到出画，
@@ -1096,19 +1099,32 @@ final class LiveStore: ObservableObject {
                 // 原来这里一到 20 秒就判「断流」→ 重连 → 又退回十几秒前，正是用户看到的
                 // 「每 20 秒准时跳一段」。接缝后的宽限期内不判死；但连续 40 秒不动照判，
                 // 免得真卡死被接缝当成借口一直兜着。
-                if Date().timeIntervalSince(engine.lastProgress) > 20 {
-                    if PlaylistRelay.shared.recentlySeamed(6),
-                       Date().timeIntervalSince(engine.lastProgress) <= 40 {
+                // **快判（2026-12-25 新增）**：中继自己知道上游到底还在不在给东西，
+                // 没必要只认「播放位置 20 秒不动」这一条。
+                // 实测 Blacked Raw（1.10.23 日志）：清单 421 字节从 10:48:07 到 10:48:39
+                // 六次刷新一个字节没变、上游早就不出新片了，程序却一直等到 10:48:41
+                // 才判断流 —— 用户白卡 20 秒。
+                // 现在：上游 8 秒没出新片 / 8 秒没收到字节，而播放位置也停住 → 8 秒就收。
+                // 两个条件都成立才加速，单单内核慢不算。
+                let stuck = Date().timeIntervalSince(engine.lastProgress)
+                let rl = PlaylistRelay.shared
+                let stale = rl.upstreamStaleSeconds()
+                let idleNow = rl.rawIdleSeconds()
+                let upstreamGone = stale >= 8 || idleNow >= 8
+                let dropAt: TimeInterval = upstreamGone ? 8 : 20
+                if stuck > dropAt {
+                    if rl.recentlySeamed(6), stuck <= 40 {
                         // 等这一针接缝过去
                     } else {
                         // 把「谁先断的」写进日志，下一份日志就能一眼分开两种病：
                         // 中继还在收 = 上游没问题、卡在内核解码/消费；
                         // 中继也停了 = 上游或线路的事。
-                        let rl = PlaylistRelay.shared
-                        let idle = rl.rawIdleSeconds()
+                        let idle = idleNow
                         let idleTxt = idle.isFinite ? String(format: "%.1f", idle) : "∞"
-                        Diag.shared.add("播放位置 \(Int(Date().timeIntervalSince(engine.lastProgress))) 秒没动 → 判定断流"
+                        let staleTxt = stale.isFinite ? String(format: "%.1f", stale) : "∞"
+                        Diag.shared.add("播放位置 \(Int(stuck)) 秒没动 → 判定断流"
                                         + "（中继 \(idleTxt) 秒前还在收上游数据"
+                                        + " · 上游清单 \(staleTxt) 秒没出新片"
                                         + (rl.recentlySeamed(30) ? " · 期间续接过" : " · 期间没续接")
                                         + " · 帧率 \(String(format: "%.1f", engine.vfFps))"
                                         + " · \(engine.buffering ? "在缓冲" : "没缓冲")）")

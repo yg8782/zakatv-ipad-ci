@@ -726,6 +726,43 @@ final class MPVEngine: ObservableObject {
 
     // MARK: 事件
 
+    /// 内核日志噪音表（2026-12-25 加）。
+    ///
+    /// **为什么必须治**：用户 1.10.23 日志里 Sexy Hot 那条源音频是坏的，
+    /// `mp3float: Header missing` + `ad: Error decoding audio` 一次刷了**几千行**；
+    /// Blue Hustler 的 HEVC 起播又刷一片 `Could not find ref with POC`；
+    /// 台湾成人那批每次起播都刷几十条 `non-existing PPS 0 referenced`。
+    /// 这些以前全走**不限流**的 `Diag.shared.add`，900 行缓冲里 95% 是垃圾 ——
+    /// 真正的线索（谁先断的、哪个源停更、续接对不对缝）被挤得找不着。
+    /// 现在同一类 8 秒最多留一条，噪音让位给判断。
+    private static let noiseKeys: [(String, String)] = [
+        ("non-existing PPS", "pps"),
+        ("non-existing SPS", "sps"),
+        ("no frame!", "noframe"),
+        ("Header missing", "mp3hdr"),
+        ("Error decoding audio", "audecc"),
+        ("Could not find ref with POC", "hevcpoch"),
+        ("Error constructing the frame RPS", "hevcrps"),
+        ("Skipping invalid undecodable NALU", "hevcnalu"),
+        ("mmco: unref short failure", "mmco"),
+        ("exceeds max", "refframes"),
+        ("Disabling http_persistent", "persist"),
+        ("Disabling http_multiple", "multi"),
+        ("Could not find codec parameters", "codecpar"),
+        ("Consider increasing the value for", "probesize"),
+        ("Increasing reorder buffer", "reorder"),
+        ("Cannot seek in this stream", "cantseek"),
+        ("force-seekable", "cantseek"),
+        ("Packet corrupt", "pktcorrupt"),
+        ("out of order", "dtsorder"),
+        ("Immediate exit requested", "immexit"),
+    ]
+
+    private func noiseBucket(for s: String) -> String? {
+        for (needle, key) in Self.noiseKeys where s.contains(needle) { return key }
+        return nil
+    }
+
     private func readEvents() {
         events.async { [weak self] in
             guard let self, let h = self.mpv else { return }
@@ -822,6 +859,9 @@ final class MPVEngine: ObservableObject {
                                     self.raise("源一直回空数据（反复重连）")
                                 }
                                 Diag.shared.addThrottled("内核 " + s, key: "reconnect", seconds: 3)
+                            } else if let bucket = self.noiseBucket(for: s) {
+                                // 同一类噪音 8 秒最多一条，别把 900 行缓冲冲干净（见 noiseKeys）
+                                Diag.shared.addThrottled("内核 " + s, key: "noise.\(bucket)", seconds: 8)
                             } else {
                                 Diag.shared.add("内核 " + s)
                             }
