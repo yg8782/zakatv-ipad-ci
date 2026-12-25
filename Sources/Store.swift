@@ -1339,7 +1339,7 @@ final class LiveStore: ObservableObject {
                 // 只对 YouTube 台在这里等：它那条必须现签，等 0.2~0.5 秒换来「点开不黑」。
                 // 台湾/成人那些 gw 是另一套入口（老的 live.php 早已不通），绝不能在这里等，
                 // 否则每台都要白挂 4 秒 —— 那是拿别的区的速度换 YouTube。
-                push(u)
+                await push(u)
             } else {
                 Task { _ = await GwResolver.shared.resolve(gw) }
             }

@@ -727,8 +727,7 @@ final class PlaylistRelay {
         let chunk: Int64 = 512 << 10
         while off <= end {
             let n = Int(min(chunk, end - off + 1))
-            let d = s.read(off, n: n)
-            if d.isEmpty {
+            guard let d = s.read(off, n: n), !d.isEmpty else {
                 Diag.shared.add("磁力读流出错 \(ih.prefix(8)) off=\(off)：\(s.lastError())")
                 break
             }

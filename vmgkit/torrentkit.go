@@ -36,12 +36,19 @@ func initClient(dir string) (*torrent.Client, error) {
 // Client 让 Swift 侧启动一次磁力引擎。
 type Client struct{}
 
-func NewClient(dir string) (*Client, error) {
+// 初始化失败原因（NewClient 返回 nil 时用 LastInitError 取）
+var initErrMsg string
+
+func NewClient(dir string) *Client {
 	if _, err := initClient(dir); err != nil {
-		return nil, err
+		initErrMsg = err.Error()
+		return nil
 	}
-	return &Client{}, nil
+	return &Client{}
 }
+
+// LastInitError 返回上一次 NewClient 失败的原因。
+func LastInitError() string { return initErrMsg }
 
 // Stream 对应一个磁力任务，可以按位置边下边读。
 type Stream struct {

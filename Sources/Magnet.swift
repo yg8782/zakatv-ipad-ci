@@ -35,15 +35,13 @@ final class MagnetEngine {
 
     private func ensureClient() -> TorrentkitClient? {
         if let c = client { return c }
-        do {
-            let c = try TorrentkitNewClient(cacheDir)
+        if let c = TorrentkitNewClient(cacheDir) {
             client = c
             Diag.shared.add("磁力引擎就绪 · \(cacheDir)")
             return c
-        } catch {
-            Diag.shared.add("磁力引擎起不来：\(error.localizedDescription)")
-            return nil
         }
+        Diag.shared.add("磁力引擎起不来：\(TorrentkitLastInitError())")
+        return nil
     }
 
     func stream(_ ih: String) -> TorrentkitStream? {
