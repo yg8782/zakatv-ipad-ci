@@ -725,15 +725,40 @@ final class PlaylistRelay {
 
         var off = start
         let chunk: Int64 = 512 << 10
+        // 卡死看门狗：4K 种子做种的人少，某个 piece 可能永远等不到。
+        // 以前 Read 会一直阻塞 → 中继线程挂在那儿 → 播放器无限转圈，日志一个字都不再往下走。
+        // 现在 30 秒没有任何新字节就主动把任务掐掉、断开这条连接，让播放器重连/换源。
+        let guard_ = NSLock()
+        var lastMove = Date()
+        var finished = false
+        let stall = Thread {
+            while true {
+                Thread.sleep(forTimeInterval: 5)
+                guard_.lock()
+                let done = finished
+                let idle = Date().timeIntervalSince(lastMove)
+                guard_.unlock()
+                if done { break }
+                if idle > 30 {
+                    Diag.shared.add("磁力读流 30 秒没有新数据 · 断开让播放器重连 \(ih.prefix(8))")
+                    MagnetEngine.shared.stop(ih)
+                    break
+                }
+            }
+        }
+        stall.stackSize = 512 << 10
+        stall.start()
         while off <= end {
             let n = Int(min(chunk, end - off + 1))
             guard let d = s.read(off, n: n), !d.isEmpty else {
                 Diag.shared.add("磁力读流出错 \(ih.prefix(8)) off=\(off)：\(s.lastError())")
                 break
             }
+            guard_.lock(); lastMove = Date(); guard_.unlock()
             if !Self.sendAllBytes(fd, d) { break }
             off += Int64(d.count)
         }
+        guard_.lock(); finished = true; guard_.unlock()
     }
 
     // MARK: - 一次请求

@@ -16,6 +16,8 @@ struct ZakaTVApp: App {
         AppConfig.loadPersisted()
         Tunnel.shared.start()
         AppConfig.loadBundled()
+        // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -723,21 +725,62 @@ struct SettingsSheet: View {
     @State private var subMsg = ""
     @State private var subRunning = false
     @State private var vmgSvc = Prefs.vmgPlayService
+    @State private var vmgTest = ""
+    @State private var vmgTesting = false
+
+    private func firstMagnetHash() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("vmg:") else { continue }
+                    let h = String(u.dropFirst(4))
+                    if h.count == 40 { return h }
+                }
+            }
+        }
+        return nil
+    }
 
     var body: some View {
         NavigationView {
             Form {
                 Section("4K 新片 · 磁力点播") {
-                    TextField("http://192.168.1.10:8080", text: $vmgSvc)
+                    Text("点开就播：App 自带磁力引擎，在 iPad 本机起任务、边下边读喂给播放内核，不需要电脑 / NAS / 任何外部服务。")
+                        .font(.footnote)
+                    Button(vmgTesting ? "自检中…（最多 60 秒）" : "磁力自检（拿清单第一部片真跑一遍）") {
+                        guard !vmgTesting else { return }
+                        vmgTesting = true
+                        vmgTest = "正在读取清单…"
+                        Task { @MainActor in
+                            guard let ih = firstMagnetHash() else {
+                                vmgTest = "清单里没找到磁力片"
+                                vmgTesting = false
+                                return
+                            }
+                            vmgTest = "开始自检 · \(ih.prefix(8))"
+                            let lines = await MagnetEngine.shared.selfTest(ih, wait: 30)
+                            vmgTest = lines.joined(separator: "\n")
+                            vmgTesting = false
+                            diag = Diag.shared.dump()
+                        }
+                    }
+                    .disabled(vmgTesting)
+                    if !vmgTest.isEmpty {
+                        Button("复制自检结果") { UIPasteboard.general.string = vmgTest }
+                        Text(vmgTest)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    TextField("可选：外部播放服务 http://192.168.1.10:8080", text: $vmgSvc)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                         .onSubmit { Prefs.vmgPlayService = vmgSvc }
-                    Button("保存播放入口") {
+                    Button("保存外部播放入口") {
                         Prefs.vmgPlayService = vmgSvc
-                        remoteMsg = vmgSvc.isEmpty ? "已清空播放入口" : "播放入口已保存"
+                        remoteMsg = vmgSvc.isEmpty ? "已清空外部播放入口" : "外部播放入口已保存"
                     }
-                    Text("「4K 新片」区的片是磁力，要有一台常开的机器把它们转成视频流：在你自己的电脑 / NAS 上跑播放服务，把地址填这里。同一 WiFi 填内网地址，出门填公网地址。")
+                    Text("这一项只在「本机引擎连不上做种的人」时才会用到：填了就走那台机器转流，不填就纯本机播。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }

@@ -432,6 +432,13 @@ final class LiveStore: ObservableObject {
             // 清单里本来就没源（台湾那批付费台、央视几个付费频道）：
             // 以前这里会「刷新一次 → 再排 12 秒/24 秒两轮重试」，用户盯黑屏等半分钟还是黑的。
             // 现在立刻说清楚，让他去点别的台，不空转。
+            let isMagnet = ch.sources.contains { ($0.url ?? "").hasPrefix("vmg:") }
+            if isMagnet {
+                // 磁力片走的是「本机起任务」这条路，失败了会写成「连不上做种的人」，
+                // 不能盖成「清单里没有源」（那会让用户以为清单坏了），也不用去刷清单。
+                Diag.shared.add("\(ch.name)：磁力片这轮没连上片源（原因见上面的磁力日志）")
+                return
+            }
             status = "这台暂无可用源 · 换一个台"
             Diag.shared.add("\(ch.name)：清单里没有源，直接提示（不空转、不重试）")
             _ = await refreshThenReplay(ch, gen)
@@ -1287,14 +1294,22 @@ final class LiveStore: ObservableObject {
                 guard ih.count == 40 else { return }
                 // 自带引擎优先：不需要任何外部服务，点开就在本机起任务边下边播。
                 // 起不来（极端网络把 BT 全封死）才退回到设置里自建的播放入口。
-                status = "正在连接 4K 片源…"
-                let ok = await MagnetEngine.shared.prepareAsync(ih, wait: 20)
+                status = "正在连片源 …(首次 5~30 秒,进度在 设置→播放自检)"
+                // 20 秒太短：4K 种子做种的人少，实测常在 25~40 秒才凑够 peer 拿到元数据。
+                // 等的时候引擎每 1.5 秒往日志里写一行（连了几个 peer / 下了多少），
+                // 失败也能说清是「没人做种」还是「网络封了 BT」。
+                let ok = await MagnetEngine.shared.prepareAsync(ih, wait: 60)
                 if ok {
+                    status = "片源已连上 · 起播中…"
                     u = "http://127.0.0.1:\(PlaylistRelay.shared.port)/bt/\(ih)"
                 } else {
                     let svc = Prefs.vmgPlayService
                     guard !svc.isEmpty else {
-                        Diag.shared.add("磁力片没起来（元数据没到）：\(ih.prefix(8))")
+                        let why = MagnetEngine.shared.lastFailReason
+                        Diag.shared.add("磁力片没起来（元数据没到）：\(ih.prefix(8)) · \(why)")
+                        status = why.contains("peers=0")
+                            ? "这条片源连不上做种的人 · 换一部试试"
+                            : "这部片暂时取不到片源 · 换一部试试"
                         return
                     }
                     u = svc.hasSuffix("/") ? svc + "v/" + ih : svc + "/v/" + ih
