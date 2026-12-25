@@ -68,6 +68,12 @@ final class NodeBenchModel: ObservableObject {
         var ok = 0            // 真拿到 ≥ 门槛 的分片
         var total = 0
         var bytes = 0
+        /// 只累计**拿到数据那几次**的字节和耗时。
+        /// 90 版把「失败那天补测的 4 秒」也算进分母：直连第一次 400KB/1 秒、补测超时 4 秒，
+        /// 于是 400KB ÷ 5 秒 = 80KB/s —— 好路被自己的补测拖成「不够看」。
+        /// 报告里「直连 1/2 88KB/s 却被判两边都不到」就是这条。
+        var okBytes = 0
+        var okSeconds: Double = 0
         var firstSum: Double = 0
         var firstN = 0
         var seconds: Double = 0
@@ -79,7 +85,7 @@ final class NodeBenchModel: ObservableObject {
         var touched = 0       // 连上并回了 HTTP 头
 
         var avgFirst: Double? { firstN > 0 ? firstSum / Double(firstN) : nil }
-        var kBps: Double { seconds > 0 ? Double(bytes) / 1024.0 / seconds : 0 }
+        var kBps: Double { okSeconds > 0 ? Double(okBytes) / 1024.0 / okSeconds : 0 }
         /// 拿到数据 **且** 够看。只有 80KB/s 以上才配叫「能看」。
         var usable: Bool { ok > 0 && kBps >= NodeBenchModel.gateKBps }
         /// 这条走法**每次都拿到了**（1/1、2/2）。1/2 = 两次里只成一次 = 抖动。
@@ -216,6 +222,8 @@ final class NodeBenchModel: ObservableObject {
         agg.seconds = dt
         if r.bytes >= minBytes, r.code == 200 || r.code == 206 {
             agg.ok = 1
+            agg.okBytes = r.bytes
+            agg.okSeconds = dt
             if let f = r.first {
                 agg.firstSum = f; agg.firstN = 1; agg.bestFirst = f
             }
@@ -229,6 +237,8 @@ final class NodeBenchModel: ObservableObject {
         m.ok += b.ok
         m.total += b.total
         m.bytes += b.bytes
+        m.okBytes += b.okBytes
+        m.okSeconds += b.okSeconds
         m.seconds += b.seconds
         m.firstSum += b.firstSum
         m.firstN += b.firstN
@@ -342,25 +352,36 @@ final class NodeBenchModel: ObservableObject {
         var stable: Bool = false
         /// 落地的依据吞吐（KB/s）。同一台主机在多区给出不同结论时按这个择优合并。
         var score: Double = 0
+        /// 这条结论是**哪一区、哪台代表台**测出来的。
+        /// 复测必须打同一条台：同一台主机在不同区各挂一条代表台
+        /// （107.150.60.122 在辽宁是 lnys.m3u8、在央视是另一条），
+        /// 90 版拿 `entries.first(where: host)` 随便挑一条去复测，测的不是这条结论依据的那条源，
+        /// 于是出现「复测 0/3」把一个本该落地的结论废掉。
+        var basisZone: String = ""
+        var basisTarget: String = ""
     }
 
     /// 1/2 这种抖动要写在结论里，不然用户只看到「1/2」不知道那是什么意思。
     static func wobble(_ r: RunResult) -> String {
         guard r.ok > 0, r.ok < r.total else { return "" }
-        return "（两次只成 \(r.ok) 次，抖动不钉死）"
+        return "（\(r.total) 次只成 \(r.ok) 次，抖动不钉死）"
     }
+
+    /// 报告里所有 KB/s 走这一个取整，别一处 Int() 截断、一处 %.0f 四舍五入——
+    /// 90 报告里同一格「最优列 51、结论括号里 50」就是这么来的。
+    static func kb(_ v: Double) -> Int { Int(v.rounded()) }
 
     /// 同一台主机在不同区算出两条结论时取哪条：
     /// 能落地的优先 → 稳的优先 → 吞吐高的优先 → 已经钉了节点的优先。
     /// 为什么不按区各存一条：配置键是**主机**（forceHost / node.host.best.<host>），
     /// 同一个 IP 只能有一种走法。以前不合并，后遍历的区会把前面写的那条盖掉——
     /// 报告里三条互斥、实际只生效一条，用户当然看不懂。
-    static func better(_ a: Verdict, _ b: Verdict) -> Verdict {
-        if a.land != b.land { return a.land ? a : b }
-        if a.stable != b.stable { return a.stable ? a : b }
-        if abs(a.score - b.score) > 1 { return a.score > b.score ? a : b }
-        if a.pin != nil && b.pin == nil { return a }
-        return a
+    static func betterWins(_ a: Verdict, over b: Verdict) -> Bool {
+        if a.land != b.land { return a.land }
+        if a.stable != b.stable { return a.stable }
+        if abs(a.score - b.score) > 1 { return a.score > b.score }
+        if a.pin != nil && b.pin == nil { return true }
+        return false
     }
 
     /// 判据顺序（先看能不能看，再看谁更快）：
@@ -416,25 +437,25 @@ final class NodeBenchModel: ObservableObject {
             // 89 报告里 TVBS「直连 71 / 节点 31」写成「走节点」、民视「64 / 19」也一样，
             // 数字自己就否掉了结论。这种格子正确结论是「保持原设置」。
             if direct.ok > 0 && direct.kBps >= b.r.kBps {
-                return Verdict(advice: "两边都不到 \(Int(gateKBps))KB/s（直连 \(Int(direct.kBps)) > 节点 \(Int(b.r.kBps))）→ 保持原设置",
+                return Verdict(advice: "两边都不到 \(kb(gateKBps))KB/s（直连 \(kb(direct.kBps)) > 节点 \(kb(b.r.kBps))）→ 保持原设置",
                                picked: (b.node, b.r), pin: nil, forceTunnel: false, dead: false)
             }
             // 节点确实更快但还是不达标：隧道照走（出口还是要换），**不钉节点、不落盘**。
             // 钉死等于把这台主机绑在一条不够看的线路上，而那数字多半是当刻带宽被分走。
-            return Verdict(advice: "走节点（\(b.node.label) 只拿到 \(Int(b.r.kBps))KB/s，太慢不钉死）",
+            return Verdict(advice: "走节点（\(b.node.label) 只拿到 \(kb(b.r.kBps))KB/s，太慢不钉死）",
                            picked: (b.node, b.r), pin: nil, forceTunnel: true, dead: false)
         }
         // 直连拿到过分片、只是慢（没过 80KB/s 门槛），节点又一条都没拿到：
         // 这**不是死源**。88 版这里会一路落到「一个字节都没给，源本身可能死了」，
         // 于是 CCTV-8K 那格出现「直连 1/1 66KB/s」配「源本身可能死了」——自相矛盾。
         if direct.ok > 0 {
-            return Verdict(advice: "直连偏慢（\(Int(direct.kBps))KB/s，低于能看门槛），节点更差 → 保持原设置不落地",
+            return Verdict(advice: "直连偏慢（\(kb(direct.kBps))KB/s，低于能看门槛），节点更差 → 保持原设置不落地",
                            picked: nil, pin: nil, forceTunnel: false, dead: false)
         }
         // 主选那条源不通，但同频道的其它源里还有活的 → 不判死。
         if let a = altAlive {
             let gate = a.r.usable ? "够看" : "低于门槛"
-            return Verdict(advice: "主选源不通，但同频道另一条源能拿到 \(a.host) \(Int(a.r.kBps))KB/s（\(a.via)，\(gate)）→ 不判死、不落地",
+            return Verdict(advice: "主选源不通，但同频道另一条源能拿到 \(a.host) \(kb(a.r.kBps))KB/s（\(a.via)，\(gate)）→ 不判死、不落地",
                            picked: nil, pin: nil, forceTunnel: false, dead: false)
         }
         // 一个字节都没拿到：分清「面板按 IP 拒」「账号没订」「上游缺片」「源真死」
@@ -548,6 +569,9 @@ final class NodeBenchModel: ObservableObject {
                     if d.dead, let a = Self.otherSourceAlive(box.target) {
                         d = Self.decide(direct: box.direct, rows: box.rows, altAlive: a)
                     }
+                    // 记下这条结论是哪一区、哪台代表台测出来的：复测必须打同一条台
+                    d.basisZone = box.regionName
+                    d.basisTarget = box.target.label
                     entries.append((ri, box, d))
                 }
             }
@@ -558,16 +582,17 @@ final class NodeBenchModel: ObservableObject {
             // 以前边算边写：同一台 38.64.72.148 在「台湾频道」算出走节点 A、在「台湾新闻」
             // 算出走节点 B，后遍历的把前面覆盖掉——报告里三条互斥、实际只生效一条。
             // 现在先合再写：能落地 > 稳 > 吞吐高。
-            var hostPick: [String: Verdict] = [:]
+            var hostPick: [String: (d: Verdict, box: Box)] = [:]
             var hostDiff: Set<String> = []
             var hostZones: [String: [String]] = [:]
             for e in entries {
                 let h = e.box.target.host.lowercased()
                 if let cur = hostPick[h] {
-                    if cur.advice != e.d.advice { hostDiff.insert(h) }
-                    hostPick[h] = Self.better(cur, e.d)
+                    if cur.d.advice != e.d.advice { hostDiff.insert(h) }
+                    // 胜出的那条连它的代表台一起带走：后面复测要打这条台
+                    if Self.betterWins(e.d, over: cur.d) { hostPick[h] = (e.d, e.box) }
                 } else {
-                    hostPick[h] = e.d
+                    hostPick[h] = (e.d, e.box)
                 }
                 var zs = hostZones[h] ?? []
                 if !zs.contains(e.box.regionKey) { zs.append(e.box.regionKey) }
@@ -578,24 +603,40 @@ final class NodeBenchModel: ObservableObject {
             // 要写进配置的那条路再打一次，两次都成且够看才写；不稳就退回「本轮不动」。
             // 只对已经够看的结论补这一下，不 land 的照旧省时间。
             for h in Array(hostPick.keys) {
-                guard var d = hostPick[h], d.land, d.stable else { continue }
-                guard let e = entries.first(where: { $0.box.target.host.lowercased() == h }) else { continue }
-                var base = e.box.direct
-                var again: RunResult
+                guard let rec0 = hostPick[h], rec0.d.land, rec0.d.stable else { continue }
+                var d = rec0.d
+                let box = rec0.box
+                // 复测打的就是**这条结论依据的那条台**。
+                // 90 版这里取 `entries.first(where: host)`——同一台主机在多个区各挂一条代表台，
+                // 拿到的往往是另一个区的另一条源，测出来 0/3 就把好结论废了。
+                Thread.sleep(forTimeInterval: 1.2)   // 给上游/面板一口气：体检已经把这台主机打了几十次
+                let base: RunResult
+                let again: RunResult
                 if let n = d.pin {
-                    base = e.box.rows.first(where: { $0.node.label == n.label })?.r ?? RunResult()
-                    again = Self.measure(n, target: e.box.target, budget: 4.0)
+                    base = box.rows.first(where: { $0.node.label == n.label })?.r ?? RunResult()
+                    again = Self.measure(n, target: box.target, budget: 4.0)
                 } else {
-                    again = Self.measure(nil, target: e.box.target, budget: 4.0)
+                    base = box.direct
+                    again = Self.measure(nil, target: box.target, budget: 4.0)
                 }
                 let m = Self.merge(base, again)
+                // 复测没拿到数据要分清两种：源自己不稳，还是我们自己把上游打限频了。
+                // 403/407 是面板按来源 IP / 槽位拒（体检串行打了 60 个节点，同一台主机几十次），
+                // 拿它否掉一条「已经拿到数据且够看」的路，等于把好配置换成默认。
+                let throttled = again.ok == 0 && (again.denied > 0 || again.noSub > 0)
                 if m.usable && m.stable {
                     d.score = m.kBps
+                } else if throttled, base.ok > 0, base.usable {
+                    d.advice += "（复测遇上游限频 \(again.denied > 0 ? "403" : "407")，按首次结果落地）"
+                    d.score = base.kBps
                 } else {
                     d.land = false
-                    d.advice += "（复测 \(m.ok)/\(m.total)，不够稳 → 本轮不落地）"
+                    let why = (again.ok == 0 && again.gone > 0) ? "分片404" : "无数据"
+                    d.advice += "（复测 \(m.ok)/\(m.total) \(why)，不够稳 → 本轮不落地）"
                 }
-                hostPick[h] = d
+                var rec = rec0
+                rec.d = d
+                hostPick[h] = rec
             }
 
             // ── ④ 按区出表（每格用合并后的结论，本区原本算的是另一条就注明）
@@ -611,11 +652,17 @@ final class NodeBenchModel: ObservableObject {
                 var directCount = 0, nodeCount = 0, deadCount = 0, keepCount = 0, landCount = 0
                 for box in jobs[ri] {
                     guard let e = entries.first(where: { $0.ri == ri && $0.box === box }),
-                          let d = hostPick[box.target.host.lowercased()] else { continue }
+                          let rec = hostPick[box.target.host.lowercased()] else { continue }
+                    let d = rec.d
                     let shown = d.picked
                     // 只有「合并后跟本区原判不是同一条」才标注；③ 里追加的复测说明不算
                     let merged = !d.advice.hasPrefix(e.d.advice)
-                    let advice = merged ? d.advice + "〔同主机合并，本区原判：\(e.d.advice)〕" : d.advice
+                    // 合并后的结论里内嵌的数字来自胜出那一台，必须写清「按哪台合并」——
+                    // 否则同一主机在另一区的那一行会出现「直连 88 / 节点 282，结论却写直连」，
+                    // 用户横着读就是自相矛盾（90 报告的辽宁卫视、CCTV-1 两格）。
+                    let advice = merged
+                        ? d.advice + "〔同主机合并，按 \(d.basisZone)·\(d.basisTarget) 那次；本区原判：\(e.d.advice)〕"
+                        : d.advice
                     body.append(Self.pad(box.target.label, 14)
                                 + Self.pad(Self.cell(box.direct), 24)
                                 + Self.pad(shown.map { "\($0.node.label) \(Self.cell($0.r))" } ?? "—", 34)
@@ -667,7 +714,8 @@ final class NodeBenchModel: ObservableObject {
             var routeLines: [String] = []
             var wrote = 0, held = 0
             for h in hostPick.keys.sorted() {
-                guard let d = hostPick[h] else { continue }
+                guard let rec = hostPick[h] else { continue }
+                let d = rec.d
                 let zones = (hostZones[h] ?? []).joined(separator: " / ")
                 // 只有「拿到数据 + 够看 + 每次都拿到」才写；抖动/偏慢/403 一律不写时间戳，
                 // 站点下发的按主机规则继续生效。
@@ -703,9 +751,9 @@ final class NodeBenchModel: ObservableObject {
             var out: [String] = []
             out.append(stampLine)
             out.append("⚠️ 体检时如果正开着台播：带宽被分走、单连接面板（2k / 15.204.105.50）的槽位被占，数字会低一半以上、还会回 403 —— 那些格子的「慢」和「被拒」是自己造的，不是源的问题。要准就停播再跑。")
-            out.append("测法：同一台源上的「直连 + 全部节点」**逐条串行**打（并发打同一台源，测到的是几条流分掉的带宽，不是这条路的速度；还会把面板打到限流回 403）。先快筛判「这条路拿不拿得到数据」，再对上榜的拿 400KB 精测量真吞吐。")
+            out.append("测法：同一台源上的「直连 + 全部节点」**逐条串行**打（并发打同一台源，测到的是几条流分掉的带宽，不是这条路的速度；还会把面板打到限流回 403）。先快筛判「这条路拿不拿得到数据」，再对上榜的拿 400KB 精测量真吞吐。吞吐只按**拿到数据那几次**算，失败补测的耗时不进分母。")
             out.append("判据：分片 ≥20KB 且 200/206 算「通」；吞吐 ≥\(Int(Self.gateKBps))KB/s 才算「能看」（540p 底线）；≥\(Int(Self.hdKBps))KB/s 标 ★，那才是撑得住 1080p 的。")
-            out.append("稳定性：同一条路打两次都拿到才算稳。1/2（两次只成一次）即使够看也不写配置——钉下去下一次第一趟失败就是黑屏。")
+            out.append("稳定性：要写进配置的那条路，落地前会用**同一条代表台**再打一次；两次都拿到才算稳。复测撞上 403/407（面板按来源 IP / 单连接槽位拒）不算源不稳——那是体检自己把同一台主机打了几十次造成的，按首次结果落地。真正的抖动（1/2）和 404/空清单不落地。")
             out.append("落地：只有「拿到数据 + 够看 + 两次都拿到」才写进配置。抖动 / 偏慢 / 太慢 / 403 / 一个分片都没拿到，一律不落地，现有走法一个字不动。")
             out.append("合并：同一台主机在多个区各算出一条结论时，按「能落地 > 稳 > 吞吐高」合成一条（配置键是主机，一个 IP 只能有一种走法）。")
             out.append("节点：内置 \(SsPool.builtin.count) + 订阅 \(SubImport.items.count) = \(nodes.count) 个 · 区：\(regions.count) 个")
