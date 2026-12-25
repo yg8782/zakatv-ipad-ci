@@ -1,0 +1,48 @@
+name: Build Go Torrent Kit
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  gokit:
+    name: gomobile bind TorrentKit
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@v4
+
+      - name: 装 Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: 编 TorrentKit.xcframework
+        run: |
+          set -e
+          go version
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile version || true
+          cd vmgkit
+          go mod download
+          mkdir -p ../Frameworks
+          gomobile bind -target=ios -o ../Frameworks/TorrentKit.xcframework .
+          ls -la ../Frameworks/TorrentKit.xcframework
+
+      - name: 打印接口头文件
+        run: |
+          find Frameworks/TorrentKit.xcframework -name "*.h"
+          H=$(find Frameworks/TorrentKit.xcframework -name "TorrentKit.h" | head -1)
+          echo "HEADER=$H"
+          sed -n '1,160p' "$H"
+
+      - name: 上传
+        uses: actions/upload-artifact@v4
+        with:
+          name: TorrentKit-xcframework
+          path: Frameworks/TorrentKit.xcframework
