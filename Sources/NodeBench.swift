@@ -46,6 +46,11 @@ final class NodeBenchModel: ObservableObject {
         let host: String
         let port: UInt16
         let path: String
+        /// 同一台频道名下的**其它源**。判死之前必须再过一遍：
+        /// 只看一条源就下「源本身可能死了」的结论，会把好台判死——
+        /// 88 版就是这么干的：辽宁都市主选那条是 120.76.248.139（上游 502），
+        /// 而这台另一条（fb4wd00001 的 rtp）在播放日志里 1 秒出画面。
+        var alts: [Target] = []
     }
 
     struct Region {
@@ -123,7 +128,23 @@ final class NodeBenchModel: ObservableObject {
                 seenHost.insert(h)
                 var path = u.path.isEmpty ? "/" : u.path
                 if let q = u.query, !q.isEmpty { path += "?" + q }
-                targets.append(Target(label: ch.name, host: h, port: UInt16(u.port ?? 80), path: path))
+                // 同台的其它源一起带上（最多 5 条），给「判死前复核」用
+                var alts: [Target] = []
+                for s in ch.sources {
+                    guard let raw2 = s.url, !raw2.isEmpty,
+                          let u2 = URL(string: raw2),
+                          u2.scheme?.lowercased() == "http",
+                          let h2 = u2.host, !h2.isEmpty else { continue }
+                    let hh = h2.lowercased()
+                    var p2 = u2.path.isEmpty ? "/" : u2.path
+                    if let q2 = u2.query, !q2.isEmpty { p2 += "?" + q2 }
+                    if hh == h && p2 == path { continue }
+                    alts.append(Target(label: ch.name, host: hh,
+                                       port: UInt16(u2.port ?? 80), path: p2))
+                    if alts.count >= 5 { break }
+                }
+                targets.append(Target(label: ch.name, host: h, port: UInt16(u.port ?? 80),
+                                      path: path, alts: alts))
                 if targets.count >= limit { break }
             }
             if !targets.isEmpty {
@@ -251,6 +272,18 @@ final class NodeBenchModel: ObservableObject {
 
     // MARK: - 判定
 
+    /// 判死前复核：这台频道的**其它源**里还有没有能拿到数据的。
+    /// 只看主选那一条就判死，是 88 版最冤的一条误判——
+    /// 辽宁都市主选 120.76.248.139 回 502，同台的 fb4wd00001:1111/rtp 一秒出画面。
+    static func otherSourceAlive(_ t: Target) -> (host: String, r: RunResult)? {
+        for a in t.alts.prefix(5) {
+            let r = measure(nil, target: a, budget: 2.5, sample: quickSample, minBytes: quickMin)
+            if r.ok > 0 { return (a.host, r) }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return nil
+    }
+
     struct Verdict {
         var advice: String
         /// 「最优节点」那一列显示什么。**结论里点了谁的 name，这里就必须是谁** ——
@@ -260,6 +293,10 @@ final class NodeBenchModel: ObservableObject {
         var pin: SsNode?
         var forceTunnel: Bool
         var dead: Bool
+        /// 这条结论**值不值得写进配置**。
+        /// 只有「拿到了数据、而且够看」才配落地；偏慢/太慢/403/抖动这些一律不落，
+        /// 否则体检时用户正开着台播（带宽被分走、单连接面板槽位被占）就能把好配置冲掉。
+        var land: Bool = false
     }
 
     /// 判据顺序（先看能不能看，再看谁更快）：
@@ -271,7 +308,8 @@ final class NodeBenchModel: ObservableObject {
     ///   ⑥ 407 → 账号没订这频道 / 单连接槽位被占，换出口救不了
     ///   ⑦ 404 → 清单在、分片被上游删了，源本身坏了
     ///   ⑧ 连清单都拿不到 → 源不通
-    static func decide(direct: RunResult, rows: [(node: SsNode, r: RunResult)]) -> Verdict {
+    static func decide(direct: RunResult, rows: [(node: SsNode, r: RunResult)],
+                       altAlive: (host: String, r: RunResult)? = nil) -> Verdict {
         var sorted = rows
         sorted.sort { a, b in
             if a.r.usable != b.r.usable { return a.r.usable }
@@ -285,39 +323,52 @@ final class NodeBenchModel: ObservableObject {
 
         if dUse && !nUse {
             return Verdict(advice: "直连（节点没更快，少一跳）", picked: best,
-                           pin: nil, forceTunnel: false, dead: false)
+                           pin: nil, forceTunnel: false, dead: false, land: true)
         }
         if dUse && nUse, let b = best {
             if b.r.ok > direct.ok || b.r.kBps > direct.kBps * 1.25 {
                 return Verdict(advice: "走节点 \(b.node.label)", picked: (b.node, b.r),
-                               pin: b.node, forceTunnel: true, dead: false)
+                               pin: b.node, forceTunnel: true, dead: false, land: true)
             }
             return Verdict(advice: "直连（节点没更快，少一跳）", picked: (b.node, b.r),
-                           pin: nil, forceTunnel: false, dead: false)
+                           pin: nil, forceTunnel: false, dead: false, land: true)
         }
         if !dUse && nUse, let b = best {
             return Verdict(advice: "走节点 \(b.node.label)", picked: (b.node, b.r),
-                           pin: b.node, forceTunnel: true, dead: false)
+                           pin: b.node, forceTunnel: true, dead: false, land: true)
         }
         if let b = best, b.r.ok > 0 {
-            // 拿到了但太慢（<80KB/s）：**不钉死这个节点**。
-            // 钉死等于把这台主机绑在一条根本不够看的线路上；这种数字也多半是当刻抖动。
+            // 拿到了但太慢（<80KB/s）：**不钉死这个节点，也不落盘**。
+            // 钉死等于把这台主机绑在一条根本不够看的线路上；这种数字也多半是当刻抖动
+            //（体检时正开着台播，带宽被分走）。
             // 正确做法：隧道照走（出口还是要换），节点交给通道层动态挑。
             return Verdict(advice: "走节点（\(b.node.label) 只拿到 \(Int(b.r.kBps))KB/s，太慢不钉死）",
                            picked: (b.node, b.r), pin: nil, forceTunnel: true, dead: false)
         }
+        // 直连拿到过分片、只是慢（没过 80KB/s 门槛），节点又一条都没拿到：
+        // 这**不是死源**。88 版这里会一路落到「一个字节都没给，源本身可能死了」，
+        // 于是 CCTV-8K 那格出现「直连 1/1 66KB/s」配「源本身可能死了」——自相矛盾。
+        if direct.ok > 0 {
+            return Verdict(advice: "直连偏慢（\(Int(direct.kBps))KB/s，低于能看门槛），节点更差 → 保持原设置不落地",
+                           picked: nil, pin: nil, forceTunnel: false, dead: false)
+        }
+        // 主选那条源不通，但同名的其它源里还有活的 → 不判死。
+        if let a = altAlive {
+            return Verdict(advice: "主选源不通，但同台另有一条源可用（\(a.host) \(Int(a.r.kBps))KB/s）→ 不判死",
+                           picked: nil, pin: nil, forceTunnel: false, dead: false)
+        }
         // 一个字节都没拿到：分清「面板按 IP 拒」「账号没订」「上游缺片」「源真死」
         let denyRoads = (direct.denied > 0 ? 1 : 0) + sorted.filter { $0.r.denied > 0 }.count
         let noSubRoads = (direct.noSub > 0 ? 1 : 0) + sorted.filter { $0.r.noSub > 0 }.count
-        if denyRoads >= 2 || direct.denied > 0 {
+        if denyRoads >= 2 {
             // 有节点真拿到过数据 → 换出口确实能救，强制走隧道
             if sorted.contains(where: { $0.r.ok > 0 }) {
                 let b = sorted.first { $0.r.ok > 0 }!
                 return Verdict(advice: "被面板拒（分片 403），换出口能救", picked: (b.node, b.r),
-                               pin: nil, forceTunnel: true, dead: false)
+                               pin: nil, forceTunnel: true, dead: false, land: true)
             }
-            return Verdict(advice: "被面板拒（分片 403），这轮没有节点救得回来", picked: nil,
-                           pin: nil, forceTunnel: false, dead: false)
+            return Verdict(advice: "面板 403（按来源 IP 拒，或本机正在播/预热占着连接）→ 本轮不落地、保留原设置",
+                           picked: nil, pin: nil, forceTunnel: false, dead: false)
         }
         if noSubRoads >= 2 || direct.noSub > 0 {
             return Verdict(advice: "407（账号没订这频道 / 槽位被占），换出口救不了", picked: nil,
@@ -328,11 +379,11 @@ final class NodeBenchModel: ObservableObject {
                            pin: nil, forceTunnel: false, dead: true)
         }
         if direct.touched > 0 || sorted.contains(where: { $0.r.touched > 0 }) {
-            return Verdict(advice: "连上了但一个字节没给，源本身可能死了", picked: nil,
-                           pin: nil, forceTunnel: false, dead: true)
+            return Verdict(advice: "连上了但一个分片都没给（可能是源坏了，也可能是本机在播占着连接）→ 本轮不落地",
+                           picked: nil, pin: nil, forceTunnel: false, dead: true)
         }
-        return Verdict(advice: "两样都拿不到数据（复测仍无数据，源本身可能死了）", picked: nil,
-                       pin: nil, forceTunnel: false, dead: true)
+        return Verdict(advice: "两样都拿不到数据（主选源和同台其它源都不通）→ 本轮不落地",
+                       pin: nil, forceTunnel: false, dead: true, picked: nil)
     }
 
     // MARK: - 开始
@@ -419,9 +470,13 @@ final class NodeBenchModel: ObservableObject {
                 body.append(Self.pad("代表台", 14) + Self.pad("直连", 24)
                             + Self.pad("最优节点", 34) + "结论")
 
-                var directCount = 0, nodeCount = 0, deadCount = 0
+                var directCount = 0, nodeCount = 0, deadCount = 0, keepCount = 0, landCount = 0
                 for box in jobs[ri] {
-                    let d = Self.decide(direct: box.direct, rows: box.rows)
+                    var d = Self.decide(direct: box.direct, rows: box.rows)
+                    // 只有要下「死」这个结论的时候，才去复核同台的其它源（省时间）
+                    if d.dead, let a = Self.otherSourceAlive(box.target) {
+                        d = Self.decide(direct: box.direct, rows: box.rows, altAlive: a)
+                    }
                     let shown = d.picked
                     body.append(Self.pad(box.target.label, 14)
                                 + Self.pad(Self.cell(box.direct), 24)
@@ -432,42 +487,58 @@ final class NodeBenchModel: ObservableObject {
                     // 落地：按**主机**钉，不按整个区一刀切。
                     // 欧美区里 31.43/88.212 直连就通、2k/primep2 直连必 403，
                     // 一个区一个结论会把这两种台拧成同一种走法，必有一半是错的。
+                    //
+                    // 但只有 `d.land`（拿到数据且够看）才真写进配置：
+                    // 体检时用户常常正开着台播——带宽被分走、单连接面板的槽位被占，
+                    // 这时候量出来的 55KB/s、403 全是自己造的，写进去就是把好配置冲掉。
                     let h = box.target.host.lowercased()
-                    if let n = d.pin {
-                        Tunnel.shared.forceHost(h)
-                        UserDefaults.standard.set(n.label, forKey: "node.host.best.\(h)")
-                        nodeCount += 1
-                    } else if d.forceTunnel, !d.dead {
-                        Tunnel.shared.forceHost(h)
-                        UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
-                        nodeCount += 1
-                    } else if box.direct.ok > 0, !d.dead {
-                        Tunnel.shared.releaseHost(h)
-                        UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
-                        directCount += 1
+                    if d.land {
+                        landCount += 1
+                        if let n = d.pin {
+                            Tunnel.shared.forceHost(h)
+                            UserDefaults.standard.set(n.label, forKey: "node.host.best.\(h)")
+                            nodeCount += 1
+                        } else if d.forceTunnel, !d.dead {
+                            Tunnel.shared.forceHost(h)
+                            UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
+                            nodeCount += 1
+                        } else if box.direct.ok > 0, !d.dead {
+                            Tunnel.shared.releaseHost(h)
+                            UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
+                            directCount += 1
+                        } else {
+                            deadCount += 1
+                        }
+                        // 这台在真机上测出了可信结论：站点下发的按主机规则给它让路
+                        UserDefaults.standard.set(Date(), forKey: "node.bench.host.\(h)")
                     } else {
-                        deadCount += 1
+                        // 不可信 → 现有配置一个字都不动，也不写时间戳（站点下发继续生效）
+                        keepCount += 1
+                        if d.dead { deadCount += 1 }
                     }
                     UserDefaults.standard.set(d.advice, forKey: "node.host.advice.\(h)")
-                    // 这台主机本轮在真机上测过了：站点下发的按主机规则要给它让路
-                    UserDefaults.standard.set(Date(), forKey: "node.bench.host.\(h)")
                 }
 
                 // 区级兜底（老逻辑还按区查，写本区实测最优的那个标签）
-                let usable = jobs[ri].flatMap { $0.rows }.filter { $0.r.usable }
-                if let rb = usable.max(by: { $0.r.kBps < $1.r.kBps }) {
-                    UserDefaults.standard.set(rb.node.label, forKey: "node.best.\(region.key)")
-                } else {
-                    UserDefaults.standard.removeObject(forKey: "node.best.\(region.key)")
+                // 同样只在「本区至少有一条可信结论」时才写：一区全是抖动数字的时候，
+                // 写了 node.bench.at.<区> 就会把站点下发的正确走法永久屏蔽掉。
+                if landCount > 0 {
+                    let usable = jobs[ri].flatMap { $0.rows }.filter { $0.r.usable }
+                    if let rb = usable.max(by: { $0.r.kBps < $1.r.kBps }) {
+                        UserDefaults.standard.set(rb.node.label, forKey: "node.best.\(region.key)")
+                    } else {
+                        UserDefaults.standard.removeObject(forKey: "node.best.\(region.key)")
+                    }
+                    UserDefaults.standard.set(Date(), forKey: "node.bench.at.\(region.key)")
                 }
-                UserDefaults.standard.set(Date(), forKey: "node.bench.at.\(region.key)")
 
                 overview.append(Self.pad(region.name, 16)
                                 + Self.pad("直连 \(directCount) 台", 16)
                                 + Self.pad("走节点 \(nodeCount) 台", 18)
-                                + (deadCount > 0 ? "不通 \(deadCount) 台" : ""))
+                                + Self.pad(deadCount > 0 ? "不通 \(deadCount) 台" : "", 14)
+                                + (keepCount > 0 ? "未落地 \(keepCount) 台" : ""))
 
-                Diag.shared.add("节点体检 · \(region.name)：直连 \(directCount) / 走节点 \(nodeCount) / 不通 \(deadCount)")
+                Diag.shared.add("节点体检 · \(region.name)：直连 \(directCount) / 走节点 \(nodeCount) / 不通 \(deadCount) / 未落地 \(keepCount)")
                 body.append("")
             }
 
@@ -475,10 +546,12 @@ final class NodeBenchModel: ObservableObject {
             out.append(stampLine)
             out.append("测法：同一台源上的「直连 + 全部节点」**逐条串行**打（并发打同一台源，测到的是几条流分掉的带宽，不是这条路的速度；还会把面板打到限流回 403）。先 16KB 快筛能不能拿到数据，再对上榜的做 400KB 精测吞吐。")
             out.append("判据：分片 ≥20KB 且 200/206 算「通」；吞吐 ≥\(Int(Self.gateKBps))KB/s 才算「能看」（540p 底线，1080p 要 350KB/s）。")
+            out.append("落地：只有「拿到数据、而且够看」的结论才写进配置。偏慢 / 太慢 / 403 / 一个分片都没拿到 一律不落地，现有走法一个字不动。")
             out.append("节点：内置 \(SsPool.builtin.count) + 订阅 \(SubImport.items.count) = \(nodes.count) 个 · 区：\(regions.count) 个")
             out.append("")
             out.append("【总览】")
-            out.append(Self.pad("区", 16) + Self.pad("直连", 16) + Self.pad("走节点", 18) + "不通")
+            out.append(Self.pad("区", 16) + Self.pad("直连", 16) + Self.pad("走节点", 18)
+                       + Self.pad("不通", 14) + "未落地")
             out.append(contentsOf: overview)
             out.append("")
             out.append("【明细】")
@@ -486,7 +559,7 @@ final class NodeBenchModel: ObservableObject {
             out.append("【落地明细】")
             out.append(contentsOf: routeLines)
             out.append("")
-            out.append("提示：体检时别同时开着台播（会把带宽分走，数字偏低）；报告可整段复制发我，我按这份把每个区的默认走法固化进配置。")
+            out.append("提示：体检时别同时开着台播——带宽会被分走、单连接面板的槽位也会被占，数字会偏低甚至回 403。标了「未落地」的台，现有走法没动。报告可整段复制发我。")
 
             let text = out.joined(separator: "\n")
             await MainActor.run {
