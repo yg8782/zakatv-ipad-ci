@@ -727,7 +727,7 @@ final class PlaylistRelay {
         // 509 = 源站自己的带宽配额用尽（日志 19:44:01 那条 HTTP error 509），
         // 403 = 源站已经把这台客户端拒了。这两种换端口、换 CF 入口都没用
         // （同一台机器、同一个出口配额），白等 9 秒还不如直接失败让内核跳下一条源。
-        let hardRefused = (res.status == 509 || res.status == 403)
+        let hardRefused = (res.status == 509 || res.status == 403 || res.status == 407)
 
         // 403 隔半秒再来一次。
         //
@@ -742,21 +742,31 @@ final class PlaylistRelay {
         //    台湾那台 1~2 路：单条 200，并发第二条立刻 403）。
         // ②的情况下判源死、换源全是错的：换源 = 再开一条新连接，配额更紧。
         // 判据用本机那本账：此刻同一台机器上不止一条在飞，就是 ②。
-        if hardRefused, res.status == 403 {
+        // **403 / 407 / 509 先一律按「面板槽位冲突」处理（2026-12-25 实测定的口径）**：
+        //   · 403 = 配额被占满 / 按出口拒；407 = Xtream 面板「你连接太多」的口径；
+        //   · 509 = 带宽配额用尽。
+        // 三个码的共同点是「同一条 URL 隔一两秒再来就好了」——实测 629205 第一次 407 / 0 字节，
+        // 4 秒后同一条 URL 就 200、清单正常；用户自检里 21 Sextury 407 无备源、
+        // Balkan Erotic 首源 407，两台备源都是通的。
+        // 所以这里**退避重试两次（0.8 / 2.5 秒），同一条地址，绝不换源**：
+        // 换源 = 再开一条新连接，配额只会更紧，越换越黑 ——
+        // 用户日志里「切台后第一条不通、来回在第一第二条之间走」就是这么来的。
+        if hardRefused {
             let clashKey = Net.hostKey(res.finalURL.absoluteString)
             let selfClash = Net.HostConn.shared.selfClash(clashKey)
-            if selfClash {
-                // 让出自己这条、等播放那条走一段再试：1.2 秒是实测面板放行同一客户端的量级
-                usleep(1_200_000)
-                Net.HostConn.shared.shrink(clashKey)
-                Diag.shared.addThrottled("清单 403 是自己撞出来的（本机并发 \(Net.HostConn.shared.liveCount(clashKey)) 条），退避 1.2 秒重试 · \(id)",
-                                         key: "relay.selfclash.\(id)", seconds: 30)
-            } else {
-                usleep(500_000)
-            }
-            let again = fetch(res.finalURL, using: nil)
-            if (200..<400).contains(again.status), !again.body.isEmpty {
+            if selfClash { Net.HostConn.shared.shrink(clashKey) }
+            let firstCode = res.status
+            for wait in [0.8, 2.5] {
+                usleep(useconds_t(wait * 1_000_000))
+                let again = fetch(res.finalURL, using: nil)
+                if (200..<400).contains(again.status), !again.body.isEmpty {
+                    res = again
+                    Diag.shared.addThrottled("清单 \(firstCode) 是面板槽位冲突（本机 \(Net.HostConn.shared.liveCount(clashKey)) 条在飞），退避 \(wait) 秒后已拿到清单 · \(id)",
+                                             key: "relay.selfclash.\(id)", seconds: 30)
+                    break
+                }
                 res = again
+                if again.status != 403 && again.status != 407 && again.status != 509 { break }
             }
         }
 
@@ -1182,15 +1192,23 @@ final class PlaylistRelay {
         // 换源就是再开一条新连接，配额只会更紧，越换越黑；
         // 用户日志里「切台后第一条不通、来回在第一第二条之间走」就是它。
         // 让出 1.2 秒（同一条地址，不换 host），再来一次。
-        if first == nil, (lastStatus == 403 || lastStatus == 509),
-           Net.HostConn.shared.selfClash(connKey) {
-            Net.HostConn.shared.shrink(connKey)
-            usleep(1_200_000)
-            first = openRaw(u0, lastTried, 0)
-            if first != nil {
-                usedNode = lastTried
-                Diag.shared.addThrottled("裸流 403 是自己撞出来的（本机同时 \(Net.HostConn.shared.liveCount(connKey)) 条），退避 1.2 秒后已接通 · \(host):\(port)",
-                                         key: "raw.selfclash.\(host)", seconds: 30)
+        // 403 / 407 / 509 都按槽位冲突处理，**同一台机器同一地址**退避重试两次（0.8 / 2.5 秒）。
+        // 换主机/换节点是错的：换过去还是同一个账号、同一个配额，只是多开一条连接。
+        // 407 尤其明确：Xtream 面板在并发超限时回它，不是「账号没权限」。
+        if first == nil, lastStatus == 403 || lastStatus == 407 || lastStatus == 509 {
+            let clash = Net.HostConn.shared.selfClash(connKey)
+            if clash { Net.HostConn.shared.shrink(connKey) }
+            let firstCode = lastStatus
+            for wait in [0.8, 2.5] {
+                usleep(useconds_t(wait * 1_000_000))
+                first = openRaw(u0, lastTried, 0)
+                if first != nil {
+                    usedNode = lastTried
+                    Diag.shared.addThrottled("裸流 \(firstCode) 是槽位冲突（本机同时 \(Net.HostConn.shared.liveCount(connKey)) 条），退避 \(wait) 秒后已接通 · \(host):\(port)",
+                                             key: "raw.selfclash.\(host)", seconds: 30)
+                    break
+                }
+                if lastStatus != 403 && lastStatus != 407 && lastStatus != 509 { break }
             }
         }
         guard let start = first else {

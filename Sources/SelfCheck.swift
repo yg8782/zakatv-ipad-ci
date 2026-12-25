@@ -13,10 +13,16 @@ enum SelfCheck {
 
     enum Verdict: String {
         case ok            = "通"
+        /// 首源这一刻不通、备源能播。**算通** —— 以前这种被算成「不通」，
+        /// 报告里整区看着全红，用户以为整区废了，其实一点就能播。
+        case okBackup      = "通(备)"
         case dns           = "域名解析不了"
         case refused       = "连接被拒/重置"
         case timeout       = "连接超时"
         case forbid        = "HTTP 403 被拒"
+        /// 我们自己把面板的连接槽位占满了（403/407/509 里的一种），不是源坏了。
+        /// 判据：同一条 URL 隔一两秒再来就好了 —— 实测 629205 第一次 407、4 秒后 200。
+        case slotClash     = "面板槽位冲突"
         case notFound      = "HTTP 404 不存在"
         case server        = "HTTP 5xx 源站/网关错误"
         case other         = "HTTP 其它错误"
@@ -29,21 +35,24 @@ enum SelfCheck {
         var explain: String {
             switch self {
             case .ok:        return "能播"
+            case .okBackup:  return "首源这一刻不通，备源能播"
             case .dns:       return "你的网络解析不了这个域名"
             case .refused:   return "连到一半被掐断（源站或中间设备）"
             case .timeout:   return "你的网络到这台机器不通/太慢"
             case .forbid:    return "源站拒绝你的 IP 或账号"
+            case .slotClash: return "面板的连接槽位被占满了，等一两秒同一条地址就能播，不是源坏了"
             case .notFound:  return "该频道已下架"
             case .server:    return "源站或它前面的网关出错"
             case .other:     return "源站回了个异常状态"
             case .empty:     return "源站什么都没给"
-            case .vod:       return "这是一段点播，播完就停，必然卡住"
+            case .vod:       return "这场直播已经播完（收尾清单），不是播放器的问题"
             case .segDead:   return "清单能拿到，但里面的分片拉不到"
             case .bad:       return "清单里这条地址本身有问题"
             }
         }
 
-        var isOK: Bool { self == .ok }
+        /// 报告里算不算「这台能看」
+        var isOK: Bool { self == .ok || self == .okBackup }
     }
 
     struct Row: Identifiable {
@@ -64,9 +73,9 @@ enum SelfCheck {
     private static func makeSession(tunnel: Bool = false) -> URLSession {
         let c = URLSessionConfiguration.ephemeral
         if tunnel {
-            // 走节点的那几条线路是跨境的，6 秒不够（实测台湾节点拉清单 0.3~4 秒）
-            c.timeoutIntervalForRequest = 9
-            c.timeoutIntervalForResource = 14
+            // 走节点的那几条线路是跨境的（实测台湾节点拉清单 0.3~4 秒），给 8 秒
+            c.timeoutIntervalForRequest = headTimeout + 4.5
+            c.timeoutIntervalForResource = headTimeout + 8
             if let p = Tunnel.shared.proxiedSession, Tunnel.shared.port != 0 {
                 _ = p
                 c.connectionProxyDictionary = [
@@ -76,14 +85,22 @@ enum SelfCheck {
                 ] as [AnyHashable: Any]
             }
         } else {
-            c.timeoutIntervalForRequest = 6
-            c.timeoutIntervalForResource = 9
+            // **首源预算 3.5 秒（2026-12-25 实测改的）**：以前 6 秒。
+            // 38.64.72.148 那条在自检里「6 秒没响应」，我这边连打三次是
+            // 206 / 375ms、353ms、431ms —— 同一个源、同一分钟两样结果。
+            // 6 秒一条，一个区十几台就是白等一两分钟，而且一条瞬时抖动就判成不通。
+            // 现在 3.5 秒 + 同 URL 再试一次（见 probe），两次都超时才写「连接超时」。
+            c.timeoutIntervalForRequest = headTimeout
+            c.timeoutIntervalForResource = headTimeout + 2.5
         }
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
         c.httpMaximumConnectionsPerHost = 2
-        return URLSession(configuration: c)
+        return c
     }
+
+    /// 单条源一次体检的预算（秒）。同 URL 会重试一次，所以两条加起来 7 秒封顶。
+    static let headTimeout: Double = 3.5
 
     private static let sessLock = NSLock()
     private static var directSess: URLSession?
@@ -108,9 +125,12 @@ enum SelfCheck {
     }
 
     /// 只读前若干字节就断开 —— 直播裸流是无限的，绝不能整个读完。
-    private static func fetchHead(_ u: URL, session: URLSession, maxBytes: Int) async throws -> (Int, URL, Data) {
+    private static func fetchHead(_ u: URL, session: URLSession, maxBytes: Int,
+                                  timeout: Double? = nil) async throws -> (Int, URL, Data) {
         var r = URLRequest(url: u)
-        r.timeoutInterval = 6
+        // 走节点的线路跨境，预算要放宽一档；直连的就 3.5 秒
+        r.timeoutInterval = timeout ?? (Tunnel.shared.shouldProxy(u.absoluteString)
+                                        ? headTimeout + 4.5 : headTimeout)
         r.cachePolicy = .reloadIgnoringLocalCacheData
         r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
         let (bytes, resp) = try await session.bytes(for: r)
@@ -144,7 +164,60 @@ enum SelfCheck {
         return Array(out.suffix(take))
     }
 
-    private static func probe(_ raw: String) async -> (Verdict, String, Int) {
+    /// 一条地址体检（带重试编排）。返回 (判定, 说明, 毫秒)。
+    ///
+    /// 三条规则都是实测倒逼出来的，别再把它们并成「一次失败就算死」：
+    /// ① **403 / 407 / 509 = 面板槽位冲突**：同一条 URL 隔一两秒再来就好
+    ///    （629205 实测：第一次 407 / 0 字节，4 秒后同 URL 200、清单正常）。
+    ///    自检串行跑都被撞到，说明这不是源坏了，是我们占它槽位。→ 退避 0.8 / 2.5 秒各再来一次。
+    /// ② **超时只算「慢」**：38.64.72.148 在自检里「6 秒没响应」，同一分钟我连打三次
+    ///    206 / 375ms、353ms、431ms。→ 3.5 秒 + 同 URL 再打一次，两次都超时才写超时。
+    /// ③ **YouTube 的 ENDLIST 先当「旧直链」处理**：丢缓存重签一次，
+    ///    重签出来还是收尾清单才判「这场直播播完了」——不能拿一条过期直链给整台判死刑。
+    private static func probe(_ raw: String, gw: String? = nil) async -> (Verdict, String, Int) {
+        var (v, d, ms) = await probeOnce(raw)
+
+        if v == .slotClash {
+            for wait in [0.8, 2.5] {
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                let again = await probeOnce(raw)
+                ms += again.2
+                if again.0 == .ok {
+                    return (.ok, again.1 + " · 槽位冲突退避 \(wait) 秒后通了", ms)
+                }
+                (v, d) = (again.0, again.1)
+                if again.0 != .slotClash { break }
+            }
+        } else if v == .timeout {
+            let again = await probeOnce(raw)
+            ms += again.2
+            if again.0 == .ok {
+                return (.ok, again.1 + " · 首测超时，同一条地址重试一次通了", ms)
+            }
+            return (again.0, again.1, ms)
+        }
+
+        // YouTube：清单带 ENDLIST 只说明「手里这条直链是收尾场次」，不代表这台没直播。
+        if v == .vod, let gw = gw, GwResolver.isYouTube(gw) {
+            GwResolver.shared.drop(gw)
+            if let fresh = await GwResolver.shared.resolveWithin(gw, seconds: 5), fresh != raw {
+                let again = await probeOnce(fresh)
+                ms += again.2
+                if again.0 == .ok {
+                    return (.ok, again.1 + " · 旧直链是收尾清单，重签后通", ms)
+                }
+                if again.0 == .vod {
+                    return (.vod, "重新签过直链仍是收尾清单（这场直播确实播完了）", ms)
+                }
+                return (again.0, again.1, ms)
+            }
+            return (.vod, d + " · 重签直链没换来新场次", ms)
+        }
+        return (v, d, ms)
+    }
+
+    /// 一次 HTTP 体检（不带任何重试）。所有「等一下再来」都在 probe 里做。
+    private static func probeOnce(_ raw: String) async -> (Verdict, String, Int) {
         guard let u = URL(string: raw), u.host != nil else { return (.bad, raw, 0) }
         // 出口按地址选：YouTube / 已被证实直连不通的主机走节点，其余直连
         let sess = session(for: raw)
@@ -155,14 +228,18 @@ enum SelfCheck {
             let (code, finalURL, data) = try await fetchHead(u, session: sess, maxBytes: 48 * 1024)
             let took = ms()
 
-            if code == 403 { return (.forbid, "HTTP 403 · \(finalURL.host ?? "-")", took) }
+            // 403 / 407 / 509 一律先归「槽位冲突」，由外面的 probe 退避重试决定它到底是
+            // 我们自己占满了、还是源站真把我们拒了（重试两次仍 403 才认成真拒）。
+            if code == 403 || code == 407 || code == 509 {
+                return (.slotClash, "HTTP \(code) · \(finalURL.host ?? "-")", took)
+            }
             if code == 404 { return (.notFound, "HTTP 404 · \(finalURL.host ?? "-")", took) }
             if (500..<600).contains(code) { return (.server, "HTTP \(code) · \(finalURL.host ?? "-")", took) }
             guard (200..<400).contains(code) else { return (.other, "HTTP \(code) · \(finalURL.host ?? "-")", took) }
 
             let text = String(data: data, encoding: .utf8) ?? ""
             if text.contains("#EXTM3U") {
-                if text.contains("#EXT-X-ENDLIST") { return (.vod, "清单带 ENDLIST · \(finalURL.host ?? "-")", took) }
+                if text.contains("#EXT-X-ENDLIST") { return (.vod, "清单带 ENDLIST（这场已播完）· \(finalURL.host ?? "-")", took) }
                 let segCount = text.split(separator: "\n").filter {
                     let t = $0.trimmingCharacters(in: .whitespaces)
                     return !t.isEmpty && !t.hasPrefix("#")
@@ -207,7 +284,7 @@ enum SelfCheck {
                 case .cannotConnectToHost, .networkConnectionLost, .badServerResponse:
                     return (.refused, "连不上 \(u.host ?? "-")（\(e.code.rawValue)）", took)
                 case .timedOut:
-                    return (.timeout, "\(u.host ?? "-") 6 秒没响应", took)
+                    return (.timeout, "\(u.host ?? "-") \(Int(headTimeout)) 秒没响应（同一条地址已重试一次）", took)
                 case .secureConnectionFailed, .serverCertificateUntrusted:
                     return (.refused, "\(u.host ?? "-") 证书/TLS 不过", took)
                 default:
@@ -228,7 +305,14 @@ enum SelfCheck {
     /// 自检报告。`onProgress` 每测完一批回调（(已完成, 总数)）。
     static func run(groups: [GroupDTO], version: String, playlistVersion: Int,
                     onProgress: @escaping @MainActor (Int, Int) -> Void) async -> String {
-        struct Job { var group: String; var channel: String; var primary: String; var backup: String? }
+        struct Job {
+            var group: String
+            var channel: String
+            var primary: String
+            var backup: String?
+            /// 这台在清单里的网关号（YouTube 台重签直链要用）
+            var gw: String?
+        }
 
         // 按主机分桶：同一台机器上的源一条一条测。
         // 面板类源（成人区那种）并发一多直接回 403，那样测出来的 403 是自检自己造成的，
@@ -250,7 +334,8 @@ enum SelfCheck {
                 let h = URL(string: first)?.host ?? "-"
                 buckets[h, default: []].append(Job(group: g.name, channel: ch.name,
                                                    primary: first,
-                                                   backup: urls.count > 1 ? urls[1] : nil))
+                                                   backup: urls.count > 1 ? urls[1] : nil,
+                                                   gw: ch.gw))
                 if !hostOrder.contains(h) { hostOrder.append(h) }
                 total += 1
             }
@@ -282,15 +367,27 @@ enum SelfCheck {
                                                backupVerdict: nil))
                                 continue
                             }
-                            let (v, d, ms) = await probe(j.primary)
+                            var (v, d, ms) = await probe(j.primary, gw: j.gw)
                             var bv: Verdict? = nil
                             if !v.isOK, let b = j.backup {
-                                bv = (await probe(b)).0
+                                // 备源也走同一套（超时重试 / 槽位冲突退避），但不再触发网关重签：
+                                // 那是同一台的第 2 条地址，重签出来的还是同一条首源。
+                                let br = await probe(b)
+                                bv = br.0
+                                ms += br.2
+                                // **备源能播就是这台能播**：以前照样算进「不通」，
+                                // 用户看报告以为整区废了，其实点开就有画面。
+                                if br.0 == .ok {
+                                    v = .okBackup
+                                    d = d + " · 备源：\(br.1)"
+                                    bv = .ok
+                                }
                             }
                             out.append(Row(group: j.group, channel: j.channel, url: j.primary,
                                            host: h, verdict: v, detail: d, ms: ms, backupVerdict: bv))
                             switch v {
-                            case .timeout, .refused, .dns:
+                            case .timeout, .refused, .dns, .slotClash:
+                                // 槽位冲突也算「这台这会儿不顺」：连着撞三台就没必要继续白等
                                 streak += 1
                                 if streak >= 3 { shortCircuit = v }
                             default:
@@ -323,7 +420,7 @@ enum SelfCheck {
         var out: [String] = []
         out.append("=== ZakaTV 全区严格自检 ===")
         out.append("版本 \(version) · 清单 v\(playlistVersion) · \(fmt.string(from: Date()))")
-        out.append("共测 \(rows.count) 台（每台测首源；首源不通的再测一条备源）")
+        out.append("共测 \(rows.count) 台（每台测首源；首源不通的再测一条备源，备源能播记「通(备)」）")
         out.append("")
 
         // 按清单里的分组顺序输出，没测到的分组也要出现
@@ -350,13 +447,16 @@ enum SelfCheck {
                 out.append("  · \(n) 台 · \(h) → \(v.rawValue)：\(v.explain)")
             }
             if okN > 0 {
-                let okHosts = Set(rs.filter { $0.verdict.isOK }.map { $0.host })
+                // 只算首源直接通的机器：备源通的那台，真正干活的是另一台机器，
+                // 混进来会让人以为「这台机器好了」——那份数据就假了。
+                let okHosts = Set(rs.filter { $0.verdict == .ok }.map { $0.host })
                 out.append("  · 能播的走：\(okHosts.sorted().joined(separator: "、"))")
             }
             out.append("  —— 逐台 ——")
             for r in rs {
                 var line = "  \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(r.detail)"
-                if let b = r.backupVerdict { line += " · 备源：\(b.rawValue)" }
+                // 备源通的那种，detail 里已经写清备源怎么通的，不再重复挂一行
+                if let b = r.backupVerdict, r.verdict != .okBackup { line += " · 备源：\(b.rawValue)" }
                 out.append(line)
             }
             out.append("")

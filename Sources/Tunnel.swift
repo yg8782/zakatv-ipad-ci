@@ -318,6 +318,96 @@ final class Tunnel {
     /// 各节点实测握手延迟（秒，取两次里小的）。开机扫一轮，之后每 5 分钟重扫。
     private var nodeLatency: [String: Double] = [:]
     private var sweepAt: Date = .distantPast
+
+    // MARK: 出口 IP（googlevideo 会话钉死）2026-12-25
+    //
+    // googlevideo 直链里带着 `/ip/185.150.190.92/` —— 那一场直播的**所有分片只认签发时的出口 IP**。
+    // 我们的节点是按延迟挑的（日志里一会儿台湾1、一会儿香港1），分片落到别的出口就是 403：
+    // 用户日志 07:46:45「分片取不到，退回直连 · rr3---sn-…」→ 中继 Error loading first segment →
+    // 断流 → 重新问网关，白白烧掉 28 秒。
+    //
+    // 所以：从直链里读出那个 IP，整条会话（清单 + 分片）只走出口 IP 相同的节点。
+    private var sessionEgress: String?
+    private var sessionEgressAt = Date.distantPast
+    private var egressByNode: [String: String] = [:]
+    private var egressProbedAt: Date = .distantPast
+
+    /// 从 googlevideo 直链里记下这条会话钉住的出口 IP。
+    func noteEgress(from url: String) {
+        guard url.lowercased().contains("googlevideo.com") else { return }
+        guard let r = url.range(of: "/ip/") else { return }
+        let rest = url[r.upperBound...]
+        guard let end = rest.firstIndex(of: "/") else { return }
+        let ip = String(rest[..<end])
+        guard !ip.isEmpty, ip.count < 64 else { return }
+        lock.lock()
+        if sessionEgress != ip { egressProbedAt = .distantPast }
+        sessionEgress = ip
+        sessionEgressAt = Date()
+        lock.unlock()
+    }
+
+    /// 穿过某个节点问一次自己的出口 IP（Cloudflare trace 回一行 `ip=`）。
+    private func egressVia(_ node: SsNode) -> String? {
+        var fd = SsIO.connect(node.host, node.port, timeout: 2.0)
+        if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 2.0) }
+        guard let conn = fd else { return nil }
+        defer { close(conn) }
+        let host = "cp.cloudflare.com"
+        var target = Data([3])
+        let hb = Data(host.utf8)
+        target.append(UInt8(hb.count)); target.append(hb)
+        target.append(0); target.append(80)
+        let w = SsWriter(password: SsPool.password)
+        let rd = SsReader(password: SsPool.password)
+        guard SsIO.writeAll(conn, w.handshake(target)) else { return nil }
+        let req = "GET /cdn-cgi/trace HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n\r\n"
+        guard SsIO.writeAll(conn, w.encode(Data(req.utf8))) else { return nil }
+        var buf = Data()
+        for _ in 0..<8 {
+            var pfd = pollfd(fd: conn, events: Int16(POLLIN), revents: 0)
+            guard poll(&pfd, 1, 1500) > 0 else { break }
+            guard let d = SsIO.readSome(conn) else { break }
+            buf.append(rd.feed(d))
+            if buf.count > 2048 { break }
+        }
+        guard let text = String(data: buf, encoding: .utf8) else { return nil }
+        for line in text.split(separator: "\n") where line.hasPrefix("ip=") {
+            let v = String(line.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !v.isEmpty { return v }
+        }
+        return nil
+    }
+
+    /// 后台把每个节点的出口 IP 学一遍（同一个节点的出口是固定的）。
+    /// 只在「有 googlevideo 会话」且超过 15 分钟没学时跑，绝不挡播放。
+    func sweepEgress() {
+        lock.lock()
+        let stale = Date().timeIntervalSince(egressProbedAt) > 900
+        let need = sessionEgress != nil && stale
+        if need { egressProbedAt = Date() }
+        lock.unlock()
+        guard need else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let me = self else { return }
+            for node in SsPool.nodes {
+                guard let ip = me.egressVia(node) else { continue }
+                me.lock.lock(); me.egressByNode[node.label] = ip; me.lock.unlock()
+            }
+        }
+    }
+
+    /// 出口 IP 与这条会话签名一致的节点排到最前（其余保留在后面，连不上时还能兜底）。
+    private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {
+        lock.lock()
+        let want = sessionEgress
+        let map = egressByNode
+        lock.unlock()
+        guard let want = want, !map.isEmpty else { return nodes }
+        let match = nodes.filter { map[$0.label] == want }
+        guard !match.isEmpty else { return nodes }
+        return match + nodes.filter { map[$0.label] != want }
+    }
     private let lock = NSLock()
     private var session: URLSession?
     private var started = false
@@ -370,7 +460,11 @@ final class Tunnel {
 
     func shouldProxy(_ url: String) -> Bool {
         guard port != 0 else { return false }
-        if Tunnel.isForced(url) { return true }
+        if Tunnel.isForced(url) {
+            // 这条地址里写着会话钉住的出口 IP，先记下来（SOCKS 层只看到 host，看不到这个字段）
+            noteEgress(from: url)
+            return true
+        }
         guard let h = URL(string: url)?.host else { return false }
         return isForcedHost(h)
     }
@@ -611,7 +705,12 @@ final class Tunnel {
             if abs(sa - sb) > 0.001 { return sa < sb }
             return a.offset < b.offset
         }.map { $0.element }
-        let usable = ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
+        var usable = ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
+        // googlevideo：整条会话只认签发时的出口 IP，否则分片必然 403
+        if host.lowercased().contains("googlevideo") {
+            sweepEgress()
+            usable = pinnedFirst(usable)
+        }
 
         for node in usable {
             var fd = SsIO.connect(node.host, node.port, timeout: 3.0)

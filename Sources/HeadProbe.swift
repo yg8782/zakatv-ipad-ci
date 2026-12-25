@@ -108,7 +108,11 @@ final class HeadProbe {
         if owned { await Net.HostGate.shared.release(key) }
 
         // 源站明确在限流 → 记一笔冷却，本轮后面的探测（预热/起播）全都绕开这台机器
-        if let code = out.status, code == 403 || code == 509 {
+        // 只有「不是我们自己挤的」403/509 才进冷却。
+        // 407 = 面板嫌我们并发超限（Xtream 的口径），账上有连接在飞就是自撞 ——
+        // 这两种都不该把这台机器静音两分钟（一静音整区就黑，用户看到的是「刚才还能看的台突然没了」）。
+        let selfClash = Net.HostConn.shared.selfClash(key) || Net.HostConn.shared.liveCount(key) > 0
+        if let code = out.status, code == 403 || code == 509, !selfClash {
             await Net.HostGate.shared.penalize(key, base: 120)
             Diag.shared.addThrottled("源站在限流（\(code)）· \(key) · 暂停探测，先靠已验过的线路播",
                                      key: "probe.penalty.\(key)", seconds: 120)
@@ -190,6 +194,42 @@ final class HeadProbe {
         do {
             for try await _ in stream { return true }
         } catch { return false }
+        return false
+    }
+
+    /// 这条直链此刻给的清单是不是「已经收尾」的（`ENDLIST` / `VOD`）。
+    ///
+    /// 只给 googlevideo 这类「直链过期后还能拉到一份收尾清单」的源用：
+    /// 探活是 200、首帧也能出、播完那几片就定住 —— 用户自检里
+    /// TVBS新闻 / 台视新闻 / TVBS选新闻 三台就是这个现象。
+    /// 判定它才有机会「丢掉这条、重签一次」，而不是拿一条已经播完的直链去起播。
+    /// 开销很小：清单几 KB，2 秒预算，走隧道。
+    static func endedPlaylist(_ urlString: String, timeout: Double = 2.0) async -> Bool {
+        guard let u = URL(string: urlString) else { return false }
+        var r = URLRequest(url: u)
+        r.timeoutInterval = timeout
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = timeout + 0.5
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.httpMaximumConnectionsPerHost = 1
+        cfg.zakaRoute(for: u)
+        let s = URLSession(configuration: cfg)
+        defer { s.finishTasksAndInvalidate() }
+        guard let (bytes, resp) = try? await s.bytes(for: r) else { return false }
+        if let h = resp as? HTTPURLResponse, !(200...299).contains(h.statusCode) { return false }
+        var data = Data()
+        do {
+            for try await b in bytes {
+                data.append(b)
+                if data.count >= 8 * 1024 { break }
+            }
+        } catch { /* 读到一半断也拿已读的判断 */ }
+        guard let text = String(data: data, encoding: .utf8) else { return false }
+        if text.contains("#EXT-X-ENDLIST") { return true }
+        if text.contains("#EXT-X-PLAYLIST-TYPE:VOD") { return true }
         return false
     }
 
@@ -325,8 +365,15 @@ final class HeadProbe {
             lock.lock()
             httpStatus = http.statusCode
             lock.unlock()
+            // **403 / 407 / 509 不判死（2026-12-25）**：这三个码在 Xtream 面板上有一半是
+            // 「你自己把连接槽位占满了」——实测 629205 第一次 407 / 0 字节，4 秒后同 URL 200。
+            // 探活把它判死，播放就会跳过一条其实能播的源，用户看到的是「明明有画面却被换走」。
+            // 交给上层：状态码带着走，由中继/起播去退避重试，探活只说「不确定」。
             if (200...299).contains(http.statusCode) {
                 completionHandler(.allow)
+            } else if http.statusCode == 403 || http.statusCode == 407 || http.statusCode == 509 {
+                completionHandler(.cancel)
+                finish(.unknown)
             } else if http.statusCode == 416 {
                 // Range 相关的状态码，说明不了这条流死没死
                 completionHandler(.cancel)

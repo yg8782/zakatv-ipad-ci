@@ -57,6 +57,8 @@ final class GwResolver {
     /// 现在 15 分钟重问，而且播不出来会主动丢掉（drop）立刻问当前 key。
     private let ttl: TimeInterval = 15 * 60
     private var cache: [String: (url: String, at: Date)] = [:]
+    /// 最近一次判过「这条直链不是收尾清单」的时刻（同一个网关号 5 分钟内不重复判）
+    private var playableAt: [String: Date] = [:]
     private var inflight: [String: Task<String?, Never>] = [:]
     private let lock = NSLock()
 
@@ -119,6 +121,38 @@ final class GwResolver {
         return r
     }
 
+    /// 签一条**此刻真能播**的直链。
+    ///
+    /// 为什么不能直接信缓存/接口给的那条：清单里写死的直链、以及服务端还没来得及刷的
+    /// 那一条，都可能是一份 `#EXT-X-ENDLIST` 的**收尾清单**——探活 200、首帧也出，
+    /// 播完那几片就定住，用户看到的是「播十秒停住 / 停在最后一帧」。
+    /// 用户自检（1.10.23）里 TVBS新闻 / 台视新闻 / TVBS选新闻 三台就是这个。
+    ///
+    /// 处理：判到收尾清单就 `drop` 丢掉旧地址、现签一次；重签出来还是收尾清单，
+    /// 才说明这场直播确实播完了（交给上层提示换台，不空等）。
+    /// 同一个网关号 5 分钟内只判一次（判过是好的就不再为它多花一趟网络）。
+    func resolvePlayable(_ gw: String, seconds: Double = 4) async -> String? {
+        guard var u = await resolveWithin(gw, seconds: seconds) else { return nil }
+        lock.lock()
+        let checkedAt = playableAt[gw]
+        let cachedNow = cache[gw]?.url
+        lock.unlock()
+        if let t = checkedAt, Date().timeIntervalSince(t) < 300, cachedNow == u { return u }
+
+        if await HeadProbe.endedPlaylist(u) {
+            let short = Self.keyOf(gw) ?? gw
+            drop(gw)
+            if let fresh = await resolveWithin(gw, seconds: seconds), fresh != u {
+                u = fresh
+                Diag.shared.add("解析 \(short) · 旧直链是收尾清单（这场已播完），已重签一次")
+            } else {
+                Diag.shared.add("解析 \(short) · 重签后仍是收尾清单（这场直播确实播完了）")
+            }
+        }
+        lock.lock(); playableAt[gw] = Date(); lock.unlock()
+        return u
+    }
+
     /// 网关长线：不带具体 key 的入口，播放时由网关自己 302 到此刻有效的那条。
     /// 清单里那条直链的 key 轮换掉以后，这条还能把台救回来（最后兜底）。
     func longLine(_ gw: String) -> String? {
@@ -133,6 +167,7 @@ final class GwResolver {
     func drop(_ gw: String) {
         lock.lock()
         cache[gw] = nil
+        playableAt[gw] = nil
         lock.unlock()
     }
 

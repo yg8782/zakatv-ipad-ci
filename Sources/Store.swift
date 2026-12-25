@@ -1242,7 +1242,17 @@ final class LiveStore: ObservableObject {
         //   现在：YouTube 台必须等一次现签（正常 0.2~0.5 秒，超时封顶 4 秒），
         //   拿到的就是此刻有效的直链；真解析不到才退回清单直链（且过期的那条已被跳过）。
         if let gw = ch.gw, !gw.isEmpty {
-            if let c = GwResolver.shared.cached(gw) {
+            if GwResolver.isYouTube(gw) {
+                // **YouTube 台：签之前先确认这条不是「收尾清单」（2026-12-25）**
+                // 清单里那条直链过期后，接口仍可能给一份带 ENDLIST 的旧场次：
+                // 探活 200、首帧也出，播完那几片就定住 —— 用户自检里
+                // TVBS新闻 / 台视新闻 / TVBS选新闻 三台就是这个现象。
+                // resolvePlayable 会判一次，是收尾清单就丢掉重签；5 分钟内只判一次。
+                if let u = await GwResolver.shared.resolvePlayable(gw, seconds: 4) {
+                    push(u)
+                }
+                // 都拿不到时不再退回清单里那条（它已被上面按 /expire/ 过滤掉）
+            } else if let c = GwResolver.shared.cached(gw) {
                 push(c)
             } else if GwResolver.isYouTube(gw), let u = await GwResolver.shared.resolveWithin(gw, seconds: 4) {
                 // 只对 YouTube 台在这里等：它那条必须现签，等 0.2~0.5 秒换来「点开不黑」。
