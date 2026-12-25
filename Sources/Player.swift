@@ -163,6 +163,9 @@ final class MPVEngine: ObservableObject {
     /// 内核直连时在面板上真占的那条 TCP 的 host key（见 `noteDirectPlayback`）。
     /// 只在主线程读写（`load` / `stop` 都在主线程）。
     private var directHoldKey: String?
+    /// 上次给直连名额续租约的时刻（见 `Net.HostConn.touchLive`）。
+    /// 只在主线程读写。
+    private var lastDirectTouch = Date.distantPast
     /// 硬解在这一台源站上崩过的记录（host → 已降级）。
     ///
     /// 为什么按源站记而不是按台记：`Amazing 彩虹台` 和 `Penthouse Gold` 是两台不同的台，
@@ -462,6 +465,14 @@ final class MPVEngine: ObservableObject {
                 }
                 self.wasBuffering = waiting
                 self.buffering = waiting
+                // 播放还在跑：直连名额续租（4 秒一次够了，租约是 30 秒）。
+                // 不续的话租约到期会把「正在播的台」当成已经停播，
+                // 探活和清单刷新就会去打一台已经被播放占满的面板 → 403。
+                if self.frameReady, let k = self.directHoldKey,
+                   now.timeIntervalSince(self.lastDirectTouch) > 4 {
+                    self.lastDirectTouch = now
+                    Net.HostConn.shared.touchLive(k)
+                }
                 self.vfFps = fps
                 // 目标帧率基准：出画后取观测峰值（25/30），用来判「掉了一半」
                 if self.frameReady, fps > self.baseFps, fps < 121 { self.baseFps = fps }
@@ -945,10 +956,16 @@ final class MPVEngine: ObservableObject {
             return
         }
         let key = Net.hostKey(url)
-        if directHoldKey == key { return }
+        if directHoldKey == key {
+            // 同一条地址换源/重载：名额还是那一个，只续租约，不重复 +1
+            Net.HostConn.shared.touchLive(key)
+            lastDirectTouch = Date()
+            return
+        }
         releaseDirectHold()
         Net.HostConn.shared.holdLive(key)
         directHoldKey = key
+        lastDirectTouch = Date()
         Diag.shared.addThrottled("内核直连上游，连接账 +1（探活/清单会让路）· \(key)",
                                  key: "directhold", seconds: 1.5)
     }

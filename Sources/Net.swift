@@ -141,6 +141,14 @@ enum Net {
         private var capByHost: [String: Int] = [:]
         /// 此刻占着的条数
         private var live: [String: Int] = [:]
+        /// 内核直连播放占的那格，单独记（见 holdLive）。不能用 live 混记：
+        /// 混记之后「租约到期归零」会把中继手里真实在飞的那几条一起抹掉。
+        private var direct: [String: Int] = [:]
+        /// 直连那格最后一次确认还在播的时刻
+        private var directAt: [String: Date] = [:]
+        /// 直连名额的租约（秒）。内核只有一条 TCP，正常播放会每几秒被续一次；
+        /// 30 秒没续就是那条路径没归还，账必须自己归零。
+        private static let directLeaseSec: Double = 30
         /// 最近一次「因为满了被拒」的时刻（3 秒内算刚撞过，探活别再打）
         private var deniedAt: [String: Date] = [:]
 
@@ -170,7 +178,7 @@ enum Net {
         func liveCount(_ key: String) -> Int {
             let n = Self.norm(key)
             lock.lock(); defer { lock.unlock() }
-            return live[n] ?? 0
+            return (live[n] ?? 0) + directCount(n)
         }
 
         /// 没有余量了（播放正在占着）
@@ -234,8 +242,37 @@ enum Net {
         func holdLive(_ key: String) {
             let n = Self.norm(key)
             lock.lock()
-            live[n] = (live[n] ?? 0) + 1
+            direct[n] = (direct[n] ?? 0) + 1
+            directAt[n] = Date()
             lock.unlock()
+        }
+
+        /// 播放还在继续，续一下租约（换源/重载同一条地址时调）。
+        ///
+        /// **为什么要租约（2026-12-25 真机日志）**：直连那格是靠 `Player.stop()` 归还的，
+        /// 而「这台所有候选都不通，停在这里等用户操作」那条路径**从不调 stop** ——
+        /// 最后一轮 `load` 占的那一条就永远挂着。
+        /// 日志里的铁证：Dusk 两条候选已经全判不通、屏幕上根本没有台在播，
+        /// 紧接着却打出 `面板并发已被播放占满，清单先用手上这份 · c`。
+        /// 账上看还有播放在占，于是之后每一台的新清单刷新都被主动跳过 ——
+        /// 拿的都是旧清单，切什么台都起不来，直到 App 重启。
+        /// 现在给这格加租约：30 秒没人续就当它已经没了，账自己归零。
+        func touchLive(_ key: String) {
+            let n = Self.norm(key)
+            lock.lock()
+            if (direct[n] ?? 0) > 0 { directAt[n] = Date() }
+            lock.unlock()
+        }
+
+        /// 直连那格此刻真实有效的条数（超出租约的一律算 0）
+        private func directCount(_ n: String) -> Int {
+            guard let d = direct[n], d > 0 else { return 0 }
+            if let at = directAt[n], Date().timeIntervalSince(at) < Self.directLeaseSec {
+                return d
+            }
+            // 租约过期：这条 TCP 早就不在了（没有 stop 的路径也能自愈）
+            direct[n] = 0
+            return 0
         }
 
         /// 这台机器现在「别去惹它」：满载，或者刚在 3 秒内被我们撞满过。
@@ -243,7 +280,7 @@ enum Net {
             let n = Self.norm(key)
             lock.lock(); defer { lock.unlock() }
             let limit = capByHost[n] ?? (Self.single.contains(n) ? 1 : 2)
-            if (live[n] ?? 0) >= limit { return true }
+            if (live[n] ?? 0) + directCount(n) >= limit { return true }
             if let d = deniedAt[n], Date().timeIntervalSince(d) < 3 { return true }
             return false
         }

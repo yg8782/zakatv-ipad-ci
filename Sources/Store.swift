@@ -934,6 +934,11 @@ final class LiveStore: ObservableObject {
         // 看到的就是「没人动它，画面自己在闪」。源站这会儿没给数据，隔几秒再试还是同一条死链。
         // 现在把话说清楚，让用户按「换源」或点别的台，由他决定什么时候再试。
         status = "这台这会儿源站没给数据 · 点「换源」或换台再试"
+        // 停在这里 = 内核这条 TCP 已经没在干活了，账上的直连名额必须还回去。
+        // 不还的话这台机器会被永久当成「有人在播」→ 之后每一台的清单刷新都被
+        // 「播放优先」跳过（日志里 Dusk 全不通之后还打「面板并发已被播放占满 · c」就是这个），
+        // 拿到的永远是旧清单，切什么台都起不来，只能重启 App。
+        engine.stop()
         Diag.shared.add("\(ch.name)：所有候选都不通，停在这里等用户操作")
     }
 
@@ -981,7 +986,9 @@ final class LiveStore: ObservableObject {
         defer { probe?.cancel() }
 
         var waited = 0.0
-        while waited < timeout {
+        var budget = timeout
+        var extended = false
+        while waited < budget {
             if gen != playGen || Task.isCancelled { return FrameWait(got: false, dead: false) }
             try? await Task.sleep(nanoseconds: 200_000_000)
             waited += 0.2
@@ -999,6 +1006,23 @@ final class LiveStore: ObservableObject {
             if flag.tripped {
                 Diag.shared.add("探活判定这条明确不通（连续两次），直接跳")
                 return FrameWait(got: false, dead: true, byProbe: true)
+            }
+            // **首帧顺延（2026-12-25）**：到点了，但中继这一两秒还在真往内核送分片字节
+            // → 这不是死源，是首帧本来就慢。
+            //
+            // 1.10.26 日志里的 Dusk 两条「没出画面（超时）」就是这个：
+            // 实测两条源都 200、清单正常、首片 2.4MB / HEVC 1920×1080 能解，
+            // 4.5 秒的预算（按 H.264 那份 2.2~3.4 秒首帧定的）对 HEVC 1080p 就是不够。
+            // 结果把能播的台判死跳走，用户看到的是「Dusk 点开就黑，换台」。
+            // 现在只顺延一次、最多 +60%（4.5 → 7.2 秒），而且必须在真收到字节的前提下 ——
+            // 上游不给数据的那批照旧 4.5 秒就跳，起播速度不受影响。
+            if !extended, waited >= timeout,
+               PlaylistRelay.shared.recentSegmentFlow(url, seconds: 3) {
+                extended = true
+                let extra = min(5.0, timeout * 0.6)
+                budget = timeout + extra
+                Diag.shared.add("首帧到点了但分片仍在往里送（慢起播，不是死源）→ 再等 "
+                                + String(format: "%.1f", extra) + " 秒")
             }
         }
         return FrameWait(got: false, dead: false)
@@ -1110,7 +1134,11 @@ final class LiveStore: ObservableObject {
                 let rl = PlaylistRelay.shared
                 let stale = rl.upstreamStaleSeconds()
                 let idleNow = rl.rawIdleSeconds()
-                let upstreamGone = stale >= 8 || idleNow >= 8
+                // 「上游 8 秒没出新片」只有在**我们真去问过**的前提下才算证据。
+                // 播放优先 / 上游退避把刷新压掉时，这个数一直在涨，但上游可能好好的 ——
+                // 拿它判死就是「我们在省面板配额」变成「源死了」，越省越黑。
+                let suppress = rl.refreshSuppressed(12)
+                let upstreamGone = (stale >= 8 && !suppress) || idleNow >= 8
                 let dropAt: TimeInterval = upstreamGone ? 8 : 20
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {

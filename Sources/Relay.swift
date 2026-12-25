@@ -170,6 +170,38 @@ final class PlaylistRelay {
     }
     private var cache: [String: CacheEntry] = [:]
 
+    /// 每个清单「最近一次真往内核送出分片字节」的时刻。
+    ///
+    /// 起播判超时要靠它把两种完全不同的情况分开：
+    /// · 一片都没送出去 → 上游不给数据（配额被占 / 403 / 连不上），该跳下一条；
+    /// · 字节一直在走、就是还没解出画面 → 首帧慢（HEVC 1080p 单片 2.4MB 实测、
+    ///   高码率 4K、弱网），这时候换源纯粹是白折腾，还多占一次面板配额。
+    /// 1.10.26 日志里 Dusk 两条「没出画面（超时）」就是这个：源是活的、片在下，
+    /// 4.5 秒预算按 H.264 定的，HEVC 1080p 不够。
+    private var segFlowAt: [String: Date] = [:]
+
+    private func noteSegFlow(_ id: String) {
+        lock.lock()
+        segFlowAt[id] = Date()
+        if segFlowAt.count > 450 {
+            let cut = Date().addingTimeInterval(-180)
+            for (k, v) in segFlowAt where v < cut { segFlowAt.removeValue(forKey: k) }
+        }
+        lock.unlock()
+    }
+
+    /// 这条地址最近 `seconds` 秒里有没有真往内核送过分片字节。
+    func recentSegmentFlow(_ url: String, seconds: Double = 4) -> Bool {
+        lock.lock()
+        var newest: Date?
+        for (id, u) in upstream where u == url {
+            if let t = segFlowAt[id], newest == nil || t > newest! { newest = t }
+        }
+        lock.unlock()
+        guard let t = newest else { return false }
+        return Date().timeIntervalSince(t) < seconds
+    }
+
     /// 「这条地址刚刚被中继明确判死」——空清单 / 上游 4xx-5xx / 连不上。
     ///
     /// 为什么要单独记一份给起播用：这类失败中继这一侧 0.2 秒就有结论了，
@@ -178,6 +210,19 @@ final class PlaylistRelay {
     /// 用户日志里就是这么白等的：06:04:58.18「空清单立刻判不通」→ 06:05:02.74「没出画面（超时）」。
     private var failAt: [String: Date] = [:]
     private static let failHoldSec: Double = 20
+
+    /// 最近一次「我们自己主动跳过了上游刷新」（播放优先 / 上游退避）。
+    ///
+    /// 给外层盯流用：这两种情况下 `rolling.lastAdvanceAt` 不动，但那是**我们没去问**，
+    /// 不是上游停更。拿它当「上游 8 秒没出新片」的证据，就会把「我们在省面板配额」
+    /// 变成「源死了」→ 判断流 → 重连 → 配额更紧 → 越省越黑。
+    private var lastSuppressAt = Date.distantPast
+
+    /// 最近 `seconds` 秒内有没有压掉过上游刷新
+    func refreshSuppressed(_ seconds: Double = 12) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return Date().timeIntervalSince(lastSuppressAt) < seconds
+    }
 
     /// 清单缓存的两档有效期：`freshSec` 内直接用；
     /// `staleSec` 内**先回旧的再后台更新**（回的时候内核一秒都不等）。
@@ -706,6 +751,7 @@ final class PlaylistRelay {
            let h = hit, h.status == 200, !h.body.isEmpty,
            Date().timeIntervalSince(h.at) < 90 {
             let wait = max(0, Int(b.timeIntervalSinceNow.rounded()))
+            lock.lock(); lastSuppressAt = Date(); lock.unlock()
             Diag.shared.addThrottled("上游退避中（还剩 \(wait) 秒），先用上一份清单顶住 · \(id)",
                                      key: "relay.backoff.\(id)", seconds: 30)
             reply(fd, 200, h.type, h.body)
@@ -720,6 +766,7 @@ final class PlaylistRelay {
         if !force, Net.HostConn.shared.saturated(Net.hostKey(u.absoluteString)),
            let h = hit, h.status == 200, !h.body.isEmpty,
            Date().timeIntervalSince(h.at) < 90 {
+            lock.lock(); lastSuppressAt = Date(); lock.unlock()
             Diag.shared.addThrottled("面板并发已被播放占满，清单先用手上这份 · \(id)",
                                      key: "relay.share.\(id)", seconds: 30)
             reply(fd, 200, h.type, h.body)
@@ -1565,6 +1612,7 @@ final class PlaylistRelay {
             let body = c.body
             lock.unlock()
             reply(fd, 200, "video/mp2t", body)
+            noteSegFlow(id)
             // 这一片是本地命中，播放器马上会要下一片 —— 现在就去把下一片抢下来。
             prefetchNext(id: id, after: seqNo)
             return
@@ -1608,6 +1656,7 @@ final class PlaylistRelay {
                 lock.unlock()
             }
             // 这一片已经在往内核走，顺手把下一片也抢下来
+            if !pumped.isEmpty { noteSegFlow(id) }
             prefetchNext(id: id, after: seqNo)
             return
         }
@@ -1754,6 +1803,7 @@ final class PlaylistRelay {
         lock.unlock()
 
         reply(fd, 200, "video/mp2t", res.body)
+        noteSegFlow(id)
 
         // 当前片刚落地，趁播放器还在播它，把下一片先抢到内存里。
         prefetchNext(id: id, after: seqNo)
