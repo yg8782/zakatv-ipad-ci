@@ -57,6 +57,10 @@ final class NodeBenchModel: ObservableObject {
         let key: String        // 组 id（清单里的 group.id）
         let name: String
         let targets: [Target]
+        /// 本区**全部**明文 http 主机。报告要如实说出「这区有 N 台主机，这轮只测了 M 台」——
+        /// 每区只测 3~4 台代表台，没测到的那几台切过去用的是区级默认走法，
+        /// 不写出来用户会以为「体检过了 = 本区每一台都测过了」。
+        var allHosts: [String] = []
     }
 
     /// 一次「某种走法 × 某台源」的结果
@@ -78,10 +82,18 @@ final class NodeBenchModel: ObservableObject {
         var kBps: Double { seconds > 0 ? Double(bytes) / 1024.0 / seconds : 0 }
         /// 拿到数据 **且** 够看。只有 80KB/s 以上才配叫「能看」。
         var usable: Bool { ok > 0 && kBps >= NodeBenchModel.gateKBps }
+        /// 这条走法**每次都拿到了**（1/1、2/2）。1/2 = 两次里只成一次 = 抖动。
+        /// 为什么单独一条：89 报告里「大立电视台 直连 1/2 121KB/s」照样落地钉成直连，
+        /// 而它两次里失败一次——下一次失败就是黑屏。抖动数字不许拿来钉配置。
+        var stable: Bool { ok > 0 && ok >= total }
+        /// 撑得住 1080p（≥350KB/s）。报告里打 ★，用户一眼知道哪台是「能看」而不是「真流畅」。
+        var hd: Bool { ok > 0 && kBps >= NodeBenchModel.hdKBps }
     }
 
     /// 能看的底线：540p 大约 100KB/s，这里取 80 留点余量。
     static let gateKBps: Double = 80
+    /// 1080p 的底线：一瓶 1080p50 的 HLS（4~6Mbps）折算下来 350~500KB/s。
+    static let hdKBps: Double = 350
 
     /// 快筛样本：只用来判「这条路能不能拿到数据」，不需要量速度。
     static let quickSample = 16_000
@@ -112,9 +124,22 @@ final class NodeBenchModel: ObservableObject {
     /// **主机去重**（同一台机器测三遍没意义），台按「源多的优先」排（源多说明这台上游活着），
     /// 同一台里优先 `.m3u8` 那条源（体检要跟到真分片，HLS 才走得通）。
     /// YouTube 那个组是 https，隧道里不做 TLS，自动跳过（它本来就走网关）。
-    static func regions(from playlist: PlaylistDTO, perRegion limit: Int = 3) -> [Region] {
+    static func regions(from playlist: PlaylistDTO, perRegion limit: Int = 4) -> [Region] {
         var out: [Region] = []
         for g in playlist.groups {
+            // 先把本区**所有**明文 http 主机扫出来：报告要如实说「这区多少台、测了几台」。
+            // 只测 4 台代表台，剩下那些切过去用的是区级默认走法——这件事不写出来，
+            // 用户会以为「体检跑完 = 每台都测过了」。
+            var allHosts: [String] = []
+            for ch in g.channels {
+                for s in ch.sources {
+                    guard let raw = s.url, !raw.isEmpty,
+                          let u = URL(string: raw),
+                          u.scheme?.lowercased() == "http",
+                          let h = u.host?.lowercased(), !h.isEmpty else { continue }
+                    if !allHosts.contains(h) { allHosts.append(h) }
+                }
+            }
             var seenHost = Set<String>()
             var targets: [Target] = []
             let channels = g.channels.sorted { $0.sources.count > $1.sources.count }
@@ -148,7 +173,7 @@ final class NodeBenchModel: ObservableObject {
                 if targets.count >= limit { break }
             }
             if !targets.isEmpty {
-                out.append(Region(key: g.id, name: g.name, targets: targets))
+                out.append(Region(key: g.id, name: g.name, targets: targets, allHosts: allHosts))
             }
         }
         return out
@@ -275,10 +300,24 @@ final class NodeBenchModel: ObservableObject {
     /// 判死前复核：这台频道的**其它源**里还有没有能拿到数据的。
     /// 只看主选那一条就判死，是 88 版最冤的一条误判——
     /// 辽宁都市主选 120.76.248.139 回 502，同台的 fb4wd00001:1111/rtp 一秒出画面。
-    static func otherSourceAlive(_ t: Target) -> (host: String, r: RunResult)? {
-        for a in t.alts.prefix(5) {
-            let r = measure(nil, target: a, budget: 2.5, sample: quickSample, minBytes: quickMin)
-            if r.ok > 0 { return (a.host, r) }
+    static func otherSourceAlive(_ t: Target) -> (host: String, r: RunResult, via: String)? {
+        // 复核要走**这台主机实际在用的那条路**：如果它已经钉了节点 / 强制走隧道，
+        // 却拿直连去测另一条源，测出来的是「直连行不行」，跟播放实际走的路不是一条线。
+        let h = t.host.lowercased()
+        let label = Tunnel.bestNodeLabel(for: h)
+        let pinned = label.flatMap { l in SsPool.nodes.first { $0.label == l } }
+        let viaTunnel = pinned != nil || Tunnel.shared.isForcedHost(h)
+        for a in t.alts.prefix(4) {
+            var r = measure(pinned, target: a, budget: 2.5, sample: quickSample, minBytes: quickMin)
+            if r.ok == 0, viaTunnel {
+                // 钉的那个节点不通时，「动态换出口」也可能救得回来，补一条直连对照
+                Thread.sleep(forTimeInterval: 0.3)
+                r = merge(r, measure(nil, target: a, budget: 2.2, sample: quickSample, minBytes: quickMin))
+            }
+            if r.ok > 0 {
+                let via = (pinned != nil && r.ok > 0) ? "经 \(pinned!.label)" : "直连"
+                return (a.host, r, via)
+            }
             Thread.sleep(forTimeInterval: 0.2)
         }
         return nil
@@ -297,51 +336,91 @@ final class NodeBenchModel: ObservableObject {
         /// 只有「拿到了数据、而且够看」才配落地；偏慢/太慢/403/抖动这些一律不落，
         /// 否则体检时用户正开着台播（带宽被分走、单连接面板槽位被占）就能把好配置冲掉。
         var land: Bool = false
+        /// 这条结论所依据的那条路是不是**每次都拿到**。land 且 stable 才真落地。
+        /// 单独拆一个字段是因为「够看但抖动」（1/2 拿 121KB/s）和「够看且稳定」（2/2 拿 121）
+        /// 是两种东西：前者钉下去，下一次第一趟失败就是黑屏。
+        var stable: Bool = false
+        /// 落地的依据吞吐（KB/s）。同一台主机在多区给出不同结论时按这个择优合并。
+        var score: Double = 0
+    }
+
+    /// 1/2 这种抖动要写在结论里，不然用户只看到「1/2」不知道那是什么意思。
+    static func wobble(_ r: RunResult) -> String {
+        guard r.ok > 0, r.ok < r.total else { return "" }
+        return "（两次只成 \(r.ok) 次，抖动不钉死）"
+    }
+
+    /// 同一台主机在不同区算出两条结论时取哪条：
+    /// 能落地的优先 → 稳的优先 → 吞吐高的优先 → 已经钉了节点的优先。
+    /// 为什么不按区各存一条：配置键是**主机**（forceHost / node.host.best.<host>），
+    /// 同一个 IP 只能有一种走法。以前不合并，后遍历的区会把前面写的那条盖掉——
+    /// 报告里三条互斥、实际只生效一条，用户当然看不懂。
+    static func better(_ a: Verdict, _ b: Verdict) -> Verdict {
+        if a.land != b.land { return a.land ? a : b }
+        if a.stable != b.stable { return a.stable ? a : b }
+        if abs(a.score - b.score) > 1 { return a.score > b.score ? a : b }
+        if a.pin != nil && b.pin == nil { return a }
+        return a
     }
 
     /// 判据顺序（先看能不能看，再看谁更快）：
     ///   ① 直连够看、节点不够看 → 直连
-    ///   ② 都够看 → 节点要快 25% 以上才值得多跳一次
+    ///   ② 都够看 → 节点要快 25% 以上（或直连抖、节点稳）才值得多跳一次
     ///   ③ 只有节点够看 → 走节点（钉死这个节点）
-    ///   ④ 都不够看但拿到过数据 → 走节点（不钉，记「太慢」）
+    ///   ④ 都不够看但拿到过数据 → 节点确实更快才说「走节点（太慢不钉死）」；
+    ///      直连更快就写「保持原设置」——别把人推去更慢的那条路
     ///   ⑤ 403 → 面板按 IP / 连接数拒，换出口可能能救（有节点真拿到数据才强制走）
     ///   ⑥ 407 → 账号没订这频道 / 单连接槽位被占，换出口救不了
     ///   ⑦ 404 → 清单在、分片被上游删了，源本身坏了
     ///   ⑧ 连清单都拿不到 → 源不通
+    /// 落地只看一件事：够看 **且** 两次都拿到（land && stable）。其余一律不动现有配置。
     static func decide(direct: RunResult, rows: [(node: SsNode, r: RunResult)],
-                       altAlive: (host: String, r: RunResult)? = nil) -> Verdict {
+                       altAlive: (host: String, r: RunResult, via: String)? = nil) -> Verdict {
         var sorted = rows
+        // 排序口径只有一个：能看 > 稳 > 快。
+        // 以前这里有一条「差 40KB/s 以内改比首字节」——那是「最优节点」列和「结论」列
+        // 互相打架的最后一个来源（差 40 以内两列可能各选一个）。现在只留一个口径。
         sorted.sort { a, b in
             if a.r.usable != b.r.usable { return a.r.usable }
-            if a.r.ok != b.r.ok { return a.r.ok > b.r.ok }
-            if abs(a.r.kBps - b.r.kBps) > 40 { return a.r.kBps > b.r.kBps }
-            return (a.r.avgFirst ?? 9) < (b.r.avgFirst ?? 9)
+            if a.r.stable != b.r.stable { return a.r.stable }
+            return a.r.kBps > b.r.kBps
         }
         let best = sorted.first
         let dUse = direct.usable
         let nUse = best?.r.usable ?? false
 
         if dUse && !nUse {
-            return Verdict(advice: "直连（节点没更快，少一跳）", picked: best,
-                           pin: nil, forceTunnel: false, dead: false, land: true)
+            return Verdict(advice: "直连（节点没更快，少一跳）" + wobble(direct), picked: best,
+                           pin: nil, forceTunnel: false, dead: false,
+                           land: true, stable: direct.stable, score: direct.kBps)
         }
         if dUse && nUse, let b = best {
-            if b.r.ok > direct.ok || b.r.kBps > direct.kBps * 1.25 {
-                return Verdict(advice: "走节点 \(b.node.label)", picked: (b.node, b.r),
-                               pin: b.node, forceTunnel: true, dead: false, land: true)
+            // 都够看：节点要快 25% 以上，或者「直连抖、节点稳」，才值多跳这一下
+            if b.r.kBps > direct.kBps * 1.25 || (b.r.stable && !direct.stable) {
+                return Verdict(advice: "走节点 \(b.node.label)" + wobble(b.r), picked: (b.node, b.r),
+                               pin: b.node, forceTunnel: true, dead: false,
+                               land: true, stable: b.r.stable, score: b.r.kBps)
             }
-            return Verdict(advice: "直连（节点没更快，少一跳）", picked: (b.node, b.r),
-                           pin: nil, forceTunnel: false, dead: false, land: true)
+            return Verdict(advice: "直连（节点没更快，少一跳）" + wobble(direct), picked: (b.node, b.r),
+                           pin: nil, forceTunnel: false, dead: false,
+                           land: true, stable: direct.stable, score: direct.kBps)
         }
         if !dUse && nUse, let b = best {
-            return Verdict(advice: "走节点 \(b.node.label)", picked: (b.node, b.r),
-                           pin: b.node, forceTunnel: true, dead: false, land: true)
+            return Verdict(advice: "走节点 \(b.node.label)" + wobble(b.r), picked: (b.node, b.r),
+                           pin: b.node, forceTunnel: true, dead: false,
+                           land: true, stable: b.r.stable, score: b.r.kBps)
         }
+        // 都不够看，但至少有一条拿到了数据
         if let b = best, b.r.ok > 0 {
-            // 拿到了但太慢（<80KB/s）：**不钉死这个节点，也不落盘**。
-            // 钉死等于把这台主机绑在一条根本不够看的线路上；这种数字也多半是当刻抖动
-            //（体检时正开着台播，带宽被分走）。
-            // 正确做法：隧道照走（出口还是要换），节点交给通道层动态挑。
+            // 直连比节点快（只是两边都没过门槛）→ 别把人推去更慢的那条路。
+            // 89 报告里 TVBS「直连 71 / 节点 31」写成「走节点」、民视「64 / 19」也一样，
+            // 数字自己就否掉了结论。这种格子正确结论是「保持原设置」。
+            if direct.ok > 0 && direct.kBps >= b.r.kBps {
+                return Verdict(advice: "两边都不到 \(Int(gateKBps))KB/s（直连 \(Int(direct.kBps)) > 节点 \(Int(b.r.kBps))）→ 保持原设置",
+                               picked: (b.node, b.r), pin: nil, forceTunnel: false, dead: false)
+            }
+            // 节点确实更快但还是不达标：隧道照走（出口还是要换），**不钉节点、不落盘**。
+            // 钉死等于把这台主机绑在一条不够看的线路上，而那数字多半是当刻带宽被分走。
             return Verdict(advice: "走节点（\(b.node.label) 只拿到 \(Int(b.r.kBps))KB/s，太慢不钉死）",
                            picked: (b.node, b.r), pin: nil, forceTunnel: true, dead: false)
         }
@@ -352,9 +431,10 @@ final class NodeBenchModel: ObservableObject {
             return Verdict(advice: "直连偏慢（\(Int(direct.kBps))KB/s，低于能看门槛），节点更差 → 保持原设置不落地",
                            picked: nil, pin: nil, forceTunnel: false, dead: false)
         }
-        // 主选那条源不通，但同名的其它源里还有活的 → 不判死。
+        // 主选那条源不通，但同频道的其它源里还有活的 → 不判死。
         if let a = altAlive {
-            return Verdict(advice: "主选源不通，但同台另有一条源可用（\(a.host) \(Int(a.r.kBps))KB/s）→ 不判死",
+            let gate = a.r.usable ? "够看" : "低于门槛"
+            return Verdict(advice: "主选源不通，但同频道另一条源能拿到 \(a.host) \(Int(a.r.kBps))KB/s（\(a.via)，\(gate)）→ 不判死、不落地",
                            picked: nil, pin: nil, forceTunnel: false, dead: false)
         }
         // 一个字节都没拿到：分清「面板按 IP 拒」「账号没订」「上游缺片」「源真死」
@@ -362,10 +442,10 @@ final class NodeBenchModel: ObservableObject {
         let noSubRoads = (direct.noSub > 0 ? 1 : 0) + sorted.filter { $0.r.noSub > 0 }.count
         if denyRoads >= 2 {
             // 有节点真拿到过数据 → 换出口确实能救，强制走隧道
-            if sorted.contains(where: { $0.r.ok > 0 }) {
-                let b = sorted.first { $0.r.ok > 0 }!
-                return Verdict(advice: "被面板拒（分片 403），换出口能救", picked: (b.node, b.r),
-                               pin: nil, forceTunnel: true, dead: false, land: true)
+            if let b = sorted.first(where: { $0.r.ok > 0 }) {
+                return Verdict(advice: "被面板拒（分片 403），换出口能救" + wobble(b.r), picked: (b.node, b.r),
+                               pin: nil, forceTunnel: true, dead: false,
+                               land: true, stable: b.r.stable, score: b.r.kBps)
             }
             return Verdict(advice: "面板 403（按来源 IP 拒，或本机正在播/预热占着连接）→ 本轮不落地、保留原设置",
                            picked: nil, pin: nil, forceTunnel: false, dead: false)
@@ -382,7 +462,7 @@ final class NodeBenchModel: ObservableObject {
             return Verdict(advice: "连上了但一个分片都没给（可能是源坏了，也可能是本机在播占着连接）→ 本轮不落地",
                            picked: nil, pin: nil, forceTunnel: false, dead: true)
         }
-        return Verdict(advice: "两样都拿不到数据（主选源和同台其它源都不通）→ 本轮不落地",
+        return Verdict(advice: "两样都拿不到数据（主选源和同频道其它源都不通）→ 本轮不落地",
                        picked: nil, pin: nil, forceTunnel: false, dead: true)
     }
 
@@ -459,10 +539,68 @@ final class NodeBenchModel: ObservableObject {
             }
             g2.wait()
 
-            // ── 出报告 + 按主机落地
+            // ── ① 先只算结论，一个字都不落地
+            var entries: [(ri: Int, box: Box, d: Verdict)] = []
+            for (ri, _) in regions.enumerated() {
+                for box in jobs[ri] {
+                    var d = Self.decide(direct: box.direct, rows: box.rows)
+                    // 只有要下「死」这个结论的时候，才去复核同频道的其它源（省时间）
+                    if d.dead, let a = Self.otherSourceAlive(box.target) {
+                        d = Self.decide(direct: box.direct, rows: box.rows, altAlive: a)
+                    }
+                    entries.append((ri, box, d))
+                }
+            }
+
+            // ── ② 同一台主机合并成一条
+            //
+            // 配置键是**主机**（forceHost / node.host.best.<host>），一个 IP 只能有一种走法。
+            // 以前边算边写：同一台 38.64.72.148 在「台湾频道」算出走节点 A、在「台湾新闻」
+            // 算出走节点 B，后遍历的把前面覆盖掉——报告里三条互斥、实际只生效一条。
+            // 现在先合再写：能落地 > 稳 > 吞吐高。
+            var hostPick: [String: Verdict] = [:]
+            var hostDiff: Set<String> = []
+            var hostZones: [String: [String]] = [:]
+            for e in entries {
+                let h = e.box.target.host.lowercased()
+                if let cur = hostPick[h] {
+                    if cur.advice != e.d.advice { hostDiff.insert(h) }
+                    hostPick[h] = Self.better(cur, e.d)
+                } else {
+                    hostPick[h] = e.d
+                }
+                var zs = hostZones[h] ?? []
+                if !zs.contains(e.box.regionKey) { zs.append(e.box.regionKey) }
+                hostZones[h] = zs
+            }
+
+            // ── ③ 落地前确认：单次成功可能是运气（源正好抖了一下）。
+            // 要写进配置的那条路再打一次，两次都成且够看才写；不稳就退回「本轮不动」。
+            // 只对已经够看的结论补这一下，不 land 的照旧省时间。
+            for h in Array(hostPick.keys) {
+                guard var d = hostPick[h], d.land, d.stable else { continue }
+                guard let e = entries.first(where: { $0.box.target.host.lowercased() == h }) else { continue }
+                var base = e.box.direct
+                var again: RunResult
+                if let n = d.pin {
+                    base = e.box.rows.first(where: { $0.node.label == n.label })?.r ?? RunResult()
+                    again = Self.measure(n, target: e.box.target, budget: 4.0)
+                } else {
+                    again = Self.measure(nil, target: e.box.target, budget: 4.0)
+                }
+                let m = Self.merge(base, again)
+                if m.usable && m.stable {
+                    d.score = m.kBps
+                } else {
+                    d.land = false
+                    d.advice += "（复测 \(m.ok)/\(m.total)，不够稳 → 本轮不落地）"
+                }
+                hostPick[h] = d
+            }
+
+            // ── ④ 按区出表（每格用合并后的结论，本区原本算的是另一条就注明）
             var body: [String] = []
             var overview: [String] = []
-            var routeLines: [String] = []
             let stampLine = "节点体检 · \(stamp) · 清单 v\(playlist.version)"
 
             for (ri, region) in regions.enumerated() {
@@ -472,58 +610,41 @@ final class NodeBenchModel: ObservableObject {
 
                 var directCount = 0, nodeCount = 0, deadCount = 0, keepCount = 0, landCount = 0
                 for box in jobs[ri] {
-                    var d = Self.decide(direct: box.direct, rows: box.rows)
-                    // 只有要下「死」这个结论的时候，才去复核同台的其它源（省时间）
-                    if d.dead, let a = Self.otherSourceAlive(box.target) {
-                        d = Self.decide(direct: box.direct, rows: box.rows, altAlive: a)
-                    }
+                    guard let e = entries.first(where: { $0.ri == ri && $0.box === box }),
+                          let d = hostPick[box.target.host.lowercased()] else { continue }
                     let shown = d.picked
+                    // 只有「合并后跟本区原判不是同一条」才标注；③ 里追加的复测说明不算
+                    let merged = !d.advice.hasPrefix(e.d.advice)
+                    let advice = merged ? d.advice + "〔同主机合并，本区原判：\(e.d.advice)〕" : d.advice
                     body.append(Self.pad(box.target.label, 14)
                                 + Self.pad(Self.cell(box.direct), 24)
                                 + Self.pad(shown.map { "\($0.node.label) \(Self.cell($0.r))" } ?? "—", 34)
-                                + d.advice)
-                    routeLines.append("\(region.key) · \(box.target.host) = " + d.advice)
+                                + advice)
 
-                    // 落地：按**主机**钉，不按整个区一刀切。
-                    // 欧美区里 31.43/88.212 直连就通、2k/primep2 直连必 403，
-                    // 一个区一个结论会把这两种台拧成同一种走法，必有一半是错的。
-                    //
-                    // 但只有 `d.land`（拿到数据且够看）才真写进配置：
-                    // 体检时用户常常正开着台播——带宽被分走、单连接面板的槽位被占，
-                    // 这时候量出来的 55KB/s、403 全是自己造的，写进去就是把好配置冲掉。
-                    let h = box.target.host.lowercased()
-                    if d.land {
+                    // land 且 stable 才真写配置：抖动（1/2）的数字不能钉死走法。
+                    if d.land && d.stable {
                         landCount += 1
-                        if let n = d.pin {
-                            Tunnel.shared.forceHost(h)
-                            UserDefaults.standard.set(n.label, forKey: "node.host.best.\(h)")
-                            nodeCount += 1
-                        } else if d.forceTunnel, !d.dead {
-                            Tunnel.shared.forceHost(h)
-                            UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
-                            nodeCount += 1
-                        } else if box.direct.ok > 0, !d.dead {
-                            Tunnel.shared.releaseHost(h)
-                            UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
-                            directCount += 1
-                        } else {
-                            deadCount += 1
-                        }
-                        // 这台在真机上测出了可信结论：站点下发的按主机规则给它让路
-                        UserDefaults.standard.set(Date(), forKey: "node.bench.host.\(h)")
+                        if d.pin != nil || d.forceTunnel { nodeCount += 1 } else { directCount += 1 }
                     } else {
-                        // 不可信 → 现有配置一个字都不动，也不写时间戳（站点下发继续生效）
                         keepCount += 1
                         if d.dead { deadCount += 1 }
                     }
-                    UserDefaults.standard.set(d.advice, forKey: "node.host.advice.\(h)")
                 }
 
-                // 区级兜底（老逻辑还按区查，写本区实测最优的那个标签）
-                // 同样只在「本区至少有一条可信结论」时才写：一区全是抖动数字的时候，
-                // 写了 node.bench.at.<区> 就会把站点下发的正确走法永久屏蔽掉。
+                // 本区有多少台主机这轮压根没测——如实说，别让「体检过了」被理解成全覆盖
+                let untested = region.allHosts.filter { h in
+                    !jobs[ri].contains { $0.target.host.lowercased() == h }
+                }
+                if !untested.isEmpty {
+                    let list = untested.prefix(6).joined(separator: " / ")
+                    body.append("本区共 \(region.allHosts.count) 台主机，这轮测了 \(jobs[ri].count) 台；"
+                                + "没测的 \(untested.count) 台切过去用区级默认走法：\(list)"
+                                + (untested.count > 6 ? " …" : ""))
+                }
+
+                // 区级兜底：只有本区真有可信结论时才写，否则站点下发的正确走法会被永久屏蔽
                 if landCount > 0 {
-                    let usable = jobs[ri].flatMap { $0.rows }.filter { $0.r.usable }
+                    let usable = jobs[ri].flatMap { $0.rows }.filter { $0.r.usable && $0.r.stable }
                     if let rb = usable.max(by: { $0.r.kBps < $1.r.kBps }) {
                         UserDefaults.standard.set(rb.node.label, forKey: "node.best.\(region.key)")
                     } else {
@@ -542,11 +663,51 @@ final class NodeBenchModel: ObservableObject {
                 body.append("")
             }
 
+            // ── ④ 按主机落地（每台只写一次）
+            var routeLines: [String] = []
+            var wrote = 0, held = 0
+            for h in hostPick.keys.sorted() {
+                guard let d = hostPick[h] else { continue }
+                let zones = (hostZones[h] ?? []).joined(separator: " / ")
+                // 只有「拿到数据 + 够看 + 每次都拿到」才写；抖动/偏慢/403 一律不写时间戳，
+                // 站点下发的按主机规则继续生效。
+                if d.land && d.stable {
+                    if let n = d.pin {
+                        Tunnel.shared.forceHost(h)
+                        UserDefaults.standard.set(n.label, forKey: "node.host.best.\(h)")
+                    } else if d.forceTunnel, !d.dead {
+                        Tunnel.shared.forceHost(h)
+                        UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
+                    } else {
+                        Tunnel.shared.releaseHost(h)
+                        UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
+                    }
+                    // 这台在真机上测出了可信结论：站点下发的按主机规则给它让路
+                    UserDefaults.standard.set(Date(), forKey: "node.bench.host.\(h)")
+                    wrote += 1
+                    routeLines.append("\(h) = \(d.advice)   # \(zones)")
+                } else {
+                    held += 1
+                    routeLines.append("\(h) = （本轮不动）\(d.advice)   # \(zones)")
+                }
+                UserDefaults.standard.set(d.advice, forKey: "node.host.advice.\(h)")
+            }
+            if !hostDiff.isEmpty {
+                routeLines.append("")
+                routeLines.append("同主机多区结论不一致、已按上面合并的 \(hostDiff.count) 台："
+                                  + hostDiff.sorted().joined(separator: " / "))
+            }
+            routeLines.append("")
+            routeLines.append("本轮真写进配置 \(wrote) 台；其余 \(held) 台数字不可信或不够看，现有走法一个字没动。")
+
             var out: [String] = []
             out.append(stampLine)
-            out.append("测法：同一台源上的「直连 + 全部节点」**逐条串行**打（并发打同一台源，测到的是几条流分掉的带宽，不是这条路的速度；还会把面板打到限流回 403）。先 16KB 快筛能不能拿到数据，再对上榜的做 400KB 精测吞吐。")
-            out.append("判据：分片 ≥20KB 且 200/206 算「通」；吞吐 ≥\(Int(Self.gateKBps))KB/s 才算「能看」（540p 底线，1080p 要 350KB/s）。")
-            out.append("落地：只有「拿到数据、而且够看」的结论才写进配置。偏慢 / 太慢 / 403 / 一个分片都没拿到 一律不落地，现有走法一个字不动。")
+            out.append("⚠️ 体检时如果正开着台播：带宽被分走、单连接面板（2k / 15.204.105.50）的槽位被占，数字会低一半以上、还会回 403 —— 那些格子的「慢」和「被拒」是自己造的，不是源的问题。要准就停播再跑。")
+            out.append("测法：同一台源上的「直连 + 全部节点」**逐条串行**打（并发打同一台源，测到的是几条流分掉的带宽，不是这条路的速度；还会把面板打到限流回 403）。先快筛判「这条路拿不拿得到数据」，再对上榜的拿 400KB 精测量真吞吐。")
+            out.append("判据：分片 ≥20KB 且 200/206 算「通」；吞吐 ≥\(Int(Self.gateKBps))KB/s 才算「能看」（540p 底线）；≥\(Int(Self.hdKBps))KB/s 标 ★，那才是撑得住 1080p 的。")
+            out.append("稳定性：同一条路打两次都拿到才算稳。1/2（两次只成一次）即使够看也不写配置——钉下去下一次第一趟失败就是黑屏。")
+            out.append("落地：只有「拿到数据 + 够看 + 两次都拿到」才写进配置。抖动 / 偏慢 / 太慢 / 403 / 一个分片都没拿到，一律不落地，现有走法一个字不动。")
+            out.append("合并：同一台主机在多个区各算出一条结论时，按「能落地 > 稳 > 吞吐高」合成一条（配置键是主机，一个 IP 只能有一种走法）。")
             out.append("节点：内置 \(SsPool.builtin.count) + 订阅 \(SubImport.items.count) = \(nodes.count) 个 · 区：\(regions.count) 个")
             out.append("")
             out.append("【总览】")
@@ -556,10 +717,10 @@ final class NodeBenchModel: ObservableObject {
             out.append("")
             out.append("【明细】")
             out.append(contentsOf: body)
-            out.append("【落地明细】")
+            out.append("【落地明细】（按主机，一行一台）")
             out.append(contentsOf: routeLines)
             out.append("")
-            out.append("提示：体检时别同时开着台播——带宽会被分走、单连接面板的槽位也会被占，数字会偏低甚至回 403。标了「未落地」的台，现有走法没动。报告可整段复制发我。")
+            out.append("提示：体检时别同时开着台播——带宽会被分走、单连接面板的槽位也会被占，数字会偏低甚至回 403。标了「未落地 / 本轮不动」的台，现有走法没动。报告可整段复制发我。")
 
             let text = out.joined(separator: "\n")
             await MainActor.run {
@@ -588,7 +749,7 @@ final class NodeBenchModel: ObservableObject {
     /// 一格结果：分清「通」「403 被拒」「407 没订」「404 缺片」「清单通但分片断」「死」
     /// —— 这是以前最大的误判来源：把 404（上游缺片）和 403（面板按 IP 拒）混成一种。
     static func cell(_ r: RunResult) -> String {
-        if r.ok > 0 { return "\(r.ok)/\(r.total) " + rate(r) }
+        if r.ok > 0 { return "\(r.ok)/\(r.total) " + rate(r) + (r.hd ? "★" : "") }
         if r.denied > 0 { return "\(r.ok)/\(r.total) 403×\(r.denied)" }
         if r.noSub > 0 { return "\(r.ok)/\(r.total) 407×\(r.noSub)" }
         if r.gone > 0 { return "\(r.ok)/\(r.total) 分片404×\(r.gone)" }
