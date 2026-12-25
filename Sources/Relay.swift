@@ -327,11 +327,25 @@ final class PlaylistRelay {
 
     // MARK: - 对外
 
+    /// 这条地址最终会不会由**我们自己**去连上游（true = 上游那条 TCP 是我们开的）。
+    ///
+    /// 播放器要靠它分开两种播放：
+    /// · true —— 内核连的是 `127.0.0.1`，真实的上游连接在中继手里，账由中继记；
+    /// · false —— 内核**自己去连源站**（`.ts` / `.flv` 面板直链、`232.0.0.25:1234`
+    ///   这类裸地址），那条 TCP 面板上看得见，账上不记就成了「账上空着，其实占着」——
+    ///   探活与清单以为没人用，照打，而面板 `max_connections=1`，一打就 403。
+    ///
+    /// 1.10.23 那本全局连接账漏的就是这一格（见 `Net.HostConn.holdLive`）。
+    func routesThroughRelay(_ url: String) -> Bool {
+        guard port != 0 else { return false }
+        return Self.needsRelay(url)
+    }
+
     /// 需要改写的地址就换成本机中继地址，其余原样返回（一行没改的直接透传，零开销）。
     ///
     /// **同一个源地址永远回同一个 id** —— 重载/重连时上游状态和滚动窗口才不会丢。
     func wrap(_ url: String) -> String {
-        guard port != 0, Self.needsRelay(url) else { return url }
+        guard routesThroughRelay(url) else { return url }
         let id = relayID(for: url)
         // 裸流（.ts）如果是「只对台湾 IP 开放」的那批（125.227.210.55），
         // 内核自己连一定超时 —— 必须由中继经本地 SOCKS 把字节流整条搬回来。
@@ -2491,7 +2505,7 @@ final class TsStitcher {
                 // 丢太多（服务端给的历史太长 / 一直找不到关键帧）：放弃对缝，直接接上
                 seamFound = true
                 gaveUp = true
-                gaveUpReason = "回退段超过 8MB 没追上"
+                gaveUpReason = "回退段超过 \(dropLimit >> 20)MB 没追上"
             }
             return Data()
         }

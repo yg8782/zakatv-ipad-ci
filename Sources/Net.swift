@@ -221,6 +221,23 @@ enum Net {
             lock.unlock()
         }
 
+        /// **强制记一条：连接已经真实存在，账必须如实反映。**
+        ///
+        /// 和 `acquire` 的区别是「要不要申请名额」：`acquire` 拿不到就放行不占，
+        /// 这个是「内核已经在连了，你占不占都改变不了事实」—— 不记的后果是账上看空着，
+        /// 探活/清单以为没人用，照打；而面板 `max_connections=1`，一打就 403。
+        ///
+        /// 这就是 1.10.23 那本账最后漏掉的一格：**不进中继、由内核直接连的那批**
+        /// （`.ts` / `.flv` 面板直链，`Relay.needsRelay` 返回 false 的那些）。
+        /// 中继拉上游会记账，内核自己也拉一条同样的 TCP，却一分钱不记 ——
+        /// 于是「有播放就不探活」那条规则对这批台完全失效。
+        func holdLive(_ key: String) {
+            let n = Self.norm(key)
+            lock.lock()
+            live[n] = (live[n] ?? 0) + 1
+            lock.unlock()
+        }
+
         /// 这台机器现在「别去惹它」：满载，或者刚在 3 秒内被我们撞满过。
         func crowded(_ key: String) -> Bool {
             let n = Self.norm(key)

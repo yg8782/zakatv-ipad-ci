@@ -160,6 +160,26 @@ final class MPVEngine: ObservableObject {
     /// 出过画面之后静默重连了几次
     private var softReconnects = 0
     private var lastSoftAt = Date.distantPast
+    /// 内核直连时在面板上真占的那条 TCP 的 host key（见 `noteDirectPlayback`）。
+    /// 只在主线程读写（`load` / `stop` 都在主线程）。
+    private var directHoldKey: String?
+    /// 硬解在这一台源站上崩过的记录（host → 已降级）。
+    ///
+    /// 为什么按源站记而不是按台记：`Amazing 彩虹台` 和 `Penthouse Gold` 是两台不同的台，
+    /// 但它们的流都来自同一种 restream 拼接（坏 GOP、参考帧序号越界），
+    /// VideoToolbox 解不了就整条崩 —— 记源站，同一台机器上下一台直接软解，不用再崩一次。
+    private var hwFallback: Set<String> = []
+    private let hwLock = NSLock()
+    /// 本代里硬解失败的次数（出画之后才算）
+    private var hwFailHits = 0
+    /// 本代是否已经因为硬解崩而降级重载过（每台只做一次，避免反复重载撞面板配额）
+    private var hwDowngraded = false
+    /// 这一代到底是不是硬解在跑（降级之后置 false）
+    private var hwActive = false
+    /// 最近一次硬解报错的时刻。`noteAvJump` 见到失步时靠它分辨
+    /// 「是 VideoToolbox 被坏 GOP 撞崩了」还是「源本身时间轴乱」——
+    /// 前者该降软解，后者才该重开。
+    private var lastHwFailAt = Date.distantPast
     /// 解码坏帧计数：libavcodec 遇到 corrupt packet / slice header 错误会走 warn 级日志，
     /// 一条流 3 秒里报十几条就是花屏，正常流一条都没有。这是「花屏」唯一可靠的量化指标。
     private var decodeErr = 0
@@ -556,7 +576,15 @@ final class MPVEngine: ObservableObject {
         // ② 明确按 mpegts 解。`/rtp/232.0.0.154:1234` 没有扩展名，以前全靠 lavf 自己 probe，
         //    猜偏了就是花屏或时长错乱。
         let raw = Net.isRaw(url)
+        // 硬解降级：这台源站以前把 VideoToolbox 撞崩过（restream 拼出来的坏 GOP、
+        // 参考帧序号越界），这一代直接软解，不用再崩一次。
+        // 记源站而不记台：同一台机器上下一台大概率是同样的拼接流。
+        let softOnly = raw || softOnlySource(url)
+        hwActive = !softOnly
         decodeErr = 0
+        hwFailHits = 0
+        hwDowngraded = false
+        lastHwFailAt = Date.distantPast
         qualityJudged = true
         qualityFrom = Date.distantPast
         badQuality = false
@@ -574,13 +602,16 @@ final class MPVEngine: ObservableObject {
             Diag.shared.add("内核还没就绪，先记下这台，起来立刻开：\(url)")
             return
         }
+        // 这条地址要是由内核自己去连上游（不进中继），面板上就真有一条我们的 TCP ——
+        // 账上必须占着，否则探活/清单以为没人用照打，面板 max_connections=1 一打就 403。
+        noteDirectPlayback(url)
         Diag.shared.add("起播 \(url)")
 
         // 全部 mpv 调用排到 core 队列：主线程只负责改 UI 状态
         core.async { [weak self] in
             guard let self else { return }
             // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数
-            self.setProp("hwdec", raw ? "no" : "videotoolbox")
+            self.setProp("hwdec", softOnly ? "no" : "videotoolbox")
             if raw {
                 self.setProp("demuxer-lavf-format", "mpegts")
                 // **这里曾经挂过 `fflags=+discardcorrupt`，现在删掉**（2026-12-24 实测推翻）：
@@ -657,6 +688,9 @@ final class MPVEngine: ObservableObject {
     }
 
     func stop() {
+        // 内核停下 = 那条直连上游的 TCP 就没了，账上必须立刻还回去；
+        // 不还的话这台源站会被永久当成「有人在播」，探活和清单会一直给它让路。
+        releaseDirectHold()
         guard mpv != nil else { return }
         core.async { [weak self] in
             guard let self else { return }
@@ -760,6 +794,20 @@ final class MPVEngine: ObservableObject {
                             }
                             // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
                             // 会把有用日志全挤出缓冲、自检页还一直重绘
+                            // 硬解被坏 GOP 撞崩：restream 拼出来的流参考帧序号越界，
+                            // VideoToolbox 解不了就整帧放弃，紧接着就是时间戳倒退
+                            // → 音画错位 → 整台重开。这几条一定要在这里认出，
+                            // 好走「降软解重载」那条便宜的路（见 noteHardwareFail）。
+                            if s.contains("hardware accelerator failed")
+                                || s.contains("Failed setup for format videotoolbox")
+                                || s.contains("hwaccel initialisation returned error")
+                                || s.contains("Error while decoding frame (hardware decoding)")
+                                || s.contains("Cannot use hardware decoding") {
+                                DispatchQueue.main.async { self.noteHardwareFail(true) }
+                            } else if s.contains("output image buffer is null")
+                                        || s.contains("vt decoder cb") {
+                                DispatchQueue.main.async { self.noteHardwareFail(false) }
+                            }
                             // 花屏计数：只算解码层的坏帧，别把网络重连也算进去
                             if s.contains("corrupt") || s.contains("decode_slice_header")
                                 || s.contains("error while decoding") || s.contains("concealing")
@@ -828,6 +876,93 @@ final class MPVEngine: ObservableObject {
         Diag.shared.addThrottled("流已结束（等重连） · \(uiURL)", key: "eof", seconds: 1.5)
     }
 
+    // MARK: 连接账 / 解码降级
+
+    /// 这台源站以前把 VideoToolbox 撞崩过 → 直接软解，别再崩一次。
+    private func softOnlySource(_ url: String) -> Bool {
+        guard let h = URL(string: url)?.host?.lowercased(), !h.isEmpty else { return false }
+        hwLock.lock(); defer { hwLock.unlock() }
+        return hwFallback.contains(h)
+    }
+
+    private func markSoftOnly(_ url: String) {
+        guard let h = URL(string: url)?.host?.lowercased(), !h.isEmpty else { return }
+        hwLock.lock(); hwFallback.insert(h); hwLock.unlock()
+    }
+
+    /// **内核自己去连上游时，账上必须如实占一条。**
+    ///
+    /// 1.10.23 那本全局连接账（`Net.HostConn`）只记了中继开的连接，漏了内核直连的那批
+    /// （`.ts` / `.flv` 面板直链）。后果是账上看空着，探活与清单刷新以为没人用、照打；
+    /// 而面板 `max_connections=1`，一打就 403 —— 用户看到的「探 N 条 → 0 条有数据」
+    /// 「切台第一条不通」有一半是这么来的。
+    ///
+    /// 走中继的地址不记：内核连的是本机 127.0.0.1，上游那条在中继手里，那边自己记。
+    /// 同一台机器换台不重复记（内核只有一条 TCP，关旧的换新的）。
+    private func noteDirectPlayback(_ url: String) {
+        guard !PlaylistRelay.shared.routesThroughRelay(url) else {
+            releaseDirectHold()
+            return
+        }
+        let key = Net.hostKey(url)
+        if directHoldKey == key { return }
+        releaseDirectHold()
+        Net.HostConn.shared.holdLive(key)
+        directHoldKey = key
+        Diag.shared.addThrottled("内核直连上游，连接账 +1（探活/清单会让路）· \(key)",
+                                 key: "directhold", seconds: 1.5)
+    }
+
+    private func releaseDirectHold() {
+        guard let k = directHoldKey else { return }
+        Net.HostConn.shared.release(k)
+        directHoldKey = nil
+    }
+
+    /// 硬解被这台源撞崩了。
+    ///
+    /// 真机日志（1.10.21 / 1.10.22 两批源同一症状）：
+    /// ```
+    /// ffmpeg/video: h264: vt decoder cb: output image buffer is null: -12909, reconfig 1
+    /// ffmpeg/video: h264: hardware accelerator failed to decode picture
+    /// vd: Error while decoding frame (hardware decoding)!
+    /// cplayer: Invalid video timestamp: 50.917933 -> 50.052089
+    /// → 音画错位 → 整台重开
+    /// ```
+    /// 以前只能整台重开：重新探活、重新起播、候选顺序重排，代价是整个区都慢下来，
+    /// 而且换到同一台机器上的下一个台还会再崩一次。
+    ///
+    /// 真正需要的只是把解码器从 VideoToolbox 换成软解 —— 坏 GOP 在软解上丢掉接着解，
+    /// 画面很快自己回来。iPad 软解 1080p 毫无压力，代价只是耗电。
+    /// 所以这里**只重载同一条地址**，不换源、不重新探活、不动候选顺序；
+    /// 顺便把这台源站记下来，同机器上的台直接软解起播。
+    private func noteHardwareFail(_ severe: Bool) {
+        guard hadPicture, mpv != nil, !hwDowngraded else { return }
+        lastHwFailAt = Date()
+        hwFailHits += 1
+        // 轻症（偶发丢一帧）先忍一次；重症（初始化失败 / 解码器直接报错）一次就降
+        if !severe, hwFailHits < 2 { return }
+        hwDowngraded = true
+        hwActive = false
+        hwFailHits = 0
+        markSoftOnly(uiURL)
+        // 换解码器要重载，但这不是「断流」：把判死计时和音画重开预算都重置，
+        // 免得刚降级就被上一轮的计时器打断，又去走整台重开那条更贵的路。
+        avJumpHits = 0
+        loadAt = Date()
+        lastProgress = Date()
+        lastPos = -1
+        softReconnects = min(softReconnects, 5)
+        let real = PlaylistRelay.shared.wrap(uiURL)
+        core.async { [weak self] in
+            guard let self, self.mpv != nil else { return }
+            self.setProp("hwdec", "no")
+            _ = self.commandAsync(["loadfile", real, "replace"])
+            _ = self.commandAsync(["set", "pause", "no"])
+        }
+        Diag.shared.add("硬解被这台源的坏 GOP 撞崩了，改软解重载（不整台重开）· \(uiURL)")
+    }
+
     /// 清单过期 / 跳片 / 音频时间戳被重置时调这里。
     ///
     /// **这里以前会 `loadfile replace` 重载同一条源 —— 那正是「播十秒重播一遍」的制造者**
@@ -873,6 +1008,13 @@ final class MPVEngine: ObservableObject {
         avJumpHits += 1
         guard avJumpHits >= 3 else { return }
         avJumpHits = 0
+        // 刚报过硬解失败 → 这条链是「坏 GOP 撞崩 VideoToolbox → 时间戳倒退」，
+        // 先降软解（只换解码器、同一条地址重载），比整台重开便宜得多。
+        // 降过一次还错位，那就是源本身时间轴乱，才走下面重开/换源那条路。
+        if !hwDowngraded, hwActive, now.timeIntervalSince(lastHwFailAt) < 12 {
+            noteHardwareFail(true)
+            return
+        }
         // 已经重新对齐过两次还错位，说明是这条源本身的时间轴就乱，别无限重开
         guard hadPicture, avRealigns < 2 else {
             // 重开两次还是错位：这条源的时间轴本身就是乱的，再重开只会再错一次。
