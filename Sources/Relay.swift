@@ -812,6 +812,25 @@ final class PlaylistRelay {
             }
         }
 
+        // 欧美源的 403 跟上面那种不是一回事：**按来源地域拒**，原地退避多少次都好不了。
+        //
+        // 2026-12-25 实测（同一分钟、同一地址、两套出口）：2k.tstvs.com 与 primep2.tv
+        // 亚洲出口恒 403，换非亚洲出口立刻 200 且 20 秒 8~11MB。所以这类主机拿到
+        // 403/407 时不该再退避，直接借节点换出口（节点顺序里美国1/日本1 排头，见 SsPool.order）。
+        if hardRefused, (res.status == 403 || res.status == 407),
+           let h = u.host, AppConfig.isWestHost(h),
+           !Tunnel.shared.isForcedHost(h), Tunnel.shared.port != 0 {
+            Tunnel.shared.forceHost(h)
+            let via = fetch(u, using: nil)
+            if (200..<400).contains(via.status), !via.body.isEmpty {
+                Diag.shared.addThrottled("欧美源 \(res.status) 是按出口地域拒（亚洲出口拿不到），换出口后通 · \(h)（这台以后都走节点）",
+                                         key: "relay.west.\(h)", seconds: 300)
+                res = via
+            } else {
+                Tunnel.shared.releaseHost(h)
+            }
+        }
+
         // ⓪ 连接层就失败（status == 0：TCP 建不起来 / TLS 握手不过）→ 直接借用户的节点。
         //
         // 判据要和「源站回了 502」分开：502 是边缘能到源站、只是出错，换协议换端口换 CF 入口
@@ -1620,6 +1639,21 @@ final class PlaylistRelay {
                         Diag.shared.addThrottled("分片 403 是自己撞出来的，退避 1.2 秒后已取到 · \(u.host ?? "")",
                                                  key: "seg.selfclash.\(id)", seconds: 30)
                     }
+                }
+            }
+            // 欧美源的分片 403 同样是**按出口地域拒**（实测亚洲出口恒 403、换出口 200），
+            // 退避多少次都没用，先换出口再取一次；拿到就走，拿不到照旧退 302。
+            if (res.status == 403 || res.status == 407), let wh = u.host,
+               AppConfig.isWestHost(wh), !Tunnel.shared.isForcedHost(wh),
+               Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+                Tunnel.shared.forceHost(wh)
+                let via = fetchSegment(u, budget: deadline)
+                if (200..<400).contains(via.status), !via.body.isEmpty {
+                    res = via
+                    Diag.shared.addThrottled("分片 403 是按出口地域拒，换出口后已取到 · \(wh)",
+                                             key: "seg.west.\(wh)", seconds: 300)
+                } else {
+                    Tunnel.shared.releaseHost(wh)
                 }
             }
             if res.status == 403 || res.status == 509 {

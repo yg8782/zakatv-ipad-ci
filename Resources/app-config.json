@@ -13,5 +13,15 @@
   "cdn.qd.je",
   "125.227.210.55"
  ],
- "gw_yt": "https://zakatv-yt-probe-x7k2.web.zaka.live/api/collections/yt_chan/records?filter=key=%22"
+ "gw_yt": "https://zakatv-yt-probe-x7k2.web.zaka.live/api/collections/yt_chan/records?filter=key=%22",
+ "west_hosts": [
+  "31.43.191.125",
+  "2k.tstvs.com",
+  "2k.asstvs.com",
+  "primep2.tv",
+  "185.245.0.223"
+ ],
+ "west_prefixes": [
+  "88.212."
+ ]
 }

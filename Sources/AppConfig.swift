@@ -20,7 +20,8 @@ enum AppConfig {
         if let v = obj["gw_yt"] as? String { gwYt = v }
         if let v = obj["site"] as? String, !v.isEmpty { site = v }
         applyTunnelHosts(obj["tunnel_hosts"])
-        applyHostGroups(taiwan: obj["taiwan_hosts"], rawRelay: obj["raw_relay_hosts"])
+        applyHostGroups(taiwan: obj["taiwan_hosts"], rawRelay: obj["raw_relay_hosts"],
+                        west: obj["west_hosts"], westPrefix: obj["west_prefixes"])
     }
 
     /// 站点配置里 `tunnel_hosts` = 直连连不上的域名（运营商掐到这些 IP 的），
@@ -37,6 +38,21 @@ enum AppConfig {
     /// 所以这类主机的节点顺序必须「台湾优先」，不能按延迟最低挑（香港比台湾快 30ms，
     /// 快是快，拿不到数据等于零）。
     private(set) static var taiwanHosts: Set<String> = ["125.227.210.55"]
+
+    /// 欧美源主机：亚洲出口**直接拿不到数据**，必须走非亚洲出口（美国1 / 日本1）。
+    ///
+    /// 2026-12-25 实测（同一分钟、同一地址、两套出口对比）：
+    ///   2k.tstvs.com（荷兰 origin 185.245.0.223）  亚洲 403 → 非亚洲 200，20 秒 8.4MB
+    ///   primep2.tv（芝加哥 152.233.94.111）        亚洲 403 → 非亚洲 200，20 秒 11.0MB
+    ///   31.43.191.125（荷兰）                      亚洲 302→200，两边都行
+    /// 这跟「快慢」无关，是面板按来源地域回 403。名单可由站点 `west_hosts` 追加，不用重装。
+    private(set) static var westHosts: Set<String> = [
+        "31.43.191.125", "2k.tstvs.com", "2k.asstvs.com", "primep2.tv", "185.245.0.223",
+    ]
+
+    /// 整段都算欧美源的主机前缀（同一家运营商的机器群，逐台列不现实）。
+    /// 88.212.7.x / 15.x = 斯洛伐克 ANTIK，VIXEN 那七台镜像都在这里。
+    private(set) static var westPrefixes: [String] = ["88.212."]
 
     /// 上游会周期性掐断的裸流主机。
     ///
@@ -55,6 +71,8 @@ enum AppConfig {
 
     private static let twKey = "zaka.raw.twHosts"
     private static let rawKey = "zaka.raw.stitchHosts"
+    private static let westKey = "zaka.west.hosts"
+    private static let westPreKey = "zaka.west.prefixes"
 
     /// 落盘：这些表改了要重启才生效太难受，存一份，下次启动先按上次的来。
     static func loadPersisted() {
@@ -64,9 +82,15 @@ enum AppConfig {
         if let a = UserDefaults.standard.stringArray(forKey: rawKey), !a.isEmpty {
             rawRelayHosts.formUnion(a.map { $0.lowercased() })
         }
+        if let a = UserDefaults.standard.stringArray(forKey: westKey), !a.isEmpty {
+            westHosts.formUnion(a.map { $0.lowercased() })
+        }
+        if let a = UserDefaults.standard.stringArray(forKey: westPreKey), !a.isEmpty {
+            for p in a where !westPrefixes.contains(p) { westPrefixes.append(p) }
+        }
     }
 
-    static func applyHostGroups(taiwan: Any?, rawRelay: Any?) {
+    static func applyHostGroups(taiwan: Any?, rawRelay: Any?, west: Any? = nil, westPrefix: Any? = nil) {
         if let arr = taiwan as? [String], !arr.isEmpty {
             taiwanHosts.formUnion(arr.map { $0.lowercased() })
             UserDefaults.standard.set(Array(taiwanHosts), forKey: twKey)
@@ -75,6 +99,22 @@ enum AppConfig {
             rawRelayHosts.formUnion(arr.map { $0.lowercased() })
             UserDefaults.standard.set(Array(rawRelayHosts), forKey: rawKey)
         }
+        if let arr = west as? [String], !arr.isEmpty {
+            westHosts.formUnion(arr.map { $0.lowercased() })
+            UserDefaults.standard.set(Array(westHosts), forKey: westKey)
+        }
+        if let arr = westPrefix as? [String], !arr.isEmpty {
+            for p in arr.map({ $0.lowercased() }) where !westPrefixes.contains(p) { westPrefixes.append(p) }
+            UserDefaults.standard.set(westPrefixes, forKey: westPreKey)
+        }
+    }
+
+    /// 这条主机是不是欧美源（要美国/日本出口才拿得到数据）。
+    static func isWestHost(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        if westHosts.contains(h) { return true }
+        for p in westPrefixes where h.hasPrefix(p) { return true }
+        return false
     }
 
     static func isTaiwanHost(_ host: String?) -> Bool {
@@ -98,7 +138,8 @@ enum AppConfig {
             // 走节点的域名表也跟着站点下发：运营商今天掐这批 Cloudflare IP、明天可能换一批，
             // 改配置就行，不用因为一条源连不上就重装整个 App。
             applyTunnelHosts(obj["tunnel_hosts"])
-            applyHostGroups(taiwan: obj["taiwan_hosts"], rawRelay: obj["raw_relay_hosts"])
+            applyHostGroups(taiwan: obj["taiwan_hosts"], rawRelay: obj["raw_relay_hosts"],
+                            west: obj["west_hosts"], westPrefix: obj["west_prefixes"])
             let base = obj["gw_base"] as? String
             let yt = obj["gw_yt"] as? String
             DispatchQueue.main.async {

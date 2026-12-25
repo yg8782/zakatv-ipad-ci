@@ -1,7 +1,7 @@
 {
- "version": 122,
- "updated": "2026-12-25T11:30:00+08:00",
- "note": "v108：欧美区按真实台标重建源（清掉全部串台的错编号），删掉无源可对台的 Vivid TV Europe | v109: YouTube 12 台注入实测直链, gw 改干净写法 | v110: YouTube 区扩到全部在播的台湾电视台(38 台) | v111: 台湾区补 8 个新台(iptv-org 实测可拉) + 台湾成人台补 奧視2/3、Sex girl(待确认) | v112: 删除台湾区无上师/新唐人/好消息/好消息2 与 YouTube 购物台(momo购物1/2、ViVa)；欧美区 7 台补独立备用服务器(212.102.38.45 实测) | v113: 欧美区 5 台补 kstv 独立备源 + 新增 Blue Hustler / Sexy Hot / Meiden Van Holland Hard（抽帧台标确认） | v114: 欧美区新增 Playhouse（抽帧台标确认） | v115: 删掉台湾成人 奧視2/3、Sex girl（台湾中华电信网关只对台湾 IP 开放，真机黑屏） | v116: 台湾成人 奧視2/3、Sex girl 恢复，改走隧道（app-config tunnel_hosts 加 125.227.210.55，台湾节点直连），每台两个端口 | v117: 台湾成人 7 台加同源 HLS 入口；欧美 4 台补独立源（Playboy 1080p / DORCEL / Penthouse / Vivid Red，抽帧台标对版） | v118: 台湾成人 7 台 .m3u8 提到第一（.ts 实测 8 秒超时）；欧美按实测重排——88.212/212.102(10 片5秒) > 2k(6 片10秒) > kstv 裸流 > 193.239/31.43(常回 1 片) | v119: 抽帧查出 DORCEL 三条 2k 源是 'Video unavailable' 占位死源、一条 629279 串台成 Penthouse Gold，已清；Penthouse 与 Penthouse Gold 内容重复（同一批流），并入 Gold 单台，真 Penthouse 源找到后再恢复 | v120: 台湾成人 7 台改走 MPEG-TS 裸流入口 —— 该面板的清单被硬限频（每 3 次 1 次 403、一封几分钟起步），裸流入口实测 180 秒零错误、首帧 1.8 秒，故置顶，m3u8 留作备源。欧美 2k 的裸流实测 73 秒被服务端掐断，故不采用 | v121: 欧美区 10 台单点复查——公开库(iptv-org 0 流)、4 个外部 reseller 面板全欠费付费墙、面板外无同台源；仅 Alba XXX 在 2k 面板内有真同台第二路(629199 画面 ALBA XXX HD 2)，已补。另三处画面出现同厂水印的编号实为别台混播，未收（防串台） | v122: kstv 那 9 台补同机 IP 入口(206.212.242.21:8080 同账号同编号)——实测 47250/47231/47260/47233 四条真源全部 200+TS 包，Playhouse 那次 502 是入口瞬时抖动，源没死；补 IP 入口后域名抖不再等于整台黑。仍非跨机冗余。",
+ "version": 126,
+ "updated": "2026-12-25T13:25:00+08:00",
+ "note": "v108：欧美区按真实台标重建源（清掉全部串台的错编号），删掉无源可对台的 Vivid TV Europe | v109: YouTube 12 台注入实测直链, gw 改干净写法 | v110: YouTube 区扩到全部在播的台湾电视台(38 台) | v111: 台湾区补 8 个新台(iptv-org 实测可拉) + 台湾成人台补 奧視2/3、Sex girl(待确认) | v112: 删除台湾区无上师/新唐人/好消息/好消息2 与 YouTube 购物台(momo购物1/2、ViVa)；欧美区 7 台补独立备用服务器(212.102.38.45 实测) | v113: 欧美区 5 台补 kstv 独立备源 + 新增 Blue Hustler / Sexy Hot / Meiden Van Holland Hard（抽帧台标确认） | v114: 欧美区新增 Playhouse（抽帧台标确认） | v115: 删掉台湾成人 奧視2/3、Sex girl（台湾中华电信网关只对台湾 IP 开放，真机黑屏） | v116: 台湾成人 奧視2/3、Sex girl 恢复，改走隧道（app-config tunnel_hosts 加 125.227.210.55，台湾节点直连），每台两个端口 | v117: 台湾成人 7 台加同源 HLS 入口；欧美 4 台补独立源（Playboy 1080p / DORCEL / Penthouse / Vivid Red，抽帧台标对版） | v118: 台湾成人 7 台 .m3u8 提到第一（.ts 实测 8 秒超时）；欧美按实测重排——88.212/212.102(10 片5秒) > 2k(6 片10秒) > kstv 裸流 > 193.239/31.43(常回 1 片) | v119: 抽帧查出 DORCEL 三条 2k 源是 'Video unavailable' 占位死源、一条 629279 串台成 Penthouse Gold，已清；Penthouse 与 Penthouse Gold 内容重复（同一批流），并入 Gold 单台，真 Penthouse 源找到后再恢复 | v120: 台湾成人 7 台改走 MPEG-TS 裸流入口 —— 该面板的清单被硬限频（每 3 次 1 次 403、一封几分钟起步），裸流入口实测 180 秒零错误、首帧 1.8 秒，故置顶，m3u8 留作备源。欧美 2k 的裸流实测 73 秒被服务端掐断，故不采用 | v121: 欧美区 10 台单点复查——公开库(iptv-org 0 流)、4 个外部 reseller 面板全欠费付费墙、面板外无同台源；仅 Alba XXX 在 2k 面板内有真同台第二路(629199 画面 ALBA XXX HD 2)，已补。另三处画面出现同厂水印的编号实为别台混播，未收（防串台） | v122: kstv 那 9 台补同机 IP 入口(206.212.242.21:8080 同账号同编号)——实测 47250/47231/47260/47233 四条真源全部 200+TS 包，Playhouse 那次 502 是入口瞬时抖动，源没死；补 IP 入口后域名抖不再等于整台黑。仍非跨机冗余。 | v123: 新增 BLACKED（VMG 旗下，31.43 面板 158553，抽帧水印 BLACKED.COM 确认；rgkkw 面板那 6 条 VMG 名全是冒充——TUSHY→BANGBROS / BLACKED→PORNBOX / Deeper→HUSTLER HD / BLACKED RAW→FIT18，Vixen TV ELITE 空壳，一律未采用） | v124: 新增 BLACKED 24/7（primep2 面板 content_id 104962，抽帧水印 BLACKED.COM，连测 3/3；2k 面板那 8 条 VMG 命名通道换出口后可拉流但抽帧全是贴牌——VIXEN HD→HOT GOLD / TUSHY TV→BRAZZERS / BLACKED RAW TV→FAMILY / N1 BLACKED 5→erotic 5 / N1 BLACKED→erotic 3，VIXEN TV 与 BLACKED 1 TV 账号 407 无权限，一律未采用） | v125: 新增 VIXEN（88.212.15.x/7.x 同集群，抽帧水印 VIXEN 对版，1080p；17 台主机逐台实测分片 200；配 7 条镜像 IP。同集群无 TUSHY/DEEPER/BLACKED 通道） | v126: VMG 四台全配双入口——Blacked Raw 加裸流兜底；BLACKED 加第二端口 8880；BLACKED 24/7 主入口换成裸流（原 HLS 的 wrong server 是出口问题）、HLS 留兜底；VIXEN 七条镜像两轮复测全活，保留",
  "groups": [
   {
    "id": "taiwan",
@@ -4138,7 +4138,109 @@
        "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629288.m3u8",
        "verified": true,
        "unicom": false,
-       "label": "台标实测 BLACKED RAW",
+       "label": "台标实测 BLACKED RAW · HLS 主入口（两轮清单+分片 200）",
+       "ms": null
+      },
+      {
+       "url": "http://2k.tstvs.com:2082/live/047306b75f/b5a06cc482d6/629288.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "同频道裸流入口（绕开分片拼路径，两轮 200 / 7~9MB）",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_105",
+     "name": "BLACKED",
+     "sources": [
+      {
+       "url": "http://31.43.191.125:8080/live/restream/restream/158553.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "抽帧台标 BLACKED.COM 对版 · 入口一（两轮 200 / 5MB+）",
+       "ms": null
+      },
+      {
+       "url": "http://31.43.191.125:8880/live/restream/restream/158553.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "同面板第二端口（两轮 200 / 4.4~5.4MB）",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_107",
+     "name": "VIXEN",
+     "sources": [
+      {
+       "url": "http://88.212.15.93/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "抽帧水印 VIXEN 对版 · 1080p · 同集群 17 台实测 17/17 分片 200",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.15.46/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同集群同源镜像 IP",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.15.94/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同集群同源镜像 IP",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.15.22/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同集群同源镜像 IP",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.7.11/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同集群同源镜像 IP",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.7.14/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同集群同源镜像 IP",
+       "ms": null
+      },
+      {
+       "url": "http://88.212.7.20/live/vixen/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同集群同源镜像 IP",
+       "ms": null
+      }
+     ]
+    },
+    {
+     "id": "eu_106",
+     "name": "BLACKED 24/7",
+     "sources": [
+      {
+       "url": "http://primep2.tv:826/live/SourPatchKid/nlnE4DVQUs/104962.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "抽帧水印 BLACKED.COM · 裸流主入口（两轮 200 / 5.3~7.8MB）",
+       "ms": null
+      },
+      {
+       "url": "http://primep2.tv:826/live/SourPatchKid/nlnE4DVQUs/104962.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "同频道 HLS 兜底（两轮清单 200 / 分片 206）",
        "ms": null
       }
      ]

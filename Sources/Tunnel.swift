@@ -38,20 +38,35 @@ enum SsPool {
     /// 也就是说：YouTube 随便挑台湾都够，但龙华在台湾3 上只有 3.65Mbps，擦着 3.2Mbps 的线走高跷，
     /// 台湾1 更是只有 1Mbps（必欠载）。所以强制出境的主机按「主机是谁」分两套顺序，别一锅端。
     static func order(forHost host: String) -> [SsNode] {
-        order(forHost: host, preferTaiwan: false)
+        order(forHost: host, preferTaiwan: false, preferWest: false)
     }
 
+    static func order(forHost host: String, preferTaiwan: Bool) -> [SsNode] {
+        order(forHost: host, preferTaiwan: preferTaiwan, preferWest: false)
+    }
+
+    /// 欧美源（荷兰 / 斯洛伐克 / 美国）：亚洲出口经常**直接拿不到数据**。
+    ///
+    /// 2026-12-25 实测（同一毫秒、同一地址两套出口）：
+    ///   2k.tstvs.com（荷兰 origin）    亚洲出口 403 → 非亚洲出口 200，20 秒 8.4MB
+    ///   primep2.tv（芝加哥）           亚洲出口 403 → 非亚洲出口 200，20 秒 11.0MB
+    ///   88.212.7.x（斯洛伐克 VIXEN）   两边都 200，不需要节点
+    /// 也就是说这不是「快慢」问题，是「拿不拿得到」。而节点池里唯一非亚洲出口是
+    /// 美国1，原来排在最后（顺序按香港优先），等于把欧美台往被拒的那条路上送。
+    /// 所以这类主机：美国1 → 日本1 → 香港 → 台湾。
     /// 只认台湾来源的目标主机：台湾节点必须排最前。
     ///
     /// 实测（1.10.18/69 真机日志）：125.227.210.55 走香港1/香港3，SOCKS 握手成功、
     /// CONNECT 也成功，但上游一个字节都不给 —— 这台只对台湾 IP 开口。
     /// 香港节点比台湾快 30ms 也没用：快而拿不到数据等于零。
-    static func order(forHost host: String, preferTaiwan: Bool) -> [SsNode] {
+    static func order(forHost host: String, preferTaiwan: Bool, preferWest: Bool) -> [SsNode] {
         let h = host.lowercased()
         let isYT = h.contains("googlevideo") || h.contains("youtube") || h.contains("ytimg") || h.contains("ggpht")
         let prefer: [String]
         if preferTaiwan {
             prefer = ["台湾1", "台湾2", "台湾4", "台湾5", "台湾3", "香港1", "香港3", "日本1", "美国1"]
+        } else if preferWest {
+            prefer = ["美国1", "日本1", "香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "台湾5"]
         } else if isYT {
             prefer = ["台湾2", "台湾4", "台湾1", "香港3", "香港1", "台湾3", "日本1", "台湾5", "美国1"]
         } else {
@@ -686,7 +701,8 @@ final class Tunnel {
     /// 现在每个主机按自己那套顺序试，连不上的节点拉黑 2 分钟，不让它每次白等 3 秒。
     private func openTunnel(_ target: Data, host: String) -> Upstream? {
         sweepLatency()   // 开机 5 分钟后自动重扫；这里是「到点才动」，不影响当前这次
-        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host))
+        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host),
+                                preferWest: AppConfig.isWestHost(host))
         lock.lock()
         let now = Date()
         let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
@@ -698,7 +714,10 @@ final class Tunnel {
         // 而吞吐差一档的节点也不会因为快 20ms 就抢到第一位（台湾1 拉龙华只有 1Mbps）。
         func score(_ n: SsNode) -> Double {
             let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
-            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06
+            // 欧美源：不是美国/日本出口就加 1.2 秒罚分。亚洲出口对这些面板是「直接 403」，
+            // 快 30ms 换不来一个字节，所以宁肯多等一会儿也要先试能拿到数据的出口。
+            let westPenal = AppConfig.isWestHost(host) && !["美国1", "日本1"].contains(n.label) ? 1.2 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + westPenal
         }
         let ranked = pref.enumerated().sorted { a, b in
             let sa = score(a.element), sb = score(b.element)
@@ -743,7 +762,8 @@ final class Tunnel {
     /// 但台湾那批机器是「握手成功、目标不给数据」，所以裸流这条路要在**内核同一条连接内**
     /// 依次换节点重试（见 Relay.serveRaw 的节点循环），这里只负责给顺序。
     func rawTunnelNodes(_ host: String) -> [SsNode] {
-        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host))
+        let pref = SsPool.order(forHost: host, preferTaiwan: AppConfig.isTaiwanHost(host),
+                                preferWest: AppConfig.isWestHost(host))
         lock.lock()
         let now = Date()
         let dead: Set<String> = Set(badUntil.filter { $0.value > now }.keys)
@@ -752,8 +772,10 @@ final class Tunnel {
         func score(_ n: SsNode) -> Double {
             let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
             // 台湾专属目标：非台湾节点加 1.5 秒罚分，保证「台湾几个都试完」才轮到香港
-            let penal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0.0
-            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + penal
+            let twPenal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0.0
+            // 欧美源：非美国/日本出口加 1.2 秒罚分（亚洲出口对这批面板直接 403）
+            let westPenal = AppConfig.isWestHost(host) && !["美国1", "日本1"].contains(n.label) ? 1.2 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + twPenal + westPenal
         }
         let ranked = pref.sorted { score($0) < score($1) }
         return ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
