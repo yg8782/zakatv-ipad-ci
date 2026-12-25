@@ -484,7 +484,20 @@ final class LiveStore: ObservableObject {
                         // 那等于真去拉一段 TS（几十 KB 起步，白白占带宽），
                         // 端口快探 0.2 秒就有结论，判断效果一样。
                         if Net.isRaw(u) {
+                            // 2026-12-25：这块面板（台湾成人 7 台挂同一个 host）只给 1~2 路连接，
+                            // 而裸流的端口快探结论在本轮里本来就只算「不确定」（见下面那段），
+                            // 排不进「有数据」那一档 —— 也就是说探它**一点用没有，只白占一路连接**，
+                            // 日志里 7 台各白等 0.8 秒、还把这个面板敲成 403。
+                            // 现在同一个 host 60 秒内只允许探一次，其余直接按「不确定」放行。
+                            let hk = Net.hostKey(u)
+                            let muted = await Net.HostGate.shared.probeMuted(hk)
+                            let fresh = muted ? false : await Net.HostGate.shared.takePreProbe(hk)
+                            if muted || !fresh {
+                                return (i, HeadProbe.Scan(verdict: .unknown, segments: nil))
+                            }
                             let v = await Net.judge(u, httpTimeout: 1.0, gateWait: 0.2)
+                            // 端口通但没真拉到数据：按「不确定」算，顺手喂给熔断计数器
+                            if v == .alive { await Net.HostGate.shared.noteVerdict(hk, .unknown) }
                             // 裸流这条只做了「端口通」快探，**没真拉到数据**。
                             // 以前它和「清单真拉到片」一样算「有数据」，于是欧美那几个台的起播
                             // 永远落到 kstv 裸流上（2k 的 HLS 清单 1.2 秒探不完就被判「慢」）：
@@ -1078,7 +1091,30 @@ final class LiveStore: ObservableObject {
                 } else if !engine.buffering {
                     lowRate = 0
                 }
-                if Date().timeIntervalSince(engine.lastProgress) > 20 { return .dropped }
+                // **接缝宽限（2026-12-25）**：中继续接时先丢回退段、再追平（台湾成人面板实测
+                // 回退 21.75 秒、追平 1.98 秒），这一两秒内核收不到新字节，播放位置自然不动。
+                // 原来这里一到 20 秒就判「断流」→ 重连 → 又退回十几秒前，正是用户看到的
+                // 「每 20 秒准时跳一段」。接缝后的宽限期内不判死；但连续 40 秒不动照判，
+                // 免得真卡死被接缝当成借口一直兜着。
+                if Date().timeIntervalSince(engine.lastProgress) > 20 {
+                    if PlaylistRelay.shared.recentlySeamed(6),
+                       Date().timeIntervalSince(engine.lastProgress) <= 40 {
+                        // 等这一针接缝过去
+                    } else {
+                        // 把「谁先断的」写进日志，下一份日志就能一眼分开两种病：
+                        // 中继还在收 = 上游没问题、卡在内核解码/消费；
+                        // 中继也停了 = 上游或线路的事。
+                        let rl = PlaylistRelay.shared
+                        let idle = rl.rawIdleSeconds()
+                        let idleTxt = idle.isFinite ? String(format: "%.1f", idle) : "∞"
+                        Diag.shared.add("播放位置 \(Int(Date().timeIntervalSince(engine.lastProgress))) 秒没动 → 判定断流"
+                                        + "（中继 \(idleTxt) 秒前还在收上游数据"
+                                        + (rl.recentlySeamed(30) ? " · 期间续接过" : " · 期间没续接")
+                                        + " · 帧率 \(String(format: "%.1f", engine.vfFps))"
+                                        + " · \(engine.buffering ? "在缓冲" : "没缓冲")）")
+                        return .dropped
+                    }
+                }
                 if engine.badQuality && !qualityFlagged {
                     qualityFlagged = true
                     return .badQuality

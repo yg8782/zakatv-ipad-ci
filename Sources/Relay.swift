@@ -433,6 +433,48 @@ final class PlaylistRelay {
         lock.unlock()
     }
 
+    // MARK: 接缝时刻（给外层「播放中盯流」用）
+
+    /// 最近一次裸流续接开始的时刻。
+    ///
+    /// **为什么外层需要知道**：续接那一下中继要先「丢掉回退段、追上上一段末尾」，
+    /// 实测追平 1.98 秒（台湾成人面板）/ 更快（kstv），这段时间转发给内核的字节是停的。
+    /// 外层 monitor 的判据是「播放位置 20 秒没动就判断流」，接缝要是撞上就白判一次，
+    /// 判完重连又回退十几秒 —— 那就是用户看到的「每 20 秒跳一段」。
+    /// 所以接缝后的宽限期里，位置不动不算断流。
+    private var lastRawSeamAt = Date.distantPast
+
+    func markRawSeam() {
+        lock.lock()
+        lastRawSeamAt = Date()
+        lock.unlock()
+    }
+
+    /// 最近 `seconds` 秒内是不是刚做过一次续接
+    func recentlySeamed(_ seconds: Double = 6) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return Date().timeIntervalSince(lastRawSeamAt) < seconds
+    }
+
+    /// 中继最近一次**从上游真读到字节**的时刻。
+    /// 用来把「位置不动」拆成两种完全不同的病：
+    /// 中继还在收数据（`rawIdleSeconds` 很小）= 上游没问题、卡在内核那边；
+    /// 中继也断了（数值变大）= 上游/线路的事。没有这个数字，日志里两种病长得一模一样。
+    private var lastRawBytesAt = Date.distantPast
+
+    func noteRawBytes() {
+        lock.lock()
+        lastRawBytesAt = Date()
+        lock.unlock()
+    }
+
+    /// 中继已经多少秒没从上游收到字节（Infinity = 这次起播还没收过）
+    func rawIdleSeconds() -> Double {
+        lock.lock(); defer { lock.unlock() }
+        guard lastRawBytesAt != .distantPast else { return .infinity }
+        return Date().timeIntervalSince(lastRawBytesAt)
+    }
+
     var relayedCount: Int {
         lock.lock(); defer { lock.unlock() }
         return upstream.count
@@ -1127,6 +1169,7 @@ final class PlaylistRelay {
         while let c = cur {
             cur = nil
             while let d = c.read() {
+                noteRawBytes()
                 var out = d
                 if let st = stitcher {
                     if seeking {
@@ -1166,6 +1209,8 @@ final class PlaylistRelay {
                 if let got = openRaw(u0, usedNode, 0) { next = got; break }
             }
             guard let got = next else { break }
+            // 接缝开始：告诉外层「接下来这一两秒没数据是正常的，别判断流」
+            markRawSeam()
             if let st = stitcher {
                 // 新连接从 DVR 缓冲给起（实测回退 8 秒）：进入找缝，先不往内核送
                 st.beginSeek()
@@ -2235,16 +2280,17 @@ final class TsStitcher {
     private var lastAudioPTS: UInt64?
     private var videoPID: UInt16?
     private var dropped = 0
-    /// 丢弃上限 12MB（约 6 秒内容）。实测服务端回退段就有 8.3MB（21 秒内容里丢掉 8 秒），
-    /// 上限压到 8MB 会正好卡在边界上、退化成直拼。
+    /// 丢弃上限。**2026-12-25 实测重定**：不同面板的回退量差得很远 ——
+    /// kstv 是 8 秒（≈3.7MB），台湾成人面板 `15.204.105.50` 是 **21.75 秒 ≈ 18MB**（6.5Mbps 的台）。
+    /// 原来 12MB 在台湾这批上必然撞上限 → 退化成直拼 → PTS 倒退 21 秒 → 内核冻住 20 秒被判断流。
     ///
-    /// 为什么不给更大：服务端每次续接都从 DVR 缓冲给起（实测回退 8~20 秒），
-    /// 追平它要多下 4~10MB。中继是边收边发，这段是在播放缓冲里被吸收的；
-    /// 但下太多会把家宽那条线挤满（3.9Mbps 的台变成 8~16Mbps），
-    /// 所以给 8MB 的硬上限：追不平就直接接上（宁可前跳一段，也不把带宽吃穿）。
-    private let dropLimit = 12 << 20
-    /// 找不到关键帧时的兜底：丢到 6MB 就接受「任意 PES 起点」
-    private let keylessLimit = 6 << 20
+    /// 追平代价实测：重连后 **1.98 秒**就追上（那 2 秒里突发收了 13.5MB，≈54Mbps 的面板灌速）。
+    /// 也就是说这段不是一个持续的带宽负担，而是一次 2 秒的突发，内核那几秒的缓冲能吃掉，
+    /// 用户不黑屏、不跳段。给 32MB 留足余量（18MB 回退 + 追平期间的新内容）。
+    private let dropLimit = 32 << 20
+    /// 找不到关键帧时的兜底：丢到 16MB 就接受「任意 PES 起点」
+    /// （21 秒回退段里正常有 20+ 个 IDR，走不到这一步；留着是防那台面板 GOP 拉到很长）
+    private let keylessLimit = 16 << 20
 
     private(set) var seamFound = false
     private(set) var gaveUp = false

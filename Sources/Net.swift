@@ -79,17 +79,25 @@ enum Net {
     ///
     /// `gateWait`：这台机器正被别的探活占用时最多等多久（秒）。预热传大值、起播传小值。
     static func judge(_ url: String, httpTimeout: Double = 4.0, gateWait: Double = 1.2) async -> Verdict {
+        let key = hostKey(url)
         // 这台机器刚回过 403/509：冷却期里一次都不打（再打只会把封禁续期）。
         // 返回「不确定」，不判死、不进黑名单 —— 解封后照常能播。
-        if await HostGate.shared.penalized(hostKey(url)) { return .unknown }
+        if await HostGate.shared.penalized(key) { return .unknown }
+        // 这台机器本轮已经「连着 3 台都探不出结论」：不再敲它。
+        // 实测（2026-12-25 用户日志）：8 台里 7 台都是「探 N 条 → 0 条有数据」，
+        // 探活一个结论都没给出，却把 15.204.105.50 那个面板敲成了 403（一封好几分钟）。
+        // 拿不到结论的探活不但没用，还在制造故障。
+        if await HostGate.shared.probeMuted(key) { return .unknown }
         if isRaw(url) {
-            let key = hostKey(url)
             let owned = await HostGate.shared.acquire(key, maxWait: gateWait)
             let ok = await portOpen(url, timeout: 0.8)
             if owned { await HostGate.shared.release(key) }
+            await HostGate.shared.noteVerdict(key, ok ? .alive : .dead)
             return ok ? .alive : .dead
         }
-        return await HeadProbe.shared.judge(url, timeout: httpTimeout, gateWait: gateWait)
+        let v = await HeadProbe.shared.judge(url, timeout: httpTimeout, gateWait: gateWait)
+        await HostGate.shared.noteVerdict(key, v)
+        return v
     }
 
     /// 探活的分组键：同一个 host:port 算作同一台机器
@@ -160,6 +168,56 @@ enum Net {
 
         /// 这台机器两次探测之间至少留多久（默认 0.5 秒；被判过限流的 4 秒）
         private var gapByHost: [String: Double] = [:]
+
+        // MARK: 探活熔断（2026-12-25）
+
+        /// 连着几次探活**一个结论都没给**（全是「不确定」）。
+        ///
+        /// 用户日志（1.10.21 / 72）里最刺眼的一组：8 台里 7 台都是
+        /// 「探 N 条 → 0 条有数据 / N 条慢待试」，探活白等 0.8~1.6 秒，
+        /// 结论是零，然后照旧去敲 15.204.105.50 那个面板 —— 而它一秒 3 次就回 403、
+        /// 一封好几分钟。也就是说：**探活不但没帮上忙，还是把整区敲黑的元凶。**
+        /// 同一台机器连着 3 次拿不到结论，本轮就不再敲它（直接按「不确定」放行，
+        /// 不判死、不拉黑），等过了静音期再试一次。
+        private var noVerdictRun: [String: Int] = [:]
+        private var probeMuteUntil: [String: Date] = [:]
+
+        /// 这台机器本轮是不是已经废掉的探活对象
+        func probeMuted(_ key: String) -> Bool {
+            guard let until = probeMuteUntil[key] else { return false }
+            if Date() < until { return true }
+            probeMuteUntil.removeValue(forKey: key)
+            noVerdictRun[key] = 0
+            return false
+        }
+
+        /// 记一次探活结论（给上面的熔断用）
+        func noteVerdict(_ key: String, _ v: Verdict) {
+            switch v {
+            case .unknown:
+                let n = (noVerdictRun[key] ?? 0) + 1
+                noVerdictRun[key] = n
+                if n >= 3, probeMuteUntil[key] == nil {
+                    probeMuteUntil[key] = Date().addingTimeInterval(600)
+                    Diag.shared.add("探活熔断：\(key) 连着 \(n) 次没给出结论，本轮不再敲它（600 秒后再试）")
+                }
+            default:
+                noVerdictRun[key] = 0
+            }
+        }
+
+        /// 起播前的「预探」额度：同一台机器 `window` 秒内只给一次。
+        ///
+        /// 裸流（Xtream 面板的 .ts、组播 /rtp/）的端口快探结论在上层只算「不确定」，
+        /// 本来就不参与排序 —— 探它是为了提前排除「明确连不上」，一架机器探一次就够了。
+        /// 台湾成人 7 台全挂在 `15.204.105.50` 上，以前点开一台就拨它一次，7 台 7 次。
+        private var preProbeAt: [String: Date] = [:]
+
+        func takePreProbe(_ key: String, window: Double = 60) -> Bool {
+            if let t = preProbeAt[key], Date().timeIntervalSince(t) < window { return false }
+            preProbeAt[key] = Date()
+            return true
+        }
 
         /// 每台机器最近 60 秒被探了几次（只留时间戳）。
         ///

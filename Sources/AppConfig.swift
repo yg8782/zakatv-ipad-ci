@@ -44,7 +44,14 @@ enum AppConfig {
     /// 左右就 EOF（6.6 秒）。内核自己重连 → 解码器重置 → 时间戳跳 → 日志里那一串
     /// `Invalid audio PTS` / `Audio/Video desynchronisation` / 花屏都是这么来的。
     /// 这类裸流改由本机中继接管：上游断了我们续，内核看到的是**一条不断的长流**。
-    private(set) static var rawRelayHosts: Set<String> = ["kstv.us"]
+    /// 2026-12-25 追加 `15.204.105.50`（台湾成人 7 台的唯一面板）。
+    /// 实测（本轮，88.ts 连续两段）：一条连接 15~20 秒就被上游掐；
+    /// 新连接**从 21.75 秒前的 DVR 点给起**（末 PTS 45325.42 - 新段首 45303.67），
+    /// 而且前面几秒是突发灌（1.98 秒追平、期间收 13.5MB ≈ 54Mbps），之后按 1.5 倍速推。
+    /// 不接管的话中继会把「21 秒前的内容」直接拼在「已经播到的地方」后面 ——
+    /// 内核看到 PTS 倒退 21 秒，时间轴错乱、播放位置冻住，20 秒后被外层判「断流」重连，
+    /// 用户看到的就是每 20 秒跳一段（就是这份日志里松视1台/香蕉台HD 那两个 20.0x 秒）。
+    private(set) static var rawRelayHosts: Set<String> = ["kstv.us", "15.204.105.50"]
 
     private static let twKey = "zaka.raw.twHosts"
     private static let rawKey = "zaka.raw.stitchHosts"
