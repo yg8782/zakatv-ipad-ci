@@ -473,6 +473,9 @@ final class LiveStore: ObservableObject {
             var perHost: [String: Int] = [:]
             for u in urls.prefix(12) {
                 if (labelOf[u] ?? "").contains("备源") { continue }
+                // 磁力片是本机自己出的流：探活会白占一条连接、还要等内核去取 piece，
+                // 反而拖慢起播 —— 直接交给内核边下边播。
+                if u.contains("/bt/") { continue }
                 let h = URL(string: u)?.host ?? u
                 if perHost[h, default: 0] >= 2 { continue }
                 perHost[h, default: 0] += 1
@@ -1274,19 +1277,28 @@ final class LiveStore: ObservableObject {
         var out: [String] = []
         var seen = Set<String>()
 
-        func push(_ raw: String?, force: Bool = false) {
+        func push(_ raw: String?, force: Bool = false) async {
             guard var u = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !u.isEmpty else { return }
-            // 4K 新片区：清单里只写磁力指纹 `vmg:<infohash>`，起播时拼上本机自建的播放入口。
-            // 这样换网络、换机器只改设置里的地址，不用重发清单。
+            // 4K 新片区：清单里只写磁力指纹 `vmg:<infohash>`。
+            // 有自建播放入口就照旧拼上去；没填的话走 App 自带的磁力引擎：
+            // 本机起任务 → 等元数据 → 走中继 `/bt/<infohash>` 按 Range 边下边播。
             if u.hasPrefix("vmg:") {
                 let ih = String(u.dropFirst(4)).trimmingCharacters(in: .whitespaces)
                 guard ih.count == 40 else { return }
-                let svc = Prefs.vmgPlayService
-                guard !svc.isEmpty else {
-                    Diag.shared.add("这台是磁力片，先去设置里填「4K 新片播放服务」地址")
-                    return
+                // 自带引擎优先：不需要任何外部服务，点开就在本机起任务边下边播。
+                // 起不来（极端网络把 BT 全封死）才退回到设置里自建的播放入口。
+                status = "正在连接 4K 片源…"
+                let ok = await MagnetEngine.shared.prepareAsync(ih, wait: 20)
+                if ok {
+                    u = "http://127.0.0.1:\(PlaylistRelay.shared.port)/bt/\(ih)"
+                } else {
+                    let svc = Prefs.vmgPlayService
+                    guard !svc.isEmpty else {
+                        Diag.shared.add("磁力片没起来（元数据没到）：\(ih.prefix(8))")
+                        return
+                    }
+                    u = svc.hasSuffix("/") ? svc + "v/" + ih : svc + "/v/" + ih
                 }
-                u = svc.hasSuffix("/") ? svc + "v/" + ih : svc + "/v/" + ih
             }
             if u.hasPrefix("https://") && u.contains("ezzgz.cn") {
                 u = "http://" + String(u.dropFirst(8))
@@ -1318,11 +1330,11 @@ final class LiveStore: ObservableObject {
                 // TVBS新闻 / 台视新闻 / TVBS选新闻 三台就是这个现象。
                 // resolvePlayable 会判一次，是收尾清单就丢掉重签；5 分钟内只判一次。
                 if let u = await GwResolver.shared.resolvePlayable(gw, seconds: 4) {
-                    push(u)
+                    await push(u)
                 }
                 // 都拿不到时不再退回清单里那条（它已被上面按 /expire/ 过滤掉）
             } else if let c = GwResolver.shared.cached(gw) {
-                push(c)
+                await push(c)
             } else if GwResolver.isYouTube(gw), let u = await GwResolver.shared.resolveWithin(gw, seconds: 4) {
                 // 只对 YouTube 台在这里等：它那条必须现签，等 0.2~0.5 秒换来「点开不黑」。
                 // 台湾/成人那些 gw 是另一套入口（老的 live.php 早已不通），绝不能在这里等，
@@ -1362,22 +1374,22 @@ final class LiveStore: ObservableObject {
             .sorted { a, b in a.rank == b.rank ? a.idx < b.idx : a.rank < b.rank }
             .map { $0.url }
 
-        for u in plain { push(u) }
+        for u in plain { await push(u) }
 
         // 3 网关动态入口：兜底，不受黑名单约束，保证「有网关号就一定有条路可试」
         //   YouTube 台除外：它那条「入口」是解析库的一条 JSON 查询地址，
         //   拿它当媒体地址起播只会拉到一坨文本，白占一轮候选。
         if let gw = ch.gw, !GwResolver.isYouTube(gw), let line = GwResolver.shared.longLine(gw) {
-            push(line, force: true)
+            await push(line, force: true)
         }
 
         // 全被黑名单过滤光了（同一台反复失败）→ 忽略黑名单重铺一遍，绝不返回空
         if out.isEmpty {
             for src in ch.sources {
-                if let raw = src.url { push(raw, force: true) }
+                if let raw = src.url { await push(raw, force: true) }
             }
             if let gw = ch.gw, !GwResolver.isYouTube(gw), let line = GwResolver.shared.longLine(gw) {
-                push(line, force: true)
+                await push(line, force: true)
             }
         }
 

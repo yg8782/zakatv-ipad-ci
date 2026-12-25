@@ -25,15 +25,18 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     var group: String?
     var note: String?
     var sources: [SrcDTO] = []
+    /// 封面图地址（4K 新片区 / 女优专区：取自磁力站同一条目的封面，自建图床）
+    var cover: String?
 
     init() {}
     init(id: String, name: String, gw: String? = nil, group: String? = nil,
-         note: String? = nil, sources: [SrcDTO] = []) {
+         note: String? = nil, sources: [SrcDTO] = [], cover: String? = nil) {
         self.id = id; self.name = name; self.gw = gw
         self.group = group; self.note = note; self.sources = sources
+        self.cover = cover
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, gw, group, note, sources }
+    enum CodingKeys: String, CodingKey { case id, name, gw, group, note, sources, cover }
 
     // 缺字段只丢那一个，不让整份清单报废（v97 就死在「台湾新闻」少个 id 上）
     init(from d: Decoder) throws {
@@ -46,6 +49,8 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
         group = try? c.decodeIfPresent(String.self, forKey: .group)
         note = try? c.decodeIfPresent(String.self, forKey: .note)
         sources = (try? c.decodeIfPresent([SrcDTO].self, forKey: .sources)) ?? []
+        let cv = (try? c.decodeIfPresent(String.self, forKey: .cover)) ?? nil
+        cover = (cv?.isEmpty ?? true) ? nil : cv
     }
 
     static func == (a: ChannelDTO, b: ChannelDTO) -> Bool { a.id == b.id }

@@ -671,6 +671,72 @@ final class PlaylistRelay {
         }
     }
 
+    /// 磁力片：按 Range 从 App 内自带的磁力引擎边下边读，把字节直接喂给内核（mpv）。
+    private func serveBT(_ fd: Int32, ih: String, req: String) {
+        guard let s = MagnetEngine.shared.stream(ih) else {
+            reply(fd, 404, "text/plain", Data("no torrent".utf8))
+            return
+        }
+        let total = s.size()
+        guard total > 0 else {
+            reply(fd, 404, "text/plain", Data("empty".utf8))
+            return
+        }
+        var start: Int64 = 0
+        var end: Int64 = total - 1
+        var code = 200
+        var isHead = false
+        for (i, line) in req.split(separator: "\r\n").enumerated() {
+            let l = String(line)
+            if i == 0 {
+                if l.hasPrefix("HEAD ") { isHead = true }
+                continue
+            }
+            let low = l.lowercased()
+            guard low.hasPrefix("range:") else { continue }
+            let v = l.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            guard v.hasPrefix("bytes=") else { continue }
+            let spec = String(v.dropFirst(6)).split(separator: ",").first.map(String.init) ?? ""
+            let bits = spec.split(separator: "-", omittingEmptySubsequences: false)
+            guard bits.count == 2 else { continue }
+            let a = Int64(bits[0].trimmingCharacters(in: .whitespaces))
+            let b = Int64(bits[1].trimmingCharacters(in: .whitespaces))
+            if let a2 = a, let b2 = b { start = a2; end = b2 }
+            else if let a2 = a { start = a2; end = total - 1 }
+            else if let b2 = b { start = max(0, total - b2); end = total - 1 }
+            code = 206
+        }
+        if start < 0 { start = 0 }
+        if start >= total {
+            sendAll(fd, Data("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */\(total)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8))
+            return
+        }
+        end = min(end, total - 1)
+        if end < start { end = total - 1 }
+
+        var head = code == 206 ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n"
+        head += "Content-Type: video/mp4\r\n"
+        head += "Accept-Ranges: bytes\r\n"
+        head += "Content-Length: \(end - start + 1)\r\n"
+        if code == 206 { head += "Content-Range: bytes \(start)-\(end)/\(total)\r\n" }
+        head += "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        sendAll(fd, Data(head.utf8))
+        if isHead { return }
+
+        var off = start
+        let chunk: Int64 = 512 << 10
+        while off <= end {
+            let n = Int(min(chunk, end - off + 1))
+            let d = s.read(off, n: n)
+            if d.isEmpty {
+                Diag.shared.add("磁力读流出错 \(ih.prefix(8)) off=\(off)：\(s.lastError())")
+                break
+            }
+            if !Self.sendAllBytes(fd, d) { break }
+            off += Int64(d.count)
+        }
+    }
+
     // MARK: - 一次请求
 
     private func serve(_ fd: Int32) {
@@ -684,6 +750,12 @@ final class PlaylistRelay {
             return
         }
         let path = String(parts[1])
+        // 磁力边下边播：清单里的 `vmg:<infohash>` 由 App 自己下，字节从 /bt/<infohash> 按 Range 出去
+        if path.hasPrefix("/bt/") {
+            let ih = String(path.dropFirst(4).split(separator: "?").first ?? "").lowercased()
+            serveBT(fd, ih: ih, req: req)
+            return
+        }
         // 走隧道的裸流：整条字节流转发（见 wrap / serveRaw）
         if path.hasPrefix("/raw/") {
             let rid = String(path.dropFirst(5).split(separator: "?").first ?? "")

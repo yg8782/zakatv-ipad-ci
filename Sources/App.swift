@@ -294,10 +294,22 @@ struct ChannelRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: onTap) {
-                HStack(spacing: 6) {
-                    Text(channel.name)
-                        .font(.system(size: 15, weight: active ? .semibold : .regular))
-                        .lineLimit(1)
+                HStack(spacing: 8) {
+                    if let cv = channel.cover, let u = URL(string: cv) {
+                        CoverThumb(url: u)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(channel.name)
+                            .font(.system(size: 15, weight: active ? .semibold : .regular))
+                            .lineLimit(channel.cover == nil ? 1 : 2)
+                            .multilineTextAlignment(.leading)
+                        if channel.cover != nil, let n = channel.note, !n.isEmpty {
+                            Text(n)
+                                .font(.system(size: 10))
+                                .foregroundColor(active ? Color(white: 0.85) : Color(white: 0.55))
+                                .lineLimit(1)
+                        }
+                    }
                     if channel.gw != nil {
                         Text("网关")
                             .font(.system(size: 8.5))
@@ -332,11 +344,38 @@ struct ChannelRow: View {
             .buttonStyle(.plain)
         }
         .padding(.leading, 10)
-        .padding(.vertical, 11)
+        .padding(.vertical, channel.cover == nil ? 11 : 7)
         .contentShape(Rectangle())
         .background(active ? Color(red: 0.30, green: 0.10, blue: 0.16) : Color.clear)
         .cornerRadius(6)
         .foregroundColor(active ? .white : .init(white: 0.85))
+    }
+}
+
+/// 4K 新片区 / 女优专区的封面缩略图：出自磁力站同一条目的海报
+struct CoverThumb: View {
+    let url: URL
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+            switch phase {
+            case .success(let img):
+                img.resizable().aspectRatio(contentMode: .fill)
+            case .failure:
+                ZStack {
+                    Color(white: 0.18)
+                    Image(systemName: "photo").font(.system(size: 14)).foregroundColor(Color(white: 0.45))
+                }
+            default:
+                ZStack {
+                    Color(white: 0.16)
+                    ProgressView().scaleEffect(0.5)
+                }
+            }
+        }
+        .frame(width: 60, height: 80)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.28), lineWidth: 0.5))
     }
 }
 
