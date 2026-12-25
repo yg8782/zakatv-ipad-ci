@@ -195,8 +195,10 @@ final class NodeBenchModel: ObservableObject {
             return ("走节点 \(b.node.label)", b.node, true)
         }
         if let b = best, b.r.ok > 0 {
-            // 拿到了但太慢：仍然走节点（至少比零字节强），但在报告里标清楚
-            return ("走节点 \(b.node.label)（偏慢 \(Int(b.r.kBps))KB/s，只能看低码率）", b.node, true)
+            // 拿到了但太慢（<80KB/s）：**不钉死这个节点**。
+            // 钉死等于把整区绑在一条根本不够看的线路上；而且这种数字多半是当刻抖动，
+            // 钉上去下次还认它。正确做法：隧道照走（出口还是要换），节点交给通道层动态挑。
+            return ("走节点（\(b.node.label) 只拿到 \(Int(b.r.kBps))KB/s，太慢不钉死）", nil, true)
         }
         // 一个字节都没拿到：分清「被面板拒」和「源真死」
         let refused = direct.denied > 0 || direct.listOK > 0
