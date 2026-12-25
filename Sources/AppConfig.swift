@@ -22,6 +22,7 @@ enum AppConfig {
         applyTunnelHosts(obj["tunnel_hosts"])
         applyHostGroups(taiwan: obj["taiwan_hosts"], rawRelay: obj["raw_relay_hosts"],
                         west: obj["west_hosts"], westPrefix: obj["west_prefixes"])
+        applyZoneRoutes(obj["zone_routes"])
     }
 
     /// 站点配置里 `tunnel_hosts` = 直连连不上的域名（运营商掐到这些 IP 的），
@@ -88,6 +89,7 @@ enum AppConfig {
         if let a = UserDefaults.standard.stringArray(forKey: westPreKey), !a.isEmpty {
             for p in a where !westPrefixes.contains(p) { westPrefixes.append(p) }
         }
+        loadPersistedZoneRoutes()
     }
 
     static func applyHostGroups(taiwan: Any?, rawRelay: Any?, west: Any? = nil, westPrefix: Any? = nil) {
@@ -138,6 +140,92 @@ enum AppConfig {
         return rawRelayHosts.contains(h)
     }
 
+    // MARK: - 每区默认走法（站点下发 zone_routes）
+
+    /// 站点下发的「这个区默认怎么走」：值是 `direct` 或 `node:<节点名>`。
+    ///
+    /// 为什么要有这个：体检只能在真机上跑（机场节点域名只对用户所在网络回地址），
+    /// 每换一台设备、重装一次、换一份订阅就得重测三四分钟。
+    /// 把真机测出来、又经过实测复核的结论放到站点上，新装的 App 一启动就是对的走法。
+    ///
+    /// 优先级：**本机体检结果 > 站点 zone_routes > 内置默认**。
+    /// 所以这里落地前先看 `node.bench.at.<区>`：本地测过就一个字都不改。
+    private(set) static var zoneRoutes: [String: String] = [:]
+    private static let zoneRouteKey = "zaka.zone.routes"
+    private static let zoneRouteHostsKey = "zaka.zone.routes.hosts"
+
+    /// 站点里两种写法都认：
+    ///   "adult": "node:香港-Pro专线-01"
+    ///   "taiwan_news": { "mode": "node:美国-Basic-01", "hosts": ["50.7.38.210", "38.64.72.148"] }
+    /// 第二种带主机表，这样不用把清单里的主机名硬编进 App。
+    static func applyZoneRoutes(_ raw: Any?) {
+        guard let obj = raw as? [String: Any], !obj.isEmpty else { return }
+        var m: [String: String] = [:]
+        var hosts: [String: [String]] = [:]
+        for (k, v) in obj {
+            let key = k.lowercased()
+            if let s = v as? String, !s.isEmpty {
+                m[key] = s
+            } else if let o = v as? [String: Any] {
+                if let s = o["mode"] as? String, !s.isEmpty { m[key] = s }
+                if let hs = o["hosts"] as? [String], !hs.isEmpty {
+                    hosts[key] = hs.map { $0.lowercased() }
+                }
+            }
+        }
+        guard !m.isEmpty else { return }
+        zoneRoutes = m
+        UserDefaults.standard.set(m, forKey: zoneRouteKey)
+        if !hosts.isEmpty {
+            UserDefaults.standard.set(hosts, forKey: zoneRouteHostsKey)
+        }
+        applyStoredZoneRoutes()
+    }
+
+    static func loadPersistedZoneRoutes() {
+        if let m = UserDefaults.standard.dictionary(forKey: zoneRouteKey) as? [String: String] {
+            zoneRoutes = m
+        }
+        applyStoredZoneRoutes()
+    }
+
+    /// 把 zone_routes 落地成「强制走隧道 / 强制直连」+ 区级最优节点标签。
+    static func applyStoredZoneRoutes() {
+        for (key, route) in zoneRoutes {
+            // 本机测过的区不动：实测 > 下发
+            if UserDefaults.standard.object(forKey: "node.bench.at.\(key)") != nil { continue }
+            let r = route.lowercased()
+            if r == "direct" {
+                let hosts = defaultHosts(forRegion: key)
+                guard !hosts.isEmpty else { continue }
+                for h in hosts { Tunnel.shared.releaseHost(h) }
+            } else if r.hasPrefix("node:") {
+                let label = String(route.dropFirst(5))
+                guard !label.isEmpty else { continue }
+                UserDefaults.standard.set(label, forKey: "node.best.\(key)")
+                for h in defaultHosts(forRegion: key) {
+                    Tunnel.shared.forceHost(h)
+                    // 主机级也写一份：bestNodeLabel 第一优先查这个，
+                    // 否则「台湾新闻」这类非成人区（regionKey 返回 nil）就查不到下发的结论。
+                    UserDefaults.standard.set(label, forKey: "node.host.best.\(h)")
+                }
+            }
+        }
+    }
+
+    /// 一个区默认牵扯到哪些主机：**优先用站点下发的主机表**，没有才回落到内置的。
+    static func defaultHosts(forRegion key: String) -> [String] {
+        if let m = UserDefaults.standard.dictionary(forKey: zoneRouteHostsKey) as? [String: [String]],
+           let hs = m[key], !hs.isEmpty {
+            return hs
+        }
+        switch key {
+        case "adult":    return ["15.204.105.50"] + Array(taiwanHosts)
+        case "adult_eu": return Array(westHosts)
+        default:         return []
+        }
+    }
+
     static func refresh() {
         guard let u = URL(string: site + "/app-config.json") else { return }
         var req = URLRequest(url: u)
@@ -151,6 +239,7 @@ enum AppConfig {
             applyTunnelHosts(obj["tunnel_hosts"])
             applyHostGroups(taiwan: obj["taiwan_hosts"], rawRelay: obj["raw_relay_hosts"],
                             west: obj["west_hosts"], westPrefix: obj["west_prefixes"])
+            applyZoneRoutes(obj["zone_routes"])
             let base = obj["gw_base"] as? String
             let yt = obj["gw_yt"] as? String
             DispatchQueue.main.async {

@@ -23,5 +23,20 @@
  ],
  "west_prefixes": [
   "88.212."
- ]
+ ],
+ "zone_routes": {
+  "adult": {
+   "mode": "node:香港-Pro专线-01",
+   "hosts": [
+    "15.204.105.50"
+   ]
+  },
+  "taiwan_news": {
+   "mode": "node:美国-Basic-01",
+   "hosts": [
+    "50.7.38.210",
+    "38.64.72.148"
+   ]
+  }
+ }
 }

@@ -720,22 +720,24 @@ final class Tunnel {
     /// 所以这里按「一路走到真分片」打：跟 302（≤2 跳）→ 遇到 m3u8 就取其中第一条真分片
     /// （master 会再取一层变体，≤2 跳）→ 最后返回的是**分片**的 code/bytes，不是清单的。
     func benchVia(_ node: SsNode, host: String, port: UInt16, path: String,
-                  budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int) {
+                  budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int) {
         benchWalk(node, host: host, port: port, path: path, budget: budget)
     }
 
     /// 同一个区、同一台源，**直连**打一遍（结果拿来和每个节点对照：
     /// 才知道这个区到底是直连流畅、还是非走节点不可）。
     func benchDirect(host: String, port: UInt16, path: String,
-                     budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int) {
+                     budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int) {
         benchWalk(nil, host: host, port: port, path: path, budget: budget)
     }
 
     /// 体检主循环：跟 302 → 遇 m3u8 取真分片 → 返回**分片**的 code/bytes。
     /// node == nil 走直连，其它走这条 SS 隧道；两条路用的是同一套判据。
     private func benchWalk(_ node: SsNode?, host: String, port: UInt16, path: String,
-                           budget: Double) -> (first: Double?, bytes: Int, code: Int) {
+                           budget: Double) -> (first: Double?, bytes: Int, code: Int, listOK: Int, denied: Int) {
         let t0 = Date()
+        var listOK = 0          // 清单拿到过（200/206）——用来分清「被面板拒」和「源真死」
+        var denied = 0          // 403/407 次数
         var host = host
         var port = port
         var path = path
@@ -748,6 +750,10 @@ final class Tunnel {
             let r = benchOnce(node, host: host, port: port, path: path,
                               wantRange: !isPlaylistPath, budget: left, base: t0)
             last = r
+            if r.code == 403 || r.code == 407 { denied += 1 }
+            if (r.code == 200 || r.code == 206), r.body.starts(with: Data("#EXTM3U".utf8)) {
+                listOK += 1
+            }
 
             // ① 跳转：跟到真 origin（2k 那类入口）
             if [301, 302, 303, 307, 308].contains(r.code), hops < 2,
@@ -769,7 +775,7 @@ final class Tunnel {
             }
             break
         }
-        return (last.first, last.body.count, last.code)
+        return (last.first, last.body.count, last.code, listOK, denied)
     }
 
     /// 体检的一次 HTTP 往返：穿节点发一条 GET，读满 budget 或对端关连接。
@@ -874,7 +880,14 @@ final class Tunnel {
 
     /// 这一区（欧美 / 台湾成人）体检出来的最优节点，没有就是 nil。
     static func bestNodeLabel(for host: String) -> String? {
-        guard let key = AppConfig.regionKey(for: host) else { return nil }
+        let h = host.lowercased()
+        // ① 主机级（体检按台钉的，最准：同一区里 31.43 直连通、2k 必须走节点，
+        //    区级一个标签盖不住两种源）
+        if let v = UserDefaults.standard.string(forKey: "node.host.best.\(h)"), !v.isEmpty {
+            return v
+        }
+        // ② 区级（老版本体检写的，或者是站点 zone_routes 下发的默认）
+        guard let key = AppConfig.regionKey(for: h) else { return nil }
         let v = UserDefaults.standard.string(forKey: "node.best.\(key)") ?? ""
         return v.isEmpty ? nil : v
     }
