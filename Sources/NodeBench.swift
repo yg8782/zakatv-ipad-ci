@@ -105,7 +105,7 @@ final class NodeBenchModel: ObservableObject {
             let stamp = fmt.string(from: started)
             var lines: [String] = []
             lines.append("节点体检 · \(stamp) · 清单 v\(playlist.version)")
-            lines.append("方法：每个节点分别去打该区的真实源（拿 400KB 实测），不只看延迟——看拿到多少数据。")
+            lines.append("方法：每个节点分别去打该区的真实源，一路跟到真分片（302 → m3u8 → 分片，拿 400KB 实测），不只看延迟——看拿到多少数据。")
             lines.append("")
 
             for region in regions {
@@ -122,7 +122,9 @@ final class NodeBenchModel: ObservableObject {
                                                        path: t.path, budget: 4.5)
                         let dt = Date().timeIntervalSince(t0)
                         agg.total += 1
-                        if r.bytes > 2000, r.code == 200 || r.code == 206 {
+                        // 判据是「真分片」，不是「清单」：m3u8 只有几百字节（DORCEL 实测 426B），
+                        // 拿清单当通过 = 把「节点能不能播这台」测成全靠运气。真分片 20KB 起步。
+                        if r.bytes >= 20_000, r.code == 200 || r.code == 206 {
                             agg.ok += 1
                             agg.bytes += r.bytes
                             agg.seconds += dt

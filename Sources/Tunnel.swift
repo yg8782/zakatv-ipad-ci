@@ -637,12 +637,62 @@ final class Tunnel {
     /// 跟 firstByteVia 的区别：那里打的是 Cloudflare 的 204（只证明节点活着、快），
     /// 这里打的是清单里的真源 —— 只有这样才能分清「这个节点到这个面板通不通、出不出数据」，
     /// 403 / 黑洞 / 半死都会如实落在 (code, bytes, first) 上，不吃「延迟低但拿不到」的亏。
+    ///
+    /// ⚠️ 2026-12-25 真物体检报告铁证：欧美区 9 个节点全是 0/3 —— **不是节点废，是这里吃源**：
+    ///   ① 欧美台的第一个 http 源多半是 `.m3u8` 清单（实测 DORCEL 的那份只有 **426 字节**），
+    ///      哪怕节点完全通也永远过不了「bytes > 2000」这道判据；
+    ///   ② `2k.tstvs.com:2082` 那类入口回 **302**，真 origin 在 Location 里
+    ///      （实测 → `185.245.0.223` 的 `/live/play/<tok>/629248`），不跟跳就是 0 字节。
+    /// 两者叠在一起 = 欧美区怎么测都是 0，体检结论直接反向。
+    /// 所以这里按「一路走到真分片」打：跟 302（≤2 跳）→ 遇到 m3u8 就取其中第一条真分片
+    /// （master 会再取一层变体，≤2 跳）→ 最后返回的是**分片**的 code/bytes，不是清单的。
     func benchVia(_ node: SsNode, host: String, port: UInt16, path: String,
                   budget: Double = 6.0) -> (first: Double?, bytes: Int, code: Int) {
         let t0 = Date()
+        var host = host
+        var port = port
+        var path = path
+        var hops = 0
+        var last: (code: Int, headers: [String: String], body: Data, first: Double?) = (0, [:], Data(), nil)
+        while true {
+            let left = budget - Date().timeIntervalSince(t0)
+            if left < 1.0 { break }
+            let isPlaylistPath = path.lowercased().contains(".m3u8")
+            let r = benchOnce(node, host: host, port: port, path: path,
+                              wantRange: !isPlaylistPath, budget: left, base: t0)
+            last = r
+
+            // ① 跳转：跟到真 origin（2k 那类入口）
+            if [301, 302, 303, 307, 308].contains(r.code), hops < 2,
+               let loc = r.headers["location"],
+               let next = Self.benchURL(loc, baseHost: host, basePort: port, basePath: path) {
+                host = next.host; port = next.port; path = next.path; hops += 1
+                continue
+            }
+
+            // ② HLS 清单：取里面第一条真分片（master 就再取一层变体）
+            let isList = isPlaylistPath
+                || (r.headers["content-type"]?.lowercased().contains("mpegurl") ?? false)
+                || r.body.starts(with: Data("#EXTM3U".utf8))
+            if isList, (r.code == 200 || r.code == 206), hops < 4,
+               let uri = Self.benchFirstURI(in: r.body),
+               let next = Self.benchURL(uri, baseHost: host, basePort: port, basePath: path) {
+                host = next.host; port = next.port; path = next.path; hops += 1
+                continue
+            }
+            break
+        }
+        return (last.first, last.body.count, last.code)
+    }
+
+    /// 体检的一次 HTTP 往返：穿节点发一条 GET，读满 budget 或对端关连接。
+    /// 返回状态码 / 头 / body / 首字节耗时（**相对 base**，这样多跳累计才是真实首字节）。
+    private func benchOnce(_ node: SsNode, host: String, port: UInt16, path: String,
+                           wantRange: Bool, budget: Double, base: Date)
+        -> (code: Int, headers: [String: String], body: Data, first: Double?) {
         var fd = SsIO.connect(node.host, node.port, timeout: 2.5)
         if fd == nil { fd = SsIO.connect(SsPool.fallbackIP, node.port, timeout: 2.5) }
-        guard let conn = fd else { return (nil, 0, 0) }
+        guard let conn = fd else { return (0, [:], Data(), nil) }
         defer { close(conn) }
 
         var target = Data([3])
@@ -651,26 +701,67 @@ final class Tunnel {
         target.append(UInt8(port >> 8)); target.append(UInt8(port & 0xff))
 
         let writer = SsWriter(password: SsPool.password)
-        guard SsIO.writeAll(conn, writer.handshake(target)) else { return (nil, 0, 0) }
-        let req = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n"
-            + "Accept: */*\r\nRange: bytes=0-400000\r\nConnection: close\r\n\r\n"
-        guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return (nil, 0, 0) }
+        guard SsIO.writeAll(conn, writer.handshake(target)) else { return (0, [:], Data(), nil) }
+        var req = "GET \(path) HTTP/1.0\r\nHost: \(host)\r\nUser-Agent: ZakaTV\r\n"
+            + "Accept: */*\r\nConnection: close\r\n"
+        if wantRange { req += "Range: bytes=0-400000\r\n" }
+        req += "\r\n"
+        guard SsIO.writeAll(conn, writer.encode(Data(req.utf8))) else { return (0, [:], Data(), nil) }
 
         SsIO.setReadTimeout(conn, Int(max(2.0, budget)))
         let reader = SsReader(password: SsPool.password)
-        var got = 0
+        var buf = Data()
         var first: Double?
-        var head = ""
-        while Date().timeIntervalSince(t0) < budget {
+        while Date().timeIntervalSince(base) < budget {
             guard let chunk = SsIO.readSome(conn, max: 32768), !chunk.isEmpty else { break }
             let plain = reader.feed(chunk)
             if plain.isEmpty { continue }
-            if first == nil { first = Date().timeIntervalSince(t0) }
-            got += plain.count
-            if head.isEmpty { head = String(data: plain.prefix(80), encoding: .utf8) ?? "" }
-            if got > 400_000 { break }
+            if first == nil { first = Date().timeIntervalSince(base) }
+            buf.append(plain)
+            if buf.count > 1_500_000 { break }
         }
-        return (first, got, Self.statusCode(head))
+
+        let sep = Data("\r\n\r\n".utf8)
+        guard let r = buf.range(of: sep) else { return (0, [:], buf, first) }
+        let head = String(data: buf.subdata(in: 0..<r.lowerBound), encoding: .utf8) ?? ""
+        var headers: [String: String] = [:]
+        for line in head.components(separatedBy: "\r\n").dropFirst() {
+            guard let i = line.firstIndex(of: ":") else { continue }
+            let k = line[line.startIndex..<i].lowercased()
+            let v = line[line.index(after: i)...].trimmingCharacters(in: .whitespaces)
+            headers[k] = v
+        }
+        return (Self.statusCode(head), headers,
+                buf.subdata(in: r.upperBound..<buf.count), first)
+    }
+
+    /// 清单里的地址（绝对 http / 根相对 / 文件名相对）→ 体检要打的下一条。https 一律不碰（隧道里不做 TLS）。
+    static func benchURL(_ raw: String, baseHost: String, basePort: UInt16,
+                         basePath: String) -> (host: String, port: UInt16, path: String)? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !s.hasPrefix("#") else { return nil }
+        if s.lowercased().hasPrefix("http://") {
+            guard let u = URL(string: s), let h = u.host, !h.isEmpty else { return nil }
+            var p = u.path.isEmpty ? "/" : u.path
+            if let q = u.query, !q.isEmpty { p += "?" + q }
+            return (h, UInt16(u.port ?? 80), p)
+        }
+        if s.contains("://") { return nil }
+        if s.hasPrefix("/") { return (baseHost, basePort, s) }
+        var dir = basePath
+        if let i = dir.lastIndex(of: "/") { dir = String(dir[dir.startIndex..<i]) } else { dir = "" }
+        return (baseHost, basePort, dir + "/" + s)
+    }
+
+    /// m3u8 里第一条非注释行（master 的第一条变体 / 媒体的第一条分片）。
+    static func benchFirstURI(in body: Data) -> String? {
+        guard let text = String(data: Data(body.prefix(65536)), encoding: .utf8) else { return nil }
+        for raw in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            return line
+        }
+        return nil
     }
 
     /// "HTTP/1.1 200 OK" → 200；解析不出回 0
