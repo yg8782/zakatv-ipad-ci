@@ -151,7 +151,8 @@ final class NodeBenchModel: ObservableObject {
                 // ② 每个节点打一遍（3 路并发，别把一条手机带宽塞满）
                 let box = NBBox([RunResult](repeating: RunResult(), count: nodes.count))
                 let rlock = NSLock()
-                let sem = DispatchSemaphore(value: 3)
+                // 节点多（整份订阅内置）时并发提到 6，否则一轮体检要等十几分钟
+                let sem = DispatchSemaphore(value: nodes.count > 20 ? 6 : 3)
                 let grp = DispatchGroup()
                 for (i, node) in nodes.enumerated() {
                     grp.enter()

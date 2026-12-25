@@ -97,7 +97,9 @@ enum SubImport {
 
     static func ingestText(_ text: String) -> String {
         var merged = items
+        // 内置表里已有的不算「新增」：现在整份订阅已经内置，导入同一份不该翻倍
         var seen = Set(merged.map { "\($0.host):\($0.port)" })
+        for n in SsPool.builtin { seen.insert("\(n.host.lowercased()):\(n.port)") }
         var labels = Set(merged.map { $0.label })
         var added = 0, dup = 0, bad = 0, other = 0
 
@@ -135,6 +137,7 @@ enum SubImport {
         if dup > 0 { msg += " · 重复 \(dup)" }
         if other > 0 { msg += " · 跳过 \(other) 个非 ss/chacha20（隧道连不上，不往里塞假节点）" }
         if bad > 0 { msg += " · 解析失败 \(bad)" }
+        if added == 0 && dup > 0 { msg += " · 这些节点已经内置在 App 里了，不用再导" }
         return msg
     }
 

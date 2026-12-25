@@ -23,15 +23,66 @@ enum SsPool {
     /// 内置那 9 个节点（同一个机房账号）。体检 / 挑顺序用的是 `nodes`：
     /// 内置 + 用户订阅导入的全部节点。
     static let builtin: [SsNode] = [
-        SsNode(host: "tw03.network-cdn-gw-yd.net", port: 46613, label: "台湾3"),
-        SsNode(host: "tw02.network-cdn-gw-yd.net", port: 46612, label: "台湾2"),
-        SsNode(host: "tw04.network-cdn-gw-yd.net", port: 46614, label: "台湾4"),
-        SsNode(host: "tw05.network-cdn-gw-yd.net", port: 46615, label: "台湾5"),
-        SsNode(host: "tw1.network-cdn-gw-yd.net", port: 46611, label: "台湾1"),
-        SsNode(host: "hk3.network-cdn-gw-yd.net", port: 21388, label: "香港3"),
-        SsNode(host: "hkp1.network-cdn-gw-yd.net", port: 49911, label: "香港1"),
-        SsNode(host: "jp01.network-cdn-gw-yd.net", port: 48821, label: "日本1"),
-        SsNode(host: "usp01.network-cdn-gw-yd.net", port: 44416, label: "美国1"),
+        SsNode(host: "tw1.network-cdn-gw-yd.net", port: 46611, label: "台湾-Basic-BGP-01"),
+        SsNode(host: "tw02.network-cdn-gw-yd.net", port: 46612, label: "台湾-Basic-BGP-02"),
+        SsNode(host: "tw03.network-cdn-gw-yd.net", port: 46613, label: "台湾-Pro家宽-01"),
+        SsNode(host: "tw04.network-cdn-gw-yd.net", port: 46614, label: "台湾-Pro家宽-02"),
+        SsNode(host: "tw05.network-cdn-gw-yd.net", port: 46615, label: "台湾-Pro家宽-03"),
+        SsNode(host: "hkp1.network-cdn-gw-yd.net", port: 49911, label: "香港-Pro专线-01"),
+        SsNode(host: "hkp2.network-cdn-gw-yd.net", port: 49912, label: "香港-Pro专线-02"),
+        SsNode(host: "hkp3.network-cdn-gw-yd.net", port: 49913, label: "香港-Pro专线-03"),
+        SsNode(host: "hkp4.network-cdn-gw-yd.net", port: 49904, label: "香港-Pro专线-04"),
+        SsNode(host: "hkp5.network-cdn-gw-yd.net", port: 49905, label: "香港-Pro专线-05"),
+        SsNode(host: "hkp6.network-cdn-gw-yd.net", port: 48017, label: "香港-Pro家宽-06"),
+        SsNode(host: "hkp07.network-cdn-gw-yd.net", port: 49083, label: "香港-Pro家宽-07"),
+        SsNode(host: "hkp8.network-cdn-gw-yd.net", port: 48018, label: "香港-Pro家宽-08"),
+        SsNode(host: "hkp9.network-cdn-gw-yd.net", port: 48019, label: "香港-Pro家宽-09"),
+        SsNode(host: "hkp11.network-cdn-gw-yd.net", port: 48020, label: "香港-Pro家宽-10"),
+        SsNode(host: "jp01.network-cdn-gw-yd.net", port: 48821, label: "日本-Basic-BGP-01"),
+        SsNode(host: "jp3.network-cdn-gw-yd.net", port: 48803, label: "日本-Pro家宽-01"),
+        SsNode(host: "jp04.network-cdn-gw-yd.net", port: 48804, label: "日本-Pro家宽-02"),
+        SsNode(host: "jp05.network-cdn-gw-yd.net", port: 48805, label: "日本-Pro家宽-03"),
+        SsNode(host: "kr01.network-cdn-gw-yd.net", port: 41117, label: "韩国-EIPL-Pro专线-"),
+        SsNode(host: "kr03.network-cdn-gw-yd.net", port: 36220, label: "韩国-IEPL-Basic专线-"),
+        SsNode(host: "sgp01.network-cdn-gw-yd.net", port: 45106, label: "新加坡-IEPL-Basic专线-01"),
+        SsNode(host: "sgp02.network-cdn-gw-yd.net", port: 45107, label: "新加坡-IEPL-Pro专线-01线路"),
+        SsNode(host: "sgp3.network-cdn-gw-yd.net", port: 45108, label: "新加坡-IEPL-Pro专线-02线路"),
+        SsNode(host: "sgp4.network-cdn-gw-yd.net", port: 45109, label: "新加坡-IEPL-Pro专线-03线路"),
+        SsNode(host: "sgp05.network-cdn-gw-yd.net", port: 45511, label: "新加坡-IEPL-Pro专线-04线路"),
+        SsNode(host: "us06.network-cdn-gw-yd.net", port: 43101, label: "美国-Basic-01"),
+        SsNode(host: "us07.network-cdn-gw-yd.net", port: 43201, label: "美国-Basic-02"),
+        SsNode(host: "us08.network-cdn-gw-yd.net", port: 43207, label: "美国-Basic-03"),
+        SsNode(host: "us9.network-cdn-gw-yd.net", port: 43203, label: "美国-Basic直连-01三网优化线路"),
+        SsNode(host: "us10.network-cdn-gw-yd.net", port: 43205, label: "美国-Basic直连-02三网优化线路"),
+        SsNode(host: "us01.network-cdn-gw-yd.net", port: 44111, label: "美国-IEPL-Pro专线-01专用线路"),
+        SsNode(host: "us02.network-cdn-gw-yd.net", port: 44412, label: "美国-IEPL-Pro专线-02专用线路"),
+        SsNode(host: "us03.network-cdn-gw-yd.net", port: 44413, label: "美国-IEPL-Pro专线-03专用线路"),
+        SsNode(host: "us04.network-cdn-gw-yd.net", port: 44414, label: "美国-IEPL-Pro专线-04专用线路"),
+        SsNode(host: "us05.network-cdn-gw-yd.net", port: 44415, label: "美国-IEPL-Pro专线-05专用线路"),
+        SsNode(host: "usp01.network-cdn-gw-yd.net", port: 44416, label: "美国-Pro直连-06三网优化线路"),
+        SsNode(host: "usp02.network-cdn-gw-yd.net", port: 44417, label: "美国-Pro直连-07三网优化线路"),
+        SsNode(host: "usp03.network-cdn-gw-yd.net", port: 44418, label: "美国-Pro直连-08三网优化线路"),
+        SsNode(host: "usp04.network-cdn-gw-yd.net", port: 44419, label: "美国-Pro直连-09三网优化线路"),
+        SsNode(host: "usp05.network-cdn-gw-yd.net", port: 44411, label: "美国-Pro直连-10三网优化线路"),
+        SsNode(host: "hk3.network-cdn-gw-yd.net", port: 21388, label: "hk3"),
+        SsNode(host: "es01.network-cdn-gw-yd.net", port: 50001, label: "俄罗斯-IEPL-Pro专线-01"),
+        SsNode(host: "ca.network-cdn-gw-yd.net", port: 20007, label: "加拿大-IEPL-Pro专线-01"),
+        SsNode(host: "in01.network-cdn-gw-yd.net", port: 43304, label: "印度-IEPL-Pro专线-01"),
+        SsNode(host: "tr03.network-cdn-gw-yd.net", port: 36222, label: "土耳其-IEPL-Pro专线-01"),
+        SsNode(host: "fl.network-cdn-gw-yd.net", port: 43302, label: "巴西-IEPL-Pro专线-01"),
+        SsNode(host: "brd.network-cdn-gw-yd.net", port: 41118, label: "德国-IEPL-Pro专线-01"),
+        SsNode(host: "it.network-cdn-gw-yd.net", port: 21386, label: "意大利-IEPL-Pro专线01"),
+        SsNode(host: "fr.network-cdn-gw-yd.net", port: 21384, label: "法国-IEPL-Pro专线-01"),
+        SsNode(host: "tk.network-cdn-gw-yd.net", port: 41116, label: "泰国-IEPL-Pro专线-01"),
+        SsNode(host: "au.network-cdn-gw-yd.net", port: 21383, label: "澳大利亚-IEPL-Pro专线-01"),
+        SsNode(host: "uks1.network-cdn-gw-yd.net", port: 10014, label: "英国-IEPL-Basic专线-01"),
+        SsNode(host: "uks2.network-cdn-gw-yd.net", port: 10015, label: "英国-IEPL-Pro专线-02"),
+        SsNode(host: "ph.network-cdn-gw-yd.net", port: 21385, label: "菲律宾-IEPL-Pro专线-01"),
+        SsNode(host: "vn01.network-cdn-gw-yd.net", port: 20011, label: "越南-IEPL-Basic专线-01"),
+        SsNode(host: "vn02.network-cdn-gw-yd.net", port: 20002, label: "越南-IEPL-Pro专线-02"),
+        SsNode(host: "at01.network-cdn-gw-yd.net", port: 50004, label: "阿根廷-IEPL-Pro专线-01"),
+        SsNode(host: "mas.network-cdn-gw-yd.net", port: 43305, label: "马来西亚-IEPL-Pro专线-01"),
+        SsNode(host: "mas1.network-cdn-gw-yd.net", port: 43307, label: "马来西亚-IEPL-Pro专线-02"),
     ]
 
     /// 真正参与体检 / 走隧道的节点表 = 内置 9 个 + 订阅导入的（见 SubImport）。
@@ -66,27 +117,42 @@ enum SsPool {
     /// 实测（1.10.18/69 真机日志）：125.227.210.55 走香港1/香港3，SOCKS 握手成功、
     /// CONNECT 也成功，但上游一个字节都不给 —— 这台只对台湾 IP 开口。
     /// 香港节点比台湾快 30ms 也没用：快而拿不到数据等于零。
+    /// 节点按地区分层：0 台湾 / 1 香港 / 2 日本 / 3 新加坡·韩国 / 4 美国 / 5 其它。
+    /// 内置表现在是整份订阅（60 个），写死 label 名单已经没意义了，所以按地区排。
+    static func tier(_ n: SsNode) -> Int {
+        let l = n.label
+        if l.contains("台湾") || l.lowercased().hasPrefix("tw") { return 0 }
+        if l.contains("香港") || l.lowercased().hasPrefix("hk") { return 1 }
+        if l.contains("日本") || l.lowercased().hasPrefix("jp") { return 2 }
+        if l.contains("新加坡") || l.contains("韩国") || l.lowercased().hasPrefix("sg") || l.lowercased().hasPrefix("kr") { return 3 }
+        if l.contains("美国") || l.lowercased().hasPrefix("us") { return 4 }
+        return 5
+    }
+
+    /// 按地区顺序重排（同层内保持内置表顺序），tiers 是「先试哪一层」的顺序。
+    private static func arrange(_ tiers: [Int]) -> [SsNode] {
+        let all = nodes
+        var out: [SsNode] = []
+        for t in tiers {
+            for n in all where tier(n) == t { out.append(n) }
+        }
+        for n in all where !out.contains(where: { $0.host == n.host && $0.port == n.port }) { out.append(n) }
+        return out
+    }
+
+    /// 按目标主机挑节点顺序。
+    ///
+    /// 2026-12-25：内置表从 9 个扩到整份订阅 60 个（用户要求「全部内置」），
+    /// 所以这里从「写死 label 顺序」改成「按地区分层」：
+    ///   台湾面板只对台湾 IP 开口 → 台湾层先；欧美面板对亚洲出口 403 → 美国/日本先；
+    ///   其它（大陆源/国际源）香港、台湾打头。
     static func order(forHost host: String, preferTaiwan: Bool, preferWest: Bool) -> [SsNode] {
         let h = host.lowercased()
         let isYT = h.contains("googlevideo") || h.contains("youtube") || h.contains("ytimg") || h.contains("ggpht")
-        let prefer: [String]
-        if preferTaiwan {
-            prefer = ["台湾1", "台湾2", "台湾4", "台湾5", "台湾3", "香港1", "香港3", "日本1", "美国1"]
-        } else if preferWest {
-            prefer = ["美国1", "日本1", "香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "台湾5"]
-        } else if isYT {
-            prefer = ["台湾2", "台湾4", "台湾1", "香港3", "香港1", "台湾3", "日本1", "台湾5", "美国1"]
-        } else {
-            prefer = ["香港1", "香港3", "台湾2", "台湾4", "台湾3", "台湾1", "日本1", "台湾5", "美国1"]
-        }
-        var out: [SsNode] = []
-        for label in prefer {
-            if let n = nodes.first(where: { $0.label == label }), !out.contains(where: { $0.label == label }) {
-                out.append(n)
-            }
-        }
-        for n in nodes where !out.contains(where: { $0.label == n.label }) { out.append(n) }
-        return out
+        if preferTaiwan { return arrange([0, 1, 2, 3, 4, 5]) }
+        if preferWest { return arrange([4, 2, 1, 0, 3, 5]) }
+        if isYT { return arrange([0, 4, 1, 2, 3, 5]) }
+        return arrange([1, 0, 2, 4, 3, 5])
     }
 
     /// 节点域名走阿里云 GTM，公共 DNS 常常只回 CNAME（要 ECS 才有 A 记录）。
@@ -851,22 +917,33 @@ final class Tunnel {
         sweepAt = Date()
         lock.unlock()
 
+        // 2026-12-25：内置表扩到 60 个节点后，串行 ×2 次要跑几分钟、还抢带宽。
+        // 改成 4 路并发、每个只测一次（挑顺序有 60ms 一档的差就够了，不用求到毫秒）。
+        let targets = SsPool.nodes
         DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let me = self else { return }
-            for node in SsPool.nodes {
-                var best: Double = 9
-                for _ in 0..<2 {
-                    if let ms = me.firstByteVia(node) { best = min(best, ms) }
+            let rlock = NSLock()
+            var fresh: [String: Double] = [:]
+            var dead: [String: Date] = [:]
+            let sem = DispatchSemaphore(value: 4)
+            let grp = DispatchGroup()
+            for node in targets {
+                grp.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    sem.wait()
+                    let ms = me.firstByteVia(node)
+                    rlock.lock()
+                    if let ms { fresh[node.label] = ms } else { dead[node.label] = Date().addingTimeInterval(120) }
+                    rlock.unlock()
+                    sem.signal()
+                    grp.leave()
                 }
-                me.lock.lock()
-                if best < 9 {
-                    me.nodeLatency[node.label] = best
-                    me.badUntil.removeValue(forKey: node.label)
-                } else {
-                    me.badUntil[node.label] = Date().addingTimeInterval(120)
-                }
-                me.lock.unlock()
             }
+            grp.wait()
+            me.lock.lock()
+            for (k, v) in fresh { me.nodeLatency[k] = v; me.badUntil.removeValue(forKey: k) }
+            for (k, v) in dead { me.badUntil[k] = v }
+            me.lock.unlock()
             me.lock.lock()
             let top = me.nodeLatency.sorted { $0.value < $1.value }.prefix(3)
                 .map { "\($0.key) \(Int($0.value * 1000))ms" }.joined(separator: " / ")
@@ -900,7 +977,7 @@ final class Tunnel {
             let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
             // 欧美源：不是美国/日本出口就加 1.2 秒罚分。亚洲出口对这些面板是「直接 403」，
             // 快 30ms 换不来一个字节，所以宁肯多等一会儿也要先试能拿到数据的出口。
-            let westPenal = AppConfig.isWestHost(host) && !["美国1", "日本1"].contains(n.label) ? 1.2 : 0.0
+            let westPenal = AppConfig.isWestHost(host) && !(n.label.contains("美国") || n.label.contains("日本")) ? 1.2 : 0.0
             // 体检选出来的本区最优节点：别的节点一律 +1.5 秒罚分，保证它排第一
             let bestPenal = (bestLabel != nil && n.label != bestLabel) ? 1.5 : 0.0
             return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + westPenal + bestPenal
@@ -959,9 +1036,9 @@ final class Tunnel {
         func score(_ n: SsNode) -> Double {
             let idx = pref.firstIndex(where: { $0.label == n.label }) ?? pref.count
             // 台湾专属目标：非台湾节点加 1.5 秒罚分，保证「台湾几个都试完」才轮到香港
-            let twPenal = AppConfig.isTaiwanHost(host) && !n.label.hasPrefix("台湾") ? 1.5 : 0.0
+            let twPenal = AppConfig.isTaiwanHost(host) && !n.label.contains("台湾") ? 1.5 : 0.0
             // 欧美源：非美国/日本出口加 1.2 秒罚分（亚洲出口对这批面板直接 403）
-            let westPenal = AppConfig.isWestHost(host) && !["美国1", "日本1"].contains(n.label) ? 1.2 : 0.0
+            let westPenal = AppConfig.isWestHost(host) && !(n.label.contains("美国") || n.label.contains("日本")) ? 1.2 : 0.0
             let bestPenal = (bestLabel != nil && n.label != bestLabel) ? 1.5 : 0.0
             return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + twPenal + westPenal + bestPenal
         }
