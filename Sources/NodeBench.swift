@@ -244,9 +244,16 @@ final class NodeBenchModel: ObservableObject {
                              + Self.pad("首字节", 10) + "吞吐")
                 lines.append(Self.pad("直连", 10) + Self.pad("\(direct.ok)/\(direct.total)", 9)
                              + Self.pad(Self.first(direct), 10) + Self.rate(direct))
-                for row in rows {
-                    lines.append(Self.pad(row.node.label, 12) + Self.pad("\(row.r.ok)/\(row.r.total)", 9)
+                // 内置整份订阅后节点有 60 个，明细只列前几名（全量在「通过」列里已经体现不出来）
+                let shown = Array(rows.prefix(4))
+                for row in shown {
+                    lines.append(Self.pad(row.node.label, 20) + Self.pad("\(row.r.ok)/\(row.r.total)", 9)
                                  + Self.pad(Self.first(row.r), 10) + Self.rate(row.r))
+                }
+                if rows.count > shown.count {
+                    let rest = rows.count - shown.count
+                    let dead = rows.filter { $0.r.ok == 0 }.count
+                    lines.append("（其余 \(rest) 个节点没列出；其中 \(dead) 个这区 0 数据）")
                 }
                 lines.append("→ \(advice)（已按这个落地，切台立刻生效）")
                 Diag.shared.add("节点体检 · \(region.name)：\(advice)")
