@@ -191,13 +191,13 @@ final class MagnetEngine {
         out.append("peer：\(s.peers())")
         // 首段：内核点开第一件事
         let a0 = Date()
-        let head = s.read(0, n: 512 << 10)
+        let head = s.read(0, n: 512 << 10) ?? Data()
         let a1 = Date().timeIntervalSince(a0)
         out.append(String(format: "读首 512KB：%@ · %.1f 秒", head.isEmpty ? "空（还没下下来）" : "\(head.count) 字节", a1))
         // 尾段：MP4 的 moov 索引常在文件末尾，读不到就起不来
         let tailOff = max(0, total - (512 << 10))
         let b0 = Date()
-        let tail = s.read(tailOff, n: 512 << 10)
+        let tail = s.read(tailOff, n: 512 << 10) ?? Data()
         let b1 = Date().timeIntervalSince(b0)
         out.append(String(format: "读尾 512KB：%@ · %.1f 秒", tail.isEmpty ? "空（还没下下来）" : "\(tail.count) 字节", b1))
         if head.count > 0 && tail.count > 0 {
