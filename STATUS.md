@@ -719,3 +719,74 @@ KB/s 取整统一走 `kb()`（Int 截断 vs %.0f 四舍五入曾出现同一格 
 **App 1.10.41(92)**（提交 ae10aa1e / 7a137fb）
 - ChannelDTO 加 `cover`（缺字段不崩）；ChannelRow 有封面时左侧 60×80 缩略图 + 片名两行 + note 一行。
 - 磁力边下边播引擎接线：Magnet.swift + Relay /bt/<infohash>；build-ipa / build-intel 两条流水线都加「装 Go → 编磁力引擎库（gomobile bind TorrentKit.xcframework）」。
+
+## 1.10.43 (94) 2026-12-25 夜 · 磁力片「一个字节都读不出来」的真因
+
+真机日志（1.10.42(93)，07:37）：
+```
+07:37:22.255  起播 http://127.0.0.1:62841/bt/2fabfd12...
+07:37:27.055  第 1 条没出画面（超时）
+07:37:28.569  磁力读流出错 2fabfd12 off=0：torrent data downloading disabled
+```
+
+判定：**不是网络、不是节点、不是源**。
+- `torrent data downloading disabled` 是 anacrolix 在「往磁盘写一个 piece 失败」后
+  `disallowDataDownloadLocked()` 打上的标记，该任务从此禁止下载，Reader 每次等数据都直接返回这句。
+- 触发条件对得上：92/93 的 `Stream.Close()` 只 `Drop()` 任务，**数据文件全留在缓存里**。
+  4K 一部 7GB，看两三部就把 iPad 塞满；默认存储走 mmap，`ftruncate` 成功、真写页才 ENOSPC。
+
+改了四处（vmgkit/torrentkit.go + Sources）：
+1. `cfg.DefaultStorage = storage.NewFileOpts(... DisableMmap: true)` — 普通 read/write，写失败是明确错误，不再连带废掉任务。
+2. 引擎启动 `pruneCache()` 清残留（我们从不续传，留着只占空间）。
+3. `Stream.Close()` 切走即删该片数据（含 `.part`），4K 不再堆着。
+4. `Stream.Read()` 遇 `downloading disabled` → `AllowDataDownload()` + 重新原优先级 + 原地重读一次（自愈）。
+5. 元数据到了先看剩余空间：`free < 片长 + 1GB` 直接明说「空间不够」，不再表现为「永远转圈」。
+6. Sources/Store.swift：`/bt/` 候选起播预算 40s/25s（以前沿用直播 4.5s，磁力首片根本来不及）。
+
+另：自检入口从设置里搬到播放区右上角（`stethoscope` 按钮 → SelfCheckSheet），
+版本行加 `b94` 标记，日志第一行就能确认装的是不是这一版。
+
+核验纪律（本轮教训）：上一版交付的 ipa **包内没有「磁力开始/磁力进度」这些新串**，
+说明交付的产物不是当次提交编出来的。以后交付前必须 `python3` 按字节核 3~5 个**本提交独有**的字符串，
+核不到就不许发。
+
+## 2026-12-26 08:3x — 95：真机自检数据的结论 + 直连找人加强 + 可选走节点
+
+### 一、用户真机自检（1.10.43/94）到底说明了什么
+```
+引擎：就绪 · .../Library/Caches/torrents
+文件：blackedraw.26.12.22... · 6245001249 字节
+peer：peers=1 seeds=1 half=40 pending=141
+读首 512KB：524288 字节 · 31.9 秒
+读尾 512KB：524288 字节 · 0.0 秒
+```
+- 「首尾都能读出来」只证明**字节通路成立**（94 的存储修复有效），不证明能播。
+- 读 512KB 要 31.9 秒：读这段必须先下完一整个 piece（6GB 片通常 4MB），
+  等价 ≈130 KB/s；4K 实时需 ~2500 KB/s，差约 20 倍 → 必缓冲。
+- 另一条片日志：`peers=0 seeds=0 half=40 pending=6`，20 秒零字节，播放器 20 秒超时后才报错。
+- 结论：不是种子问题，是**该网络对 BT 的对外连接基本不通**（half=40 一直顶上限＝大量地址连不上）。
+
+### 二、代码改动（vmgkit/torrentkit.go）
+1. `DisableUTP=false`（原为 true）：只讲 uTP 的 peer 以前全丢。
+2. `extraTrackers` 22 条，`t.AddTrackers()` 每条独立 tier（BEP12 同 tier 是备份，分 tier 才并发）。
+3. `EstablishedConnsPerTorrent 80→150`、`HalfOpenConnsPerTorrent 40→80`（日志里 half 顶满）。
+4. `MaxUnverifiedBytes 64MB→256MB`。
+5. 速率采样 `sampleSpeed/ speedText`，`Stat()` 末尾加 `spd=`，新增 `SpeedKBps()/Got()`。
+6. **可选走节点**：`NewClientProxied(dir, socks)` → `DialForPeerConns=false` +
+   `AddDialer(dialer.NewSocks5(...))` + `TrackerDialContext` 也走 SOCKS；同时
+   `DisableUTP/NoDHT/AcceptPeerConnections=false`（UDP 走不了 SOCKS，且入站会露真实 IP）。
+   `Reset()` 支持切换模式后重建 client。
+7. 本地两条端到端测试均通过：
+   - `TestLocalMagnetStream`（直连）：真种子真做种端，首尾 256KB 逐字节一致。
+   - `TestProxiedMagnetStream`（走节点）：本机起最小 SOCKS5，`socks 连接数=2`，字节一致。
+
+### 三、Swift 改动
+- 自检改判读：按 `实测 KB/s vs 需要 KB/s` 出结论（以前「首尾都能读出来＝可以边下边播」是错判）。
+- 起播前 `warmup(8s)`：有字节立刻播；`peers=0 且零字节` → 8 秒内直接给可操作提示，不再等内核 20 秒。
+- 播放中每 3 秒把 `磁力 X KB/s · 连接 N 人/做种 M · 需要 ≈Y KB/s` 写进状态栏（←》之前只有一句「正在连片源」）。
+- 读流看门狗日志带速率与 peer。
+- 设置 → 4K 新片：新增「磁力下载走节点」开关，**默认关**，旁边写明代价（一部 4K 7GB＝7GB 节点流量）。
+
+### 四、仍未知（只有真机能答）
+- 打开 uTP + 22 tracker + 150 并发后，直连能拿到几个 peer、多少 KB/s。
+- 若直连仍 peers=0，只能靠用户自己决定是否打开「走节点」。

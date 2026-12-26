@@ -407,6 +407,15 @@ final class PlaylistRelay {
     /// **同一个源地址永远回同一个 id** —— 重载/重连时上游状态和滚动窗口才不会丢。
     func wrap(_ url: String) -> String {
         guard routesThroughRelay(url) else { return url }
+        // **本机中继自己的地址绝不能再套一层（真机 10:23 起播失败的根因）。**
+        //
+        // 磁力流是 `http://127.0.0.1:<本端>/bt/<infohash>`，路径最后一段是 40 位指纹（不含点），
+        // needsRelay 按「没有扩展名的清单地址」判它要走中继 → 被包成 `/pl/<id>`。
+        // 于是内核拿到的是清单地址，清单层再回去把那条 /bt/ 当 m3u8 拉 —— 4GB 的 mp4
+        // 被当成文本往内存里读，字节全喂给了清单解析，播放器那条连接一个字节都收不到，
+        // 20 秒后 ffmpeg 报 `Error reading HTTP response: Operation timed out`。
+        // 日志上看着像「磁力没数据」，其实磁力一直在 4MB/s 地往清单层的缓冲区里送。
+        if url.hasPrefix("http://127.0.0.1:\(port)/") { return url }
         let id = relayID(for: url)
         // 裸流（.ts）如果是「只对台湾 IP 开放」的那批（125.227.210.55），
         // 内核自己连一定超时 —— 必须由中继经本地 SOCKS 把字节流整条搬回来。
@@ -720,11 +729,22 @@ final class PlaylistRelay {
         head += "Content-Length: \(end - start + 1)\r\n"
         if code == 206 { head += "Content-Range: bytes \(start)-\(end)/\(total)\r\n" }
         head += "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+
+        // **起播前先把要的那一段抢到本地（真机 10:23 的教训）。**
+        // 以前是把请求头一写就开始读，读不到就干等：播放器等满它自己的 20 秒超时，
+        // 判「读响应超时」，然后整条片被判死。现在先花几秒把首段坐实，
+        // 播放器一开就能拿到字节，边播边下这段缓冲由后面的读流接力。
+        let wantHead: Int64 = 768 << 10
+        let tp = Date()
+        let primed = s.prime(start, want: wantHead, timeoutMs: 8000)
+        Diag.shared.addThrottled("磁力请求 \(ih.prefix(8)) · Range \(start)-\(end) · 预取 \(primed / 1024)KB / 用了 \(String(format: "%.1f", Date().timeIntervalSince(tp))) 秒 · \(MagnetEngine.shared.speedText(ih))",
+                                 key: "relay.bt.req.\(ih)", seconds: 6)
+
         sendAll(fd, Data(head.utf8))
         if isHead { return }
 
         var off = start
-        let chunk: Int64 = 512 << 10
+        let chunk: Int64 = 256 << 10
         // 卡死看门狗：4K 种子做种的人少，某个 piece 可能永远等不到。
         // 以前 Read 会一直阻塞 → 中继线程挂在那儿 → 播放器无限转圈，日志一个字都不再往下走。
         // 现在 30 秒没有任何新字节就主动把任务掐掉、断开这条连接，让播放器重连/换源。
@@ -812,6 +832,18 @@ final class PlaylistRelay {
         lock.unlock()
         guard let up, let u = URL(string: up) else {
             reply(fd, 404, "text/plain", Data("gone".utf8))
+            return
+        }
+
+        // **兜底：上游是本机磁力流就直接按字节流交给内核。**
+        // 正常情况下 wrap 已经不会再把这条件地址套进清单层（见 wrap 里的注释），
+        // 但万一还有别的路径把它送进来（旧链接、缓存里的 id），这里必须挡住：
+        // 把一条 4GB 的 mp4 当 m3u8 去解析，等于让播放器永远等不到字节。
+        if u.path.hasPrefix("/bt/") {
+            let ih = String(u.path.dropFirst(4)).lowercased()
+            Diag.shared.addThrottled("清单层收到磁力流 · 已按字节流直出 · \(ih.prefix(8))",
+                                     key: "relay.bt.passthru.\(ih)", seconds: 60)
+            serveBT(fd, ih: ih, req: req)
             return
         }
 
@@ -1090,10 +1122,20 @@ final class PlaylistRelay {
             markFailId(id)
             if u.path.hasPrefix("/bt/") {
                 // 磁力片走的是本机引擎：这条「上游」不是源站，是 iPad 自己那个 /bt/<infohash>。
-                // 读不出来只有一个原因 —— 没有做种的人给字节。报「上游不通」会把人往
-                // 节点/线路/源站上带，白折腾（真机日志里那句「节点:HTTP 404」就是这么来的）。
-                Diag.shared.addThrottled("磁力片源还没字节 · 这是种子没人做种，不是线路问题 · \(u.lastPathComponent.prefix(8))",
-                                         key: "relay.bt.fail.\(id)", seconds: 20)
+                // **判据必须用真实数字**：以前这里一律写「这是种子没人做种」，
+                // 而真机 10:24 那次整条磁力正在 4MB/s 地下、peers=11 seeds=11 ——
+                // 日志里两句话互相打脸，把人往「换片源」上带，方向全错。
+                // 现在分开说：速率>0 是「起始段没下到」，速率=0 才是「没人给数据」。
+                let ih = u.lastPathComponent.lowercased()
+                let spd = MagnetEngine.shared.speedKBps(ih)
+                let prs = MagnetEngine.shared.peersText(ih)
+                if spd > 0 {
+                    Diag.shared.addThrottled("磁力流没交出字节 · 但下载在跑 \(spd)KB/s · \(prs) · 卡在起始段没下到（不是没人做种）",
+                                             key: "relay.bt.fail.\(id)", seconds: 20)
+                } else {
+                    Diag.shared.addThrottled("磁力流没字节 · 速率 0 · \(prs) · 没人在给数据",
+                                             key: "relay.bt.fail.\(id)", seconds: 20)
+                }
             } else {
                 Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
                                          key: "relay.fail.\(id)", seconds: 60)

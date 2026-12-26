@@ -426,7 +426,15 @@ func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 	}
 
 	r := best.NewReader()
-	r.SetReadahead(8 << 20)
+	// 预读窗口给到 16MB：1080p 一段 6 秒的片子约 3~5MB，一次读窗口盖住几秒，
+	// 播放器就不会每几秒回头等一次。以前 8MB 在 4MB/s 的 swarm 上刚够一轮。
+	r.SetReadahead(16 << 20)
+
+	// **只下正在看的那一段（用户明确要求「只播不下」）。**
+	// 以前文件整体优先级是 Normal，客户端会满速把整部 4GB 摊在所有片上下载：
+	// 带宽全花在暂时不看的部分，磁盘也一路涨。现在文件整体设 None，
+	// 只靠读窗口（播放器正在读的位置）和首尾几片把需要的片抬起来。
+	best.SetPriority(torrent.PiecePriorityNone)
 
 	return &Stream{t: t, f: best, r: r}, nil
 }
@@ -495,6 +503,79 @@ func (s *Stream) Got() int64 {
 	return s.t.BytesCompleted()
 }
 
+// Focus 把「正在读的位置」告诉引擎：读窗口挪到 off，优先级随之抬起来。
+// 播放器每次按 Range 来要数据时都先调一次，保证要的那段是全网优先在下的一段。
+func (s *Stream) Focus(off int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.r == nil {
+		return
+	}
+	_, _ = s.r.Seek(off, io.SeekStart)
+}
+
+// Available 从 off 开始、本地已经完整、可连续读出来的字节数（最多 max）。
+// 起播前用它判断「第一段到底下到了没有」，别让播放器等满 20 秒才判死。
+func (s *Stream) Available(off int64, max int64) int64 {
+	if s.f == nil || s.t == nil {
+		return 0
+	}
+	ti := s.t.Info()
+	if ti == nil {
+		return 0
+	}
+	pl := ti.PieceLength
+	if pl <= 0 {
+		return 0
+	}
+	flen := s.f.Length()
+	end := off + max
+	if end > flen {
+		end = flen
+	}
+	base := s.f.Offset()
+	pos := off
+	for pos < end {
+		abs := base + pos
+		pi := int(abs / pl)
+		st := s.t.Piece(pi).State()
+		if st.Complete && !st.Partial {
+			// 这一片完整：跳到本片末尾（相对文件）
+			pieceEnd := (abs/pl+1)*pl - base
+			if pieceEnd > end {
+				pieceEnd = end
+			}
+			if pieceEnd <= pos {
+				break
+			}
+			pos = pieceEnd
+			continue
+		}
+		break
+	}
+	return pos - off
+}
+
+// Prime 起播前预取：盯着 [off, off+want) 这段，最多等 timeout，返回本地已有的连续字节数。
+// 等待期间反复 Focus，保证引擎一直在抢这一段；不抢的话它可能先去下别的片。
+func (s *Stream) Prime(off int64, want int64, timeoutMs int64) int64 {
+	if timeoutMs <= 0 || timeoutMs > 60000 {
+		timeoutMs = 8000
+	}
+	deadline := time.Now().Add(time.Duration(timeoutMs) * time.Millisecond)
+	for {
+		s.Focus(off)
+		have := s.Available(off, want)
+		if have >= want {
+			return have
+		}
+		if time.Now().After(deadline) {
+			return have
+		}
+		time.Sleep(120 * time.Millisecond)
+	}
+}
+
 // Read 从文件偏移 off 读 n 字节（最多 4MiB），边下边读。
 // 出错时返回已读到的部分（可能为空），原因记在 LastError。
 func (s *Stream) Read(off int64, n int) []byte {
@@ -515,7 +596,11 @@ func (s *Stream) Read(off int64, n int) []byte {
 		return []byte{}
 	}
 	buf := make([]byte, n)
-	got, err := io.ReadFull(s.r, buf)
+	// **有多少给多少**：以前这里是 io.ReadFull，非要凑满 256/512KB 才返回。
+	// 真机 10:23 那次就是卡在这里：整条磁力在 4MB/s 地下，但这一块迟迟凑不齐，
+	// 中继一个字节都发不出去，播放器 20 秒后判「读响应超时」。
+	// 现在读到多少就交多少，流一直往前走，播放器不会干等。
+	got, err := s.r.Read(buf)
 	// 读的过程中顺手刷一次速率采样：播放时没有 Stat 轮询，靠这里保持数字新鲜。
 	sampleSpeed(s.t.BytesCompleted())
 	// 「torrent data downloading disabled」= 库因为一次写盘失败把整个任务标成禁止下载。
@@ -525,7 +610,7 @@ func (s *Stream) Read(off int64, n int) []byte {
 		s.t.AllowDataDownload()
 		primePieces(s.t)
 		if _, e2 := s.r.Seek(off, io.SeekStart); e2 == nil {
-			got, err = io.ReadFull(s.r, buf)
+			got, err = s.r.Read(buf)
 			s.recovered = true
 			s.lastErr = "写盘失败后已自动恢复下载"
 		}
