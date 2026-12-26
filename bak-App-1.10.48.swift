@@ -1,0 +1,1253 @@
+import SwiftUI
+import AVFoundation
+import UIKit
+
+@main
+struct ZakaTVApp: App {
+    init() {
+        // 写一个对端已经关掉的 socket 会触发 SIGPIPE —— iOS 上默认动作是**直接杀进程**，
+        // 没有任何日志、没有崩溃栈，用户看到的就是「点开台闪一下 App 就没了」。
+        // 本机中继给播放器送分片时，换台 / 超时跳源都会让内核先把连接掐掉，
+        // 中继还在往那条连接上写几 MB 的分片 → 必中。整个进程忽略 SIGPIPE，
+        // 之后 send 只会返回 -1（EPIPE），由我们自己的代码收尾。
+        _ = signal(SIGPIPE, SIG_IGN)
+        // YouTube 那批台家里直连到不了 googlevideo，隧道必须先就绪（本地 SOCKS5，
+        // 只对 googlevideo/youtube 的地址生效，其它区一行都不碰）。
+        AppConfig.loadPersisted()
+        Tunnel.shared.start()
+        AppConfig.loadBundled()
+        // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死")
+        MainThreadWatchdog.shared.start()
+        let s = AVAudioSession.sharedInstance()
+        // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
+        // 拒了以前整段 catch 掉、会话根本没激活 —— 表现就是「有的台没声音」。
+        do {
+            try s.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+        } catch {
+            do {
+                try s.setCategory(.playback, mode: .default)
+            } catch {
+                Diag.shared.add("音频会话设置失败：\(error.localizedDescription)")
+            }
+        }
+        do {
+            try s.setActive(true)
+        } catch {
+            Diag.shared.add("音频会话激活失败：\(error.localizedDescription)")
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .preferredColorScheme(.dark)
+        }
+    }
+}
+
+struct RootView: View {
+    @StateObject private var store = LiveStore()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showLists = true
+    @State private var showSettings = false
+    @State private var showDiag = false
+    @State private var passAsk: GroupDTO? = nil
+    @State private var passWrong = false
+
+    var body: some View {
+        // 画面拿满整块屏幕，列表改成浮在上面的抽屉。
+        //
+        // 这是「下面一大片黑」的真病根：以前左右两栏是写在 HStack 里的兄弟视图，
+        // 侧栏 172 + 频道列 288 + 两条分割线，一共吃掉 462pt 宽度。
+        // iPad 横屏是 1024×768（4:3），播放区就剩 562×768 的竖条；
+        // 16:9 的直播流按等比塞进这个竖条 → 562×316，上下各空 226pt，
+        // **整个播放区 59% 是黑的**，画面还被顶在上半截（下半截全黑）。
+        // 现在列表浮层不占宽度，播放区就是整屏 1024×768，16:9 只留 96pt 的上下边。
+        ZStack(alignment: .topLeading) {
+            PlayerPane(store: store, showLists: $showLists)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showLists {
+                HStack(spacing: 0) {
+                    Sidebar(store: store, showSettings: $showSettings, onGroup: openGroup)
+                        .frame(width: 172)
+                    Divider().background(Color(white: 0.18))
+                    ChannelList(store: store)
+                        .frame(width: 288)
+                }
+                .frame(maxHeight: .infinity)
+                .background(Color.black.opacity(0.97))
+                .overlay(alignment: .trailing) {
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1)
+                }
+                .transition(.move(edge: .leading))
+                .zIndex(3)
+            }
+        }
+        .background(Color.black)
+        .ignoresSafeArea(.keyboard)
+        .onChange(of: store.current?.id) { _ in
+            // 选中一台就收起抽屉，画面立刻占满整屏；要看列表点右上角那颗按钮
+            if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet(store: store)
+        }
+        // 自检别再藏进设置里兜圈子：播放区右上角一颗按钮直接开。
+        .onReceive(NotificationCenter.default.publisher(for: .zakaShowDiag)) { _ in
+            showDiag = true
+        }
+        .sheet(isPresented: $showDiag) {
+            SelfCheckSheet(store: store)
+        }
+        // 回到前台就对一次线上清单：以前只在启动拉一次，App 一直挂着不退出，
+        // 线上发了新分区也永远看不到（这就是「没看见新开的区」的根因）。
+        .onChange(of: scenePhase) { ph in
+            guard ph == .active else { return }
+            Task { @MainActor in
+                let msg = await store.syncPlaylist()
+                if msg.hasPrefix("已更新") { Diag.shared.add(msg) }
+            }
+        }
+        .sheet(item: $passAsk, onDismiss: { passWrong = false }) { g in
+            PasswordSheet(groupName: g.name, wrong: $passWrong) { pw in
+                if pw == Prefs.adultPass {
+                    store.adultUnlocked = true
+                    store.selectGroup(g.id)
+                    passAsk = nil
+                    passWrong = false
+                } else {
+                    passWrong = true
+                }
+            }
+        }
+    }
+
+    private func openGroup(_ g: GroupDTO) {
+        if g.id.hasPrefix("adult"), !store.adultUnlocked, !Prefs.adultPass.isEmpty {
+            passAsk = g
+            return
+        }
+        if g.id.hasPrefix("adult") { store.adultUnlocked = true }
+        store.selectGroup(g.id)
+    }
+}
+
+// MARK: - 左栏
+
+struct Sidebar: View {
+    @ObservedObject var store: LiveStore
+    @Binding var showSettings: Bool
+    let onGroup: (GroupDTO) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("ZakaTV").font(.system(size: 21, weight: .heavy))
+                Text("iPad · 直播盒子").font(.system(size: 10)).foregroundColor(.gray)
+                // 把清单版本摆在脸上：以后「改了我看不到」一眼就能定位是没拉到新清单
+                Text("清单 v\(store.playlist.version) · \(store.groups.count) 个区 · \(store.playlistIsRemote ? "线上" : "自带")")
+                    .font(.system(size: 9))
+                    .foregroundColor(.init(white: 0.55))
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 16)
+            .padding(.bottom, 10)
+
+            ScrollView {
+                VStack(spacing: 3) {
+                    ForEach(store.groups) { g in
+                        Button {
+                            onGroup(g)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
+                                    .font(.system(size: 14))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(g.name)
+                                        .font(.system(size: 13, weight: store.groupId == g.id ? .bold : .regular))
+                                        .lineLimit(1)
+                                    Text("\(g.channels.count) 台")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(.gray)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(store.groupId == g.id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+                            .cornerRadius(8)
+                            .foregroundColor(store.groupId == g.id ? .white : .init(white: 0.82))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if !store.favorites.isEmpty {
+                        Button {
+                            store.selectGroup("__fav")
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("★").font(.system(size: 14)).foregroundColor(.yellow)
+                                Text("收藏").font(.system(size: 13))
+                                Spacer(minLength: 0)
+                                Text("\(store.favorites.count)").font(.system(size: 9)).foregroundColor(.gray)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .background(store.groupId == "__fav" ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+                            .cornerRadius(8)
+                            .foregroundColor(store.groupId == "__fav" ? .white : .init(white: 0.82))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+
+            Divider().background(Color(white: 0.2))
+
+            Button {
+                showSettings = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape")
+                    Text("设置 · 播放自检").font(.system(size: 12))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+                .foregroundColor(.init(white: 0.8))
+            }
+            .buttonStyle(.plain)
+        }
+        .background(Color(red: 0.07, green: 0.07, blue: 0.09))
+    }
+
+    private func icon(_ id: String) -> String {
+        switch id {
+        case "taiwan": return "🇨🇳"
+        case "liaoning": return "📺"
+        case "unicom": return "📡"
+        case "cctv": return "🎬"
+        default: return "📻"
+        }
+    }
+}
+
+// MARK: - 频道列表
+
+struct ChannelList: View {
+    @ObservedObject var store: LiveStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(.gray)
+                TextField("搜索台名", text: $store.search)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .autocorrectionDisabled(true)
+                if !store.search.isEmpty {
+                    Button { store.search = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.gray)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(white: 0.14))
+            .cornerRadius(8)
+            .padding(10)
+
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(store.visibleChannels) { ch in
+                        ChannelRow(
+                            channel: ch,
+                            active: store.current?.id == ch.id,
+                            fav: store.favorites.contains(ch.id),
+                            onTap: { store.play(ch) },
+                            onFav: { store.toggleFav(ch) }
+                        )
+                    }
+                    if store.visibleChannels.isEmpty {
+                        Text(store.groupId == "__fav"
+                             ? "还没有收藏的台"
+                             : (store.hiddenEmptyCount > 0
+                                ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
+                                : "这个分组是空的"))
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 30)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 16)
+            }
+        }
+        .background(Color(red: 0.10, green: 0.10, blue: 0.12))
+    }
+}
+
+struct ChannelRow: View {
+    let channel: ChannelDTO
+    let active: Bool
+    let fav: Bool
+    let onTap: () -> Void
+    let onFav: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onTap) {
+                HStack(spacing: 8) {
+                    if let cv = channel.cover, let u = URL(string: cv) {
+                        CoverThumb(url: u)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(channel.name)
+                            .font(.system(size: 15, weight: active ? .semibold : .regular))
+                            .lineLimit(channel.cover == nil ? 1 : 2)
+                            .multilineTextAlignment(.leading)
+                        if channel.cover != nil, let n = channel.note, !n.isEmpty {
+                            Text(n)
+                                .font(.system(size: 10))
+                                .foregroundColor(active ? Color(white: 0.85) : Color(white: 0.55))
+                                .lineLimit(1)
+                        }
+                    }
+                    if channel.gw != nil {
+                        Text("网关")
+                            .font(.system(size: 8.5))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color(white: 0.25))
+                            .cornerRadius(3)
+                    }
+                    if channel.sources.isEmpty && (channel.gw ?? "").isEmpty {
+                        // 这台在清单里就是空的（台湾那批付费 OTT 台，公开转发全停推了）。
+                        // 先在列表上标出来，别让人点进去盯黑屏等到超时才明白。
+                        Text("暂无源")
+                            .font(.system(size: 8.5))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color(white: 0.20))
+                            .foregroundColor(Color(white: 0.50))
+                            .cornerRadius(3)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onFav) {
+                Image(systemName: fav ? "star.fill" : "star")
+                    .font(.system(size: 11))
+                    .foregroundColor(fav ? .yellow : Color(white: 0.35))
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 10)
+        .padding(.vertical, channel.cover == nil ? 11 : 7)
+        .contentShape(Rectangle())
+        .background(active ? Color(red: 0.30, green: 0.10, blue: 0.16) : Color.clear)
+        .cornerRadius(6)
+        .foregroundColor(active ? .white : .init(white: 0.85))
+    }
+}
+
+/// 4K 新片区 / 女优专区的封面缩略图：出自磁力站同一条目的海报
+struct CoverThumb: View {
+    let url: URL
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+            switch phase {
+            case .success(let img):
+                img.resizable().aspectRatio(contentMode: .fill)
+            case .failure:
+                ZStack {
+                    Color(white: 0.18)
+                    Image(systemName: "photo").font(.system(size: 14)).foregroundColor(Color(white: 0.45))
+                }
+            default:
+                ZStack {
+                    Color(white: 0.16)
+                    ProgressView().scaleEffect(0.5)
+                }
+            }
+        }
+        .frame(width: 60, height: 80)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.28), lineWidth: 0.5))
+    }
+}
+
+// MARK: - 播放区
+
+struct PlayerPane: View {
+    @ObservedObject var store: LiveStore
+    @Binding var showLists: Bool
+    @ObservedObject private var engine: MPVEngine
+    /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
+    @State private var chromeHidden = false
+    /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
+    /// **默认完整显示**：整幅画面全在，台标、字幕、边角一个都不切。
+    /// 双击画面切换铺满，切的时候中间闪一下提示。
+    @State private var fill = Prefs.fill
+    @State private var fillTip: String? = nil
+    @State private var fillTipToken = 0
+    @State private var hideToken = 0
+    /// 单击延迟执行用的句柄（双击来了就取消掉，避免两下都生效）
+    @State private var pendingTap: DispatchWorkItem? = nil
+    /// 点播进度条：是否正在拖、拖到哪儿、拖动提示（磁力片拖到没下到的位置会说清在缓冲）
+    @State private var scrubbing = false
+    @State private var scrubPos: Double = 0
+    @State private var seekTip: String? = nil
+    @State private var seekTipToken = 0
+
+    init(store: LiveStore, showLists: Binding<Bool>) {
+        _store = ObservedObject(wrappedValue: store)
+        _showLists = showLists
+        _engine = ObservedObject(wrappedValue: store.engine)
+    }
+
+    private var showLoading: Bool { engine.videoWidth == 0 }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+
+                // 默认「完整」：整幅画面全放进来，台标字幕一个都不切，多出来的地方留黑边；
+                // 双击画面可切「铺满」（等比放大到溢出、裁掉边缘，不拉伸）。
+                // 内核固定 keepaspect=yes / panscan=0，等比出画，不会被拉扁。
+                // 画面矩形自己算、自己摆到正中：
+                // 以前是 aspectRatio + frame 让系统去推，容器尺寸一变（收放列表、转屏、控制条出现）
+                // 就会错位，用户看到的就是「画面贴在上边/左边、另一边一大片黑」。
+                // 现在宽高按视频真实比例算死，再用 position 摆到容器正中心 —— 永远居中、永远不变形。
+                let disp = displaySize(in: geo.size)
+                MPVSurface(engine: engine)
+                    .frame(width: disp.width, height: disp.height)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    .allowsHitTesting(false)
+                    .onAppear { logGeom(box: geo.size, disp: disp) }
+                    .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+
+                // 点画面：单击显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
+                //
+                // 这两个手势必须自己做防抖：SwiftUI 把单击和双击叠在同一个视图上时，
+                // 双击那一下会先把单击也触发一次 —— 表现就是「想切铺满，结果控制条先弹出来」，
+                // 或者控制条刚收起来又被双击带出来，看着像闪。单击延迟 0.26 秒确认没有第二下再执行。
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { onDoubleTap() }
+                    .onTapGesture { onSingleTap() }
+
+                // 双击切换时中间闪一下，免得不知道有没有生效
+                if let tip = fillTip {
+                    Text(tip)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(Color.black.opacity(0.62))
+                        .clipShape(Capsule())
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+
+                if showLoading {
+                    VStack(spacing: 10) {
+                        ProgressView().progressViewStyle(.circular).tint(.white)
+                        Text(store.current?.name ?? "ZakaTV")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text(store.status)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.65))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
+                    .allowsHitTesting(false)
+                }
+
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Text(store.current?.name ?? "未选台")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(store.status)
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.6))
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            // 磁力片播不出来时，用户第一件事就是找「到底卡在哪」。
+                            // 自检入口必须在主界面上，不能只在设置第二屏。
+                            NotificationCenter.default.post(name: .zakaShowDiag, object: nil)
+                        } label: {
+                            Image(systemName: "stethoscope")
+                                .font(.system(size: 17))
+                                .foregroundColor(.white)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { withAnimation(.easeInOut(duration: 0.18)) { showLists.toggle() } } label: {
+                            Image(systemName: showLists
+                                  ? "sidebar.left"
+                                  : "list.bullet")
+                                .font(.system(size: 18))
+                                .foregroundColor(.white)
+                                .frame(width: 52, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(LinearGradient(colors: [Color.black.opacity(0.72), Color.clear],
+                                               startPoint: .top, endPoint: .bottom))
+
+                    Spacer()
+
+                    // **点播进度条（8 大系列区 / 女优专区）**
+                    // 用户原话：「播放的时候应该增加可以手点就出现的进度条，不用的时候自动消失」。
+                    // 所以它挂在控制条里：点画面出来、5 秒不碰跟着控制条一起收。
+                    // 只对有真实时长的片显示（直播台内核报 0/inf，这里自然不出现）。
+                    // 磁力片是边下边播：拖到还没下到的位置会先等数据，
+                    // 松手时按 `bufferedTo` 直接说清「这段还在缓冲」，不让用户以为拖坏了。
+                    if store.isMagnetPlayback, engine.duration > 1 {
+                        HStack(spacing: 10) {
+                            Text(fmtClock(scrubbing ? scrubPos : engine.position))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundColor(.white.opacity(0.9))
+                                .frame(width: 46, alignment: .trailing)
+
+                            Slider(
+                                value: Binding(
+                                    get: {
+                                        let d = max(1, engine.duration)
+                                        let v = scrubbing ? scrubPos : engine.position
+                                        return min(max(v, 0), d)
+                                    },
+                                    set: { scrubPos = $0; scrubbing = true }
+                                ),
+                                in: 0...max(1, engine.duration),
+                                onEditingChanged: { editing in
+                                    if editing {
+                                        // 拖的时候别让控制条自己收走
+                                        scheduleHide()
+                                    } else {
+                                        let target = scrubPos
+                                        scrubbing = false
+                                        engine.seek(to: target)
+                                        if target > engine.bufferedTo + 3 {
+                                            seekTipToken += 1
+                                            let token = seekTipToken
+                                            seekTip = "这一段还没下到 · 正在缓冲，等几秒出画面"
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                                if token == seekTipToken { seekTip = nil }
+                                            }
+                                        }
+                                        scheduleHide()
+                                    }
+                                }
+                            )
+                            .tint(.white)
+                            .frame(height: 30)
+
+                            Text(fmtClock(engine.duration))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundColor(.white.opacity(0.6))
+                                .frame(width: 46, alignment: .leading)
+
+                            if let tip = seekTip {
+                                Text(tip)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.75))
+                                    .lineLimit(1)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button { store.step(-1) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "backward.end.fill").font(.system(size: 16))
+                                Text("上一台").font(.system(size: 15, weight: .medium))
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { engine.togglePause() } label: {
+                            Image(systemName: engine.paused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 22))
+                                .frame(width: 52, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { store.step(1) } label: {
+                            HStack(spacing: 6) {
+                                Text("下一台").font(.system(size: 15, weight: .medium))
+                                Image(systemName: "forward.end.fill").font(.system(size: 16))
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(.white.opacity(0.7))
+                        Slider(value: Binding(get: { Prefs.volume }, set: { v in
+                            Prefs.volume = v
+                            store.engine.setVolume(v)
+                        }), in: 0...100)
+                        .frame(width: 120)
+
+                        Spacer()
+
+                        Button { store.switchSource() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
+                                Text(store.sourceCount > 1
+                                     ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
+                                     : "换源")
+                                .font(.system(size: 14, weight: .medium))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46)
+                            .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.sourceCount <= 1)
+
+                        if let c = store.current {
+                            Button { store.toggleFav(c) } label: {
+                                Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
+                                    .font(.system(size: 19))
+                                    .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
+                                    .frame(width: 46, height: 46)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // 全屏：收起控制条，画面铺满整屏
+                        Button { hideChrome() } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 18))
+                                .frame(width: 52, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.78)],
+                                               startPoint: .top, endPoint: .bottom))
+                }
+                .opacity(chromeHidden ? 0 : 1)
+                .allowsHitTesting(!chromeHidden)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .animation(.easeInOut(duration: 0.18), value: chromeHidden)
+        }
+        .background(Color.black)
+        // 画面铺到整屏（含状态栏那一块）
+        .ignoresSafeArea()
+        .onAppear {
+            engine.setFill(fill)
+            // 起台就是全屏：只留画面，点一下才出控制条
+            if store.current != nil { chromeHidden = true }
+        }
+        .onChange(of: store.current?.id) { _ in
+            guard let cur = store.current else { return }
+            // 点开台 → 收列表、进全屏
+            if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+            // 这个台自己选过的铺满/完整优先；没选过就按全局默认
+            fill = Prefs.fillFor(cur.id) ?? Prefs.fill
+            fillTip = nil
+            engine.setFill(fill)
+            chromeHidden = true
+            // 切片把进度条状态清掉，别带着上一部的拖动位置和提示
+            scrubbing = false
+            scrubPos = 0
+            seekTip = nil
+            seekTipToken += 1
+        }
+    }
+
+    /// 播区内画面该占多大：按视频真实比例、按「完整 / 铺满」算死，
+    /// 再由 position 摆到正中。不交给 SwiftUI 的 aspectRatio 推，避免容器一变就错位。
+    private func displaySize(in box: CGSize) -> CGSize {
+        let a = max(videoAspect, 0.2)
+        guard box.width > 2, box.height > 2 else { return box }
+        let boxA = box.width / box.height
+        if fill {
+            // 铺满：等比放大到盖住整个播放区，多出来的边裁掉（绝不拉伸）
+            return boxA > a
+                ? CGSize(width: box.width, height: box.width / a)
+                : CGSize(width: box.height * a, height: box.height)
+        } else {
+            // 完整：整幅画面全放进来，多出来的地方留黑边（上下 / 左右对称）
+            return boxA > a
+                ? CGSize(width: box.height * a, height: box.height)
+                : CGSize(width: box.width, height: box.width / a)
+        }
+    }
+
+    /// 真·画面自检：把播放区、视频、实际显示矩形、四条黑边的像素数全记进自检页。
+    /// 以前的「自检」只记能不能出画，压根没量过画面摆在哪儿 —— 所以屏幕上一大片黑它照样显示正常。
+    private func logGeom(box: CGSize, disp: CGSize) {
+        guard box.width > 2, box.height > 2, engine.videoWidth > 2, engine.videoHeight > 2 else { return }
+        let vBar = max(0, (box.height - disp.height) / 2)
+        let hBar = max(0, (box.width - disp.width) / 2)
+        let cover = disp.width > box.width + 1 || disp.height > box.height + 1
+        Diag.shared.addThrottled(
+            String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld 显示 %.0f×%.0f 黑边 上下%.0f 左右%.0f %@%@",
+                   box.width, box.height, engine.videoWidth, engine.videoHeight,
+                   disp.width, disp.height, vBar, hBar,
+                   fill ? "铺满" : "完整", cover ? "（裁切溢出）" : ""),
+            key: "geom", seconds: 2)
+    }
+
+    /// 视频真实比例（内核上报的显示宽高，已经把像素比和旋转算进去）。
+    /// 拿不到时按 16:9 占位，出画那一刻立刻换成真实值。
+    private var videoAspect: CGFloat {
+        let vw = CGFloat(max(engine.videoWidth, 0))
+        let vh = CGFloat(max(engine.videoHeight, 0))
+        if vw > 2, vh > 2 {
+            let r = vw / vh
+            if r > 0.2, r < 6 { return r }
+        }
+        return 16.0 / 9.0
+    }
+
+    /// 双击画面：铺满 ↔ 完整画面（不留按钮，画面上一个控件都不压）
+    private func onDoubleTap() {
+        pendingTap?.cancel()
+        pendingTap = nil
+        toggleFill()
+    }
+
+    /// 单击：0.26 秒内没有第二下才切控制条
+    private func onSingleTap() {
+        pendingTap?.cancel()
+        let w = DispatchWorkItem { toggleChrome() }
+        pendingTap = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: w)
+    }
+
+    private func toggleFill() {
+        fill.toggle()
+        Prefs.fill = fill
+        if let id = store.current?.id { Prefs.setFillFor(id, fill) }
+        engine.setFill(fill)
+        fillTipToken += 1
+        let token = fillTipToken
+        fillTip = fill ? "铺满" : "完整画面"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            guard token == fillTipToken else { return }
+            fillTip = nil
+        }
+    }
+
+    private func toggleChrome() {
+        if chromeHidden { showChrome() } else { hideChrome() }
+    }
+
+    private func showChrome() {
+        chromeHidden = false
+        scheduleHide()
+    }
+
+    private func hideChrome() {
+        hideToken += 1
+        chromeHidden = true
+    }
+
+    /// 控制条不再动它 5 秒后自动收起（全屏看台时不该一直挂着按钮）。
+    /// 点播进度条也吃这条：拖完松手 5 秒就跟着一起收，不用时画面上一个控件都不留。
+    private func scheduleHide() {
+        hideToken += 1
+        let token = hideToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            guard token == hideToken, !chromeHidden, !scrubbing else { return }
+            chromeHidden = true
+        }
+    }
+
+    /// 进度条上的时间：0:24 / 1:02:33。直播台的 inf / 负数一律显示 0:00。
+    private func fmtClock(_ s: Double) -> String {
+        guard s.isFinite, s >= 0 else { return "0:00" }
+        let t = Int(s.rounded())
+        if t >= 3600 {
+            return String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+        }
+        return String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+// MARK: - 设置
+
+struct SettingsSheet: View {
+    @ObservedObject var store: LiveStore
+    @ObservedObject private var sc = SelfCheckModel.shared
+    @ObservedObject private var nb = NodeBenchModel.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var diag = ""
+    @State private var pass = Prefs.adultPass
+    @State private var remoteMsg = ""
+    @State private var copied = false
+    @State private var fastOK = 0
+    @State private var fastBad = 0
+    @State private var showEmpty = Prefs.showEmptyChannels
+    @State private var autoBest = Prefs.autoBest
+    @State private var subText = ""
+    @State private var subMsg = ""
+    @State private var subRunning = false
+    @State private var vmgSvc = Prefs.vmgPlayService
+    @State private var vmgTest = ""
+    @State private var vmgTesting = false
+
+    private func firstMagnetHash() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("vmg:") else { continue }
+                    let h = String(u.dropFirst(4))
+                    if h.count == 40 { return h }
+                }
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("4K 新片 · 磁力点播") {
+                    Text("点开就播：App 自带磁力引擎，在 iPad 本机起任务、边下边读喂给播放内核，不需要电脑 / NAS / 任何外部服务。")
+                        .font(.footnote)
+                    Button(vmgTesting ? "自检中…（最多 60 秒）" : "磁力自检（拿清单第一部片真跑一遍）") {
+                        guard !vmgTesting else { return }
+                        vmgTesting = true
+                        vmgTest = "正在读取清单…"
+                        Task { @MainActor in
+                            guard let ih = firstMagnetHash() else {
+                                vmgTest = "清单里没找到磁力片"
+                                vmgTesting = false
+                                return
+                            }
+                            vmgTest = "开始自检 · \(ih.prefix(8))"
+                            let lines = await MagnetEngine.shared.selfTest(ih, wait: 30)
+                            vmgTest = lines.joined(separator: "\n")
+                            vmgTesting = false
+                            diag = Diag.shared.dump()
+                        }
+                    }
+                    .disabled(vmgTesting)
+                    if !vmgTest.isEmpty {
+                        Button("复制自检结果") { UIPasteboard.general.string = vmgTest }
+                        Text(vmgTest)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    TextField("可选：外部播放服务 http://192.168.1.10:8080", text: $vmgSvc)
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                        .onSubmit { Prefs.vmgPlayService = vmgSvc }
+                    Button("保存外部播放入口") {
+                        Prefs.vmgPlayService = vmgSvc
+                        remoteMsg = vmgSvc.isEmpty ? "已清空外部播放入口" : "外部播放入口已保存"
+                    }
+                    Text("这一项只在「本机引擎连不上做种的人」时才会用到：填了就走那台机器转流，不填就纯本机播。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+
+                }
+                Section("清单") {
+                    HStack {
+                        Text("当前清单版本")
+                        Spacer()
+                        Text("v\(store.playlist.version)").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("分组 / 台数")
+                        Spacer()
+                        Text("\(store.groups.count) / \(store.channels.count)").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("包里自带版本")
+                        Spacer()
+                        Text("v\(store.builtinVersion)").foregroundColor(.secondary)
+                    }
+                    if !SourceRepo.lastBuiltinStatus.isEmpty {
+                        Text("包里清单：\(SourceRepo.lastBuiltinStatus)")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("这份清单来自")
+                        Spacer()
+                        Text(store.playlistIsRemote ? "线上" : "包里自带").foregroundColor(.secondary)
+                    }
+                    if !SourceRepo.lastRemoteStatus.isEmpty {
+                        Text("上次联网结果：\(SourceRepo.lastRemoteStatus)")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    if !remoteMsg.isEmpty {
+                        Text(remoteMsg).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    Button("检查并更新清单") {
+                        Task { @MainActor in
+                            remoteMsg = "正在检查…"
+                            remoteMsg = await store.syncPlaylist(force: true)
+                        }
+                    }
+                }
+
+                Section("订阅节点（把你机场的全部节点加进来）") {
+                    Text("粘机场订阅链接（或直接粘 ss:// 列表）。导进来的节点跟内置这 \(SsPool.builtin.count) 个一起体检、一起走隧道，节点变了再导一次就行，不用重装。只收 Shadowsocks + chacha20-ietf-poly1305，其它协议隧道连不上，会如实跳过去。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    TextField("https://…/sub?token=…", text: $subText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 12))
+                    Button(subRunning ? "导入中…" : "导入订阅") {
+                        subRunning = true
+                        subMsg = ""
+                        SubImport.pull(subText) { msg in
+                            subMsg = msg
+                            subRunning = false
+                        }
+                    }
+                    .disabled(subRunning)
+                    HStack {
+                        Text("已导入")
+                        Spacer()
+                        Text("\(SubImport.items.count) 个").foregroundColor(.secondary)
+                    }
+                    if !subMsg.isEmpty {
+                        Text(subMsg).font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    if !SubImport.items.isEmpty {
+                        Button("清空导入的节点") {
+                            SubImport.clear()
+                            subMsg = "已清空，回到内置 \(SsPool.builtin.count) 个"
+                        }
+                        .foregroundColor(.red)
+                    }
+                }
+
+                Section("节点体检 / 节点自检（按区测全部节点）") {
+                    Text("清单里每个区挑最多 3 台代表台，同一台源上的「直连」和「这 \(SsPool.nodes.count) 个节点」逐条串行各打一遍，一路跟到真分片（302 → m3u8 → 分片），看谁真拿到数据——不看延迟。每个区各自比出「直连还是走哪个节点」，测完自动落地（切台立刻生效）。体检时别同时开着台播，带宽被分走数字会偏低。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（全部区 × 直连 + \(SsPool.nodes.count) 个节点，约 5~10 分钟）") {
+                        nb.start(playlist: store.playlist)
+                    }
+                    .disabled(nb.running)
+                    if !nb.progress.isEmpty {
+                        Text(nb.progress).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    if !nb.report.isEmpty {
+                        Button("复制体检报告") {
+                            UIPasteboard.general.string = nb.report
+                        }
+                        Text(nb.report)
+                            .font(.system(size: 9, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+
+                Section("列表") {
+                    Toggle("显示暂无源的台", isOn: $showEmpty)
+                        .onChange(of: showEmpty) { v in
+                            Prefs.showEmptyChannels = v
+                            store.listRev += 1
+                        }
+                    if !showEmpty {
+                        HStack {
+                            Text("当前区已隐藏")
+                            Spacer()
+                            Text("\(store.hiddenEmptyCount) 台").foregroundColor(.secondary)
+                        }
+                    }
+                    Text("这些台是付费 OTT / 运营商付费包的内容，公开源里没有地址。关着的时候列表里不会出现，点到的每个台都能播。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Section("播放") {
+                    Toggle("切台自动跳到最优源", isOn: $autoBest)
+                        .onChange(of: autoBest) { v in Prefs.autoBest = v }
+                    Text("开着的时候，点开一个台会先量一下这台前几条线路的真实速度，直接从最快那条起播（最多多等 0.6 秒）。关掉就严格按清单顺序播第一条。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Section("成人区密码") {
+                    TextField("留空 = 不设密码，直接进", text: $pass)
+                        .keyboardType(.numberPad)
+                    Button("保存密码") {
+                        Prefs.adultPass = pass.trimmingCharacters(in: .whitespaces)
+                        store.adultUnlocked = Prefs.adultPass.isEmpty
+                    }
+                }
+
+                Section("源记忆（点开即用）") {
+                    HStack {
+                        Text("本机验证能播")
+                        Spacer()
+                        Text("\(fastOK) 台").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("标记不通")
+                        Spacer()
+                        Text("\(fastBad) 条").foregroundColor(.secondary)
+                    }
+                    Text("真出过画面的台会记 20 分钟，重开 App、从收藏进、左右换台都直接用这条；不通的 25 分钟自动过期，源恢复就能再看。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button("清空源记忆") {
+                        Fast.shared.wipe()
+                        refreshFast()
+                    }
+                }
+
+                Section("严格自检（每个区的根因）") {
+                    Text("把每个区每台台的首源都真测一遍（跟随 302、清单相对地址按最终地址补全、分片真去拉），最后按区列出「为什么不能看」。测完把报告整段复制发我，不用你再描述现象。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button(sc.running ? "自检中…（可关掉这页，跑完回来还在）" : "开始全区自检") {
+                        sc.start(store: store)
+                    }
+                    .disabled(sc.running)
+                    if !sc.progress.isEmpty {
+                        Text(sc.progress).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    if !sc.report.isEmpty {
+                        Button("复制自检报告") {
+                            UIPasteboard.general.string = sc.report
+                        }
+                        Text(sc.report)
+                            .font(.system(size: 9, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+
+                Section("播放自检") {
+                    Text(diag)
+                        .font(.system(size: 10, design: .monospaced))
+                        .textSelection(.enabled)
+                    Button(copied ? "已复制" : "复制自检日志") {
+                        UIPasteboard.general.string = diag
+                        copied = true
+                    }
+                    Button("清空日志") {
+                        Diag.shared.clear()
+                        diag = Diag.shared.dump()
+                    }
+                    Button("刷新") { diag = Diag.shared.dump() }
+                }
+
+                Section("关于") {
+                    HStack {
+                        Text("版本")
+                        Spacer()
+                        Text(Diag.shared.versionLine.replacingOccurrences(of: "ZakaTV ", with: "")).foregroundColor(.secondary)
+                    }
+                    Text("内核：libmpv（MPVKit）· 渲染：Metal / MoltenVK · 解码：VideoToolbox")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .navigationTitle("设置")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .onAppear {
+                diag = Diag.shared.dump()
+                refreshFast()
+            }
+        }
+    }
+    @MainActor
+    private func refreshFast() {
+        let f = Fast.shared.counts
+        fastOK = f.ok
+        fastBad = f.bad
+    }
+}
+
+struct PasswordSheet: View {
+    let groupName: String
+    @Binding var wrong: Bool
+    let onOK: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("进入\(groupName)").font(.system(size: 18, weight: .semibold))
+            SecureField("密码", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(.numberPad)
+                .frame(width: 220)
+            if wrong {
+                Text("密码不对").font(.system(size: 12)).foregroundColor(.red)
+            }
+            HStack(spacing: 12) {
+                Button("取消") { dismiss() }
+                Button("进入") { onOK(text) }
+                    .disabled(text.isEmpty)
+            }
+        }
+        .padding(28)
+    }
+}
+
+// MARK: - 自检（主界面就能开到）
+
+extension Notification.Name {
+    static let zakaShowDiag = Notification.Name("zaka.showDiag")
+}
+
+/// 磁力片播不出来时，第一件事就是看「到底卡在哪」。
+/// 以前这个入口只在设置第二屏，用户找不到就等于没有 —— 直接放到播放区右上角。
+struct SelfCheckSheet: View {
+    @ObservedObject var store: LiveStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var out: [String] = []
+    @State private var busy = false
+    @State private var copied = false
+    @State private var log = ""
+    @State private var stat = ""
+    @State private var free = ""
+    @State private var used = ""
+    @State private var report: [String] = []
+
+    private func firstMagnetHash() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("vmg:") else { continue }
+                    let h = String(u.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+                    if h.count == 40 { return h }
+                }
+            }
+        }
+        return nil
+    }
+
+    private func refresh() {
+        stat = MagnetEngine.shared.engineStat()
+        free = MagnetEngine.shared.diskFreeText()
+        used = MagnetEngine.shared.cacheUsed()
+        report = MagnetEngine.shared.storageReport()
+        log = Diag.shared.dump()
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 10) {
+                Group {
+                    Text(Diag.shared.versionLine)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("磁力引擎：\(stat.isEmpty ? "…" : stat)")
+                        .font(.system(size: 11, design: .monospaced))
+                    Text("磁力缓存占用：\(used.isEmpty ? "…" : used)  ·  只留正在看的这一部，停止/切台立刻清")
+                        .font(.system(size: 11, design: .monospaced))
+                    Text("缓存盘可用：\(free.isEmpty ? "…" : free)  ·  4K 一部约 7GB，空间不够会读不出字节")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                    ForEach(Array(report.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button(busy ? "自检中…" : "跑磁力自检") {
+                        guard !busy else { return }
+                        busy = true
+                        out = ["正在读取清单…"]
+                        Task { @MainActor in
+                            guard let ih = firstMagnetHash() else {
+                                out = ["清单里没找到磁力片"]
+                                busy = false
+                                return
+                            }
+                            out = ["开始自检 · \(ih.prefix(8))"]
+                            let lines = await MagnetEngine.shared.selfTest(ih, wait: 30)
+                            out = lines
+                            busy = false
+                            refresh()
+                        }
+                    }
+                    .disabled(busy)
+
+                    Button("刷新") { refresh() }
+                    Button(copied ? "已复制" : "复制") {
+                        UIPasteboard.general.string = (out.joined(separator: "\n") + "\n" + log)
+                        copied = true
+                    }
+                }
+                .font(.system(size: 13))
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !out.isEmpty {
+                            Text(out.joined(separator: "\n"))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(.green)
+                                .textSelection(.enabled)
+                            Divider()
+                        }
+                        Text(log)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(12)
+            .navigationTitle("自检")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .onAppear { refresh() }
+        }
+    }
+}

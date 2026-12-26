@@ -17,7 +17,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -837,6 +837,21 @@ struct SettingsSheet: View {
     @State private var vmgSvc = Prefs.vmgPlayService
     @State private var vmgTest = ""
     @State private var vmgTesting = false
+    @State private var c115Msg = ""
+    @State private var c115Testing = false
+
+    private func firstCloudPickcode() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("c115:") else { continue }
+                    let pc = String(u.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                    if pc.count >= 8 { return pc }
+                }
+            }
+        }
+        return nil
+    }
 
     private func firstMagnetHash() -> String? {
         for g in store.playlist.groups {
@@ -894,6 +909,34 @@ struct SettingsSheet: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
 
+                }
+                Section("115 云盘 · 登录态已内置") {
+                    Text("这个号的登录态已经打进安装包里，装上就能播，不用每次再登录。点开的片子走 115 自己的播放通道，不占 iPad 空间。")
+                        .font(.footnote)
+                    HStack {
+                        Text("账号")
+                        Spacer()
+                        Text("UID \(String(C115.uid.prefix(8)))…").foregroundColor(.secondary)
+                    }
+                    Button(c115Testing ? "自检中…（最多 12 秒）" : "115 自检（拿清单第一部云盘片真取一次）") {
+                        guard !c115Testing else { return }
+                        c115Testing = true
+                        c115Msg = "正在取清单…"
+                        Task { @MainActor in
+                            guard let pc = firstCloudPickcode() else {
+                                c115Msg = "清单里还没有云盘片源（这一版清单的片子还是磁力那批）"
+                                c115Testing = false
+                                return
+                            }
+                            let r = await C115.probe(pickcode: pc)
+                            c115Msg = r
+                            Diag.shared.add("115 自检 · \(r)")
+                            c115Testing = false
+                        }
+                    }
+                    if !c115Msg.isEmpty {
+                        Text(c115Msg).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
                 }
                 Section("清单") {
                     HStack {

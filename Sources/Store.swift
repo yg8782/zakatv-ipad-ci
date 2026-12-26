@@ -1536,6 +1536,15 @@ final class LiveStore: ObservableObject {
         var ranked: [(url: String, rank: Int, idx: Int)] = []
         for (i, s) in ch.sources.enumerated() {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
+            // 115 云盘：清单里只写 `c115:<pickcode>`。登录态内置在包里，
+            // 拼成 115 自己的 HLS 清单地址就能播（不用等 BT、不用等网关，也不占本机空间）。
+            // 排在最前：这条最快；不通就往下走磁力/直链那几条。
+            if raw.hasPrefix("c115:") {
+                if let h = C115.hlsURL(String(raw.dropFirst(5))) {
+                    ranked.append((h, -1, i))
+                }
+                continue
+            }
             // 本机没有 IPv6 就别拿它的地址去撞：连不上还白占一截超时
             if s.ipv6 == true && !Net6.available { continue }
             let label = s.label ?? ""

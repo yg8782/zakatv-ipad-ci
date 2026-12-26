@@ -1,0 +1,67 @@
+import Foundation
+
+/// 115 云盘点播。
+///
+/// 登录态直接内置在包里（这个号是用户自己的），装上就能播，不用每次再登。
+/// 播放不走 CDN 直链（那个要 Cookie 且对大于一定体积的文件不给），而是走 115 自己的
+/// HLS：`https://115.com/api/video/m3u8/<pickcode>.m3u8`，带 Cookie + 115 的 UA 才回 200。
+/// 好处是：进去就是 1080P 自适应档，可以在 4K 原档没转码前先播着，也不占本机空间。
+enum C115 {
+    static let uid = "84678387_A1_1798266030"
+    static let cid = "e177dbcac926c18ca4a483e0e71f9585"
+    static let seid = "f8dabe77478577ade9255443ff41eab423b895fa73b89002050753b88a2167e73d9a35984d9832c7433df5222b35084018d08fbe41dc0a0338d96bc6"
+    static let kid = "8809f3d59c658d140389b87ef244fc06"
+
+    static let cookie = "UID=\(uid); CID=\(cid); SEID=\(seid); KID=\(kid)"
+    /// 115 对它自己的接口和 CDN 都认这个 UA，换了就 403。
+    static let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        + "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 115Browser/27.0.6.3"
+
+    /// 交给播放内核的请求头（115 那条地址没 Cookie 就是 403）。
+    static var headerFields: String {
+        "User-Agent: \(ua),Referer: https://115.com/,Cookie: \(cookie)"
+    }
+
+    /// 清单里写 `c115:<pickcode>`，这里换成 115 的 HLS 清单地址。
+    static func hlsURL(_ pickcode: String) -> String? {
+        let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard pc.count >= 8, pc.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        return "https://115.com/api/video/m3u8/\(pc).m3u8"
+    }
+
+    static func isCloudHost(_ url: String) -> Bool {
+        url.contains("115.com") || url.contains("115cdn.net")
+    }
+
+    /// 自检：真去取一次清单，把 HTTP 码和档位带回来。用户点一下就知道这条链通不通。
+    static func probe(pickcode: String, seconds: TimeInterval = 12) async -> String {
+        let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !pc.isEmpty, let hs = hlsURL(pc), let u = URL(string: hs) else {
+            return "没有可用的云盘条目"
+        }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = seconds
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+        req.setValue(cookie, forHTTPHeaderField: "Cookie")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let text = String(data: data, encoding: .utf8) ?? ""
+            if code != 200 {
+                return "取清单失败 · HTTP \(code) · 登录态可能过期了"
+            }
+            if !text.contains("#EXTM3U") {
+                return "取回来的不是清单 · 登录态可能过期了"
+            }
+            let lines = text.components(separatedBy: "\n")
+            let name = lines.first(where: { $0.contains("NAME=") })
+                .flatMap { $0.components(separatedBy: "NAME=").last }?
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"\r ")) ?? ""
+            let segs = lines.contains(where: { $0.contains("#EXTINF") }) ? "单档直出" : "多档自适应"
+            return "登录态有效 · 200 · 档位 \(name.isEmpty ? "—" : name) · \(segs)"
+        } catch {
+            return "取清单没通 · \(error.localizedDescription)"
+        }
+    }
+}

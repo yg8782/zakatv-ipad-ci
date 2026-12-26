@@ -1,0 +1,219 @@
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:100:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:102:18: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.unlock()
+                 ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:113:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:117:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:120:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:136:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:139:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:152:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock(); playableAt[gw] = Date(); lock.unlock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:152:52: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock(); playableAt[gw] = Date(); lock.unlock()
+                                                   ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/HeadProbe.swift:277:27: warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+            for try await b in stream {
+                          ^
+                          _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:346:40: warning: capture of 'self' with non-sendable type 'MagnetEngine' in a '@Sendable' closure
+                cont.resume(returning: self.prepare(ih, wait: wait, user: true))
+                                       ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:6:13: note: class 'MagnetEngine' does not conform to the 'Sendable' protocol
+final class MagnetEngine {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:356:26: warning: capture of 'self' with non-sendable type 'MagnetEngine' in a '@Sendable' closure
+                let ok = self.prepare(ih, wait: wait)
+                         ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:6:13: note: class 'MagnetEngine' does not conform to the 'Sendable' protocol
+final class MagnetEngine {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:608:25: warning: capture of 's' with non-sendable type 'TorrentkitStream' in a '@Sendable' closure
+                let d = s.read(off, n: n) ?? Data()
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos/TorrentKit.framework/Headers/Torrentkit.objc.h:123:12: note: class 'TorrentkitStream' does not conform to the 'Sendable' protocol
+@interface TorrentkitStream : NSObject <goSeqRefInterface> {
+           ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:2:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'TorrentKit'
+import TorrentKit
+^
+@preconcurrency 
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:535:21: warning: instance method 'wait' is unavailable from asynchronous contexts; Await a Task handle instead; this is an error in the Swift 6 language mode
+                sem.wait()
+                    ^
+Dispatch.DispatchSemaphore.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:543:16: warning: instance method 'wait' is unavailable from asynchronous contexts; Use a TaskGroup instead; this is an error in the Swift 6 language mode
+            g1.wait()
+               ^
+Dispatch.DispatchGroup.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:552:25: warning: instance method 'wait' is unavailable from asynchronous contexts; Await a Task handle instead; this is an error in the Swift 6 language mode
+                    sem.wait()
+                        ^
+Dispatch.DispatchSemaphore.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:561:16: warning: instance method 'wait' is unavailable from asynchronous contexts; Use a TaskGroup instead; this is an error in the Swift 6 language mode
+            g2.wait()
+               ^
+Dispatch.DispatchGroup.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:612:24: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+                Thread.sleep(forTimeInterval: 1.2)   // 给上游/面板一口气：体检已经把这台主机打了几十次
+Foundation.Thread.sleep:2:17: note: 'sleep(forTimeInterval:)' declared here
+open class func sleep(forTimeInterval ti: TimeInterval)}
+                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:779:21: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            me.lock.lock(); me.busy = false; me.lock.unlock()
+                    ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:779:54: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            me.lock.lock(); me.busy = false; me.lock.unlock()
+                                                     ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:516:17: warning: variable 'jobs' was never mutated; consider changing to 'let' constant
+            var jobs: [[Box]] = regions.map { r in
+            ~~~ ^
+            let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:527:21: warning: capture of 'me' with non-sendable type 'NodeBenchModel' in a '@Sendable' closure
+                    me.progress = "已测 \(d)/\(totalJobs) 台 · 刚完成 \(label)"
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:35:13: note: class 'NodeBenchModel' does not conform to the 'Sendable' protocol
+final class NodeBenchModel: ObservableObject {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:538:34: warning: capture of 'box' with non-sendable type 'NodeBenchModel.Box' in a '@Sendable' closure
+                    Self.runHead(box, nodes: nodes)
+                                 ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:115:25: note: class 'Box' does not conform to the 'Sendable' protocol
+    private final class Box {
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:555:38: warning: capture of 'box' with non-sendable type 'NodeBenchModel.Box' in a '@Sendable' closure
+                        Self.runRest(box, nodes: pool)
+                                     ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:115:25: note: class 'Box' does not conform to the 'Sendable' protocol
+    private final class Box {
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift:1246:13: warning: variable 'cArgs' was never mutated; consider changing to 'let' constant
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift:1271:13: warning: variable 'cArgs' was never mutated; consider changing to 'let' constant
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:1592:21: warning: variable 'head' was never mutated; consider changing to 'let' constant
+                var head = st.seek(got.1)
+                ~~~ ^
+                let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:2569:13: warning: initialization of immutable value 'srcKept' was never used; consider replacing with assignment to '_' or removing it
+        let srcKept = max(segs.count, 1)
+        ~~~~^~~~~~~
+        _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SelfCheck.swift:249:27: warning: immutable value 'su' was never used; consider replacing with '_' or removing it
+                      let su = URL(string: segs) else {
+                      ~~~~^~
+                      _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift:1560:13: warning: variable 'plain' was never mutated; consider changing to 'let' constant
+        var plain = ranked
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:288:13: warning: 'alive' mutated after capture by sendable closure
+            defer {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:265:17: note: variable defined here
+            var alive = true
+                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:269:33: note: variable captured by sendable closure
+            let ticker = Thread {
+                                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:272:33: note: capturing use
+                    let stop = !alive
+                                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:277:34: note: capturing use
+                    let stop2 = !alive
+                                 ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:265:17: note: variable defined here
+            var alive = true
+                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:269:33: note: variable captured by sendable closure
+            let ticker = Thread {
+                                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:272:33: note: capturing use
+                    let stop = !alive
+                                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:277:34: note: capturing use
+                    let stop2 = !alive
+                                 ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:807:33: warning: 'finished' mutated after capture by sendable closure
+        guard_.lock(); finished = true; guard_.unlock()
+                                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:763:13: note: variable defined here
+        var finished = false
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:764:28: note: variable captured by sendable closure
+        let stall = Thread {
+                           ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:768:28: note: capturing use
+                let done = finished
+                           ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:763:13: note: variable defined here
+        var finished = false
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:764:28: note: variable captured by sendable closure
+        let stall = Thread {
+                           ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:768:28: note: capturing use
+                let done = finished
+                           ^
+warning: User supplied UIDeviceFamily key in the Info.plist will be overwritten. Please use the build setting TARGETED_DEVICE_FAMILY and remove UIDeviceFamily from your Info.plist. (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+note: Using codesigning identity override: 
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-Owholemodule, expected -Onone (in target '_FFmpeg-GPL' from project 'MPVKit')
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-Owholemodule, expected -Onone (in target '_MPVKit-GPL' from project 'MPVKit')
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'ZakaTVIPad' from project 'ZakaTVIPad')

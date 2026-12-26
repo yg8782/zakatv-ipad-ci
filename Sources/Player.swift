@@ -714,6 +714,13 @@ final class MPVEngine: ObservableObject {
             // 播放列表里写的是相对地址（台湾 4gtv 那批全是 `/proxy/ts?url=...`）时先过本地改写：
             // mpv 给 ffmpeg 的是自定义 AVIO，base URL 是空的，相对地址解出来还是相对地址，
             // 内核直接报 `No protocol handler found to open URL /proxy/ts?url=...`，整区全黑。
+            // 115 云盘那条要带登录态：它的接口和 CDN 没 Cookie 直接回 403。
+            // 换回普通源时必须复位，别把云盘的 Cookie 发给别人家的服务器。
+            if C115.isCloudHost(url) {
+                self.setFileOption("http-header-fields", C115.headerFields)
+            } else {
+                self.setFileOption("http-header-fields", "User-Agent: ZakaTV-iPad/1.0")
+            }
             let real = PlaylistRelay.shared.wrap(url)
 
             let rc = self.commandAsync(["loadfile", real, "replace"])
@@ -1236,6 +1243,13 @@ final class MPVEngine: ObservableObject {
     private func setProp(_ name: String, _ value: String) {
         guard let h = mpv else { return }
         _ = mpv_set_property_string(h, name, value)
+    }
+
+    /// 只对「下一次装载」生效的选项（必须在 loadfile 之前设）。
+    /// 请求头这种每部片都不一样的，不能靠初始化时那一份。
+    private func setFileOption(_ name: String, _ value: String) {
+        guard let h = mpv else { return }
+        _ = mpv_set_option_string(h, name, value)
     }
 
     @discardableResult
