@@ -1,5 +1,5 @@
 {
- "version": 158,
+ "version": 159,
  "updated": "2026-12-26",
  "note": "v108：欧美区按真实台标重建源（清掉全部串台的错编号），删掉无源可对台的 Vivid TV Europe | v109: YouTube 12 台注入实测直链, gw 改干净写法 | v110: YouTube 区扩到全部在播的台湾电视台(38 台) | v111: 台湾区补 8 个新台(iptv-org 实测可拉) + 台湾成人台补 奧視2/3、Sex girl(待确认) | v112: 删除台湾区无上师/新唐人/好消息/好消息2 与 YouTube 购物台(momo购物1/2、ViVa)；欧美区 7 台补独立备用服务器(212.102.38.45 实测) | v113: 欧美区 5 台补 kstv 独立备源 + 新增 Blue Hustler / Sexy Hot / Meiden Van Holland Hard（抽帧台标确认） | v114: 欧美区新增 Playhouse（抽帧台标确认） | v115: 删掉台湾成人 奧視2/3、Sex girl（台湾中华电信网关只对台湾 IP 开放，真机黑屏） | v116: 台湾成人 奧視2/3、Sex girl 恢复，改走隧道（app-config tunnel_hosts 加 125.227.210.55，台湾节点直连），每台两个端口 | v117: 台湾成人 7 台加同源 HLS 入口；欧美 4 台补独立源（Playboy 1080p / DORCEL / Penthouse / Vivid Red，抽帧台标对版） | v118: 台湾成人 7 台 .m3u8 提到第一（.ts 实测 8 秒超时）；欧美按实测重排——88.212/212.102(10 片5秒) > 2k(6 片10秒) > kstv 裸流 > 193.239/31.43(常回 1 片) | v119: 抽帧查出 DORCEL 三条 2k 源是 'Video unavailable' 占位死源、一条 629279 串台成 Penthouse Gold，已清；Penthouse 与 Penthouse Gold 内容重复（同一批流），并入 Gold 单台，真 Penthouse 源找到后再恢复 | v120: 台湾成人 7 台改走 MPEG-TS 裸流入口 —— 该面板的清单被硬限频（每 3 次 1 次 403、一封几分钟起步），裸流入口实测 180 秒零错误、首帧 1.8 秒，故置顶，m3u8 留作备源。欧美 2k 的裸流实测 73 秒被服务端掐断，故不采用 | v121: 欧美区 10 台单点复查——公开库(iptv-org 0 流)、4 个外部 reseller 面板全欠费付费墙、面板外无同台源；仅 Alba XXX 在 2k 面板内有真同台第二路(629199 画面 ALBA XXX HD 2)，已补。另三处画面出现同厂水印的编号实为别台混播，未收（防串台） | v122: kstv 那 9 台补同机 IP 入口(206.212.242.21:8080 同账号同编号)——实测 47250/47231/47260/47233 四条真源全部 200+TS 包，Playhouse 那次 502 是入口瞬时抖动，源没死；补 IP 入口后域名抖不再等于整台黑。仍非跨机冗余。 | v123: 新增 BLACKED（VMG 旗下，31.43 面板 158553，抽帧水印 BLACKED.COM 确认；rgkkw 面板那 6 条 VMG 名全是冒充——TUSHY→BANGBROS / BLACKED→PORNBOX / Deeper→HUSTLER HD / BLACKED RAW→FIT18，Vixen TV ELITE 空壳，一律未采用） | v124: 新增 BLACKED 24/7（primep2 面板 content_id 104962，抽帧水印 BLACKED.COM，连测 3/3；2k 面板那 8 条 VMG 命名通道换出口后可拉流但抽帧全是贴牌——VIXEN HD→HOT GOLD / TUSHY TV→BRAZZERS / BLACKED RAW TV→FAMILY / N1 BLACKED 5→erotic 5 / N1 BLACKED→erotic 3，VIXEN TV 与 BLACKED 1 TV 账号 407 无权限，一律未采用） | v125: 新增 VIXEN（88.212.15.x/7.x 同集群，抽帧水印 VIXEN 对版，1080p；17 台主机逐台实测分片 200；配 7 条镜像 IP。同集群无 TUSHY/DEEPER/BLACKED 通道） | v126: VMG 四台全配双入口——Blacked Raw 加裸流兜底；BLACKED 加第二端口 8880；BLACKED 24/7 主入口换成裸流（原 HLS 的 wrong server 是出口问题）、HLS 留兜底；VIXEN 七条镜像两轮复测全活，保留 | v127: Blacked Raw 追加 629166 兜底（抽帧 BLACKED.COM 对版，三轮全成）；同轮排除 629150 VIXEN TV(407 账号未订)、629207 VIXEN HD / 629296 MILF TV / 629168 MiLF TV(H) 三条贴牌 | v128 追加 8 个 4K 新片区（磁力点播，需自建播放入口） | v130 女优专区 | v148 点播区统一 1080P（4K 全删）：9 系列 + 8 女优，女优只独演，按发布日期倒序",
  "groups": [
@@ -4496,7 +4496,7 @@
   },
   {
    "id": "vmg_b_blacked_raw",
-   "name": "1080P · BLACKED RAW",
+   "name": "BLACKED RAW",
    "channels": [
     {
      "id": "vmgv_f40961578a044625",
@@ -4529,12 +4529,17 @@
      "name": "BlackedRaw 26 12 12 Vanna Bardot And Vanessa Sky Sexy Duo Give Threesome Hot Tub Surprise ",
      "sources": [
       {
+       "url": "c115:ctp0oxaeppuo5dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:7fdc683ea77020305f534748588b0f05eb6ff7f6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 90"
       }
      ],
-     "note": "BLACKED RAW · 2026-12-12 · 1080P · 3.52 GB · 做种 90",
+     "note": "BLACKED RAW · 2026-12-12 · 1080P · 3.52 GB · 做种 90 · 115 4K 直链（7.13 GB）",
      "cover": "bundle:off_blackedraw-2026-12-12.jpg"
     },
     {
@@ -4568,12 +4573,17 @@
      "name": "BlackedRaw 26 11 27 Lucy Mochi Tina Yoshi And Scarlette Moon Cute K Pop Trio Orgy -",
      "sources": [
       {
+       "url": "c115:evo5mlzdelb43zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:59fd07c7b3370956dce12e9a5c622ca71a0e2dd5",
        "verified": true,
        "label": "磁力 · 1080P · 做种 96"
       }
      ],
-     "note": "BLACKED RAW · 2026-11-27 · 1080P · 3.62 GB · 做种 96",
+     "note": "BLACKED RAW · 2026-11-27 · 1080P · 3.62 GB · 做种 96 · 115 4K 直链（2.94 GB）",
      "cover": "bundle:off_blackedraw-2026-11-27.jpg"
     },
     {
@@ -4581,12 +4591,17 @@
      "name": "BlackedRaw 26 11 22 Annaleigh Reno Perky Blonde Takes 10 Inches -",
      "sources": [
       {
+       "url": "c115:d0ibkz9hse9aaxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:3a3308a9346bbd699762ab4c9e8edffbac559272",
        "verified": true,
        "label": "磁力 · 1080P · 做种 68"
       }
      ],
-     "note": "BLACKED RAW · 2026-11-22 · 1080P · 2.78 GB · 做种 68",
+     "note": "BLACKED RAW · 2026-11-22 · 1080P · 2.78 GB · 做种 68 · 115 4K 直链（5.64 GB）",
      "cover": "bundle:off_blackedraw-2026-11-22.jpg"
     },
     {
@@ -4594,12 +4609,17 @@
      "name": "BlackedRaw 26 11 17 Ashley Alexander And Riley Reign Two Playful Baddies Vs One Lucky BBC ",
      "sources": [
       {
+       "url": "c115:d0lv4emca4l6rxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2422da55e288f53c593cf8ec047762e93a258a99",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "BLACKED RAW · 2026-11-17 · 1080P · 3.01 GB · 做种 5",
+     "note": "BLACKED RAW · 2026-11-17 · 1080P · 3.01 GB · 做种 5 · 115 4K 直链（6.10 GB）",
      "cover": "bundle:off_blackedraw-2026-11-17.jpg"
     },
     {
@@ -4607,12 +4627,17 @@
      "name": "BlackedRaw 26 11 12 Scarlet Skies Flexible Red Head Gives Sloppy Top -",
      "sources": [
       {
+       "url": "c115:d0lqc1wvxv46cxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c321df0338ed24420638bc1696357f2c01c1432e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 71"
       }
      ],
-     "note": "BLACKED RAW · 2026-11-12 · 1080P · 3.01 GB · 做种 71",
+     "note": "BLACKED RAW · 2026-11-12 · 1080P · 3.01 GB · 做种 71 · 115 4K 直链（6.09 GB）",
      "cover": "bundle:off_blackedraw-2026-11-12.jpg"
     },
     {
@@ -4620,12 +4645,17 @@
      "name": "BlackedRaw 26 11 07 Adrianna Jade Tight Pussy Grips BBC -",
      "sources": [
       {
+       "url": "c115:evsn43kshxnxjzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:263fe6e3852351f2d2b4c9bf6c2b67bb20a1e6f3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 74"
       }
      ],
-     "note": "BLACKED RAW · 2026-11-07 · 1080P · 2.54 GB · 做种 74",
+     "note": "BLACKED RAW · 2026-11-07 · 1080P · 2.54 GB · 做种 74 · 115 4K 直链（2.06 GB）",
      "cover": "bundle:off_blackedraw-2026-11-07.jpg"
     },
     {
@@ -4633,12 +4663,17 @@
      "name": "BlackedRaw 26 11 02 Chloe Amour Hotwife Gets BBC Double Team Surprise -",
      "sources": [
       {
+       "url": "c115:evfqyyl1tv8d4zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e9dec32156439f5d535619cf445dcf3315df98a3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "BLACKED RAW · 2026-11-02 · 1080P · 2.53 GB · 做种 5",
+     "note": "BLACKED RAW · 2026-11-02 · 1080P · 2.53 GB · 做种 5 · 115 原档 直链（5.14 GB）",
      "cover": "bundle:off_blackedraw-2026-11-02.jpg"
     },
     {
@@ -4646,12 +4681,17 @@
      "name": "BlackedRaw 26 10 28 McKenzie Mae Horny Blonde Takes BBC -",
      "sources": [
       {
+       "url": "c115:d0izulal40r8gxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:5e4936c9783febe7f2a50398f58195126b15bb25",
        "verified": true,
        "label": "磁力 · 1080P · 做种 58"
       }
      ],
-     "note": "BLACKED RAW · 2026-10-28 · 1080P · 3.26 GB · 做种 58",
+     "note": "BLACKED RAW · 2026-10-28 · 1080P · 3.26 GB · 做种 58 · 115 4K 直链（2.67 GB）",
      "cover": "bundle:off_blackedraw-2026-10-28.jpg"
     },
     {
@@ -4672,12 +4712,17 @@
      "name": "BlackedRaw 26 10 18 Serenity Cox Hotwife Serenity Takes BBC Surprise -",
      "sources": [
       {
+       "url": "c115:d0lqcbxx7f4n7xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1cf551d4ed2be4a00ac6000e9ac0f1cf73d66a51",
        "verified": true,
        "label": "磁力 · 1080P · 做种 71"
       }
      ],
-     "note": "BLACKED RAW · 2026-10-18 · 1080P · 2.71 GB · 做种 71",
+     "note": "BLACKED RAW · 2026-10-18 · 1080P · 2.71 GB · 做种 71 · 115 4K 直链（5.48 GB）",
      "cover": "bundle:off_blackedraw-2026-10-18.jpg"
     },
     {
@@ -4698,12 +4743,17 @@
      "name": "BlackedRaw 26 10 08 Melztube And Gigi Sweets Sexy Duo Wild Threesome -",
      "sources": [
       {
+       "url": "c115:d0izhzbvmuz31xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ba811a0c0f5aea023367e7c9874419082caff828",
        "verified": true,
        "label": "磁力 · 1080P · 做种 67"
       }
      ],
-     "note": "BLACKED RAW · 2026-10-08 · 1080P · 2.64 GB · 做种 67",
+     "note": "BLACKED RAW · 2026-10-08 · 1080P · 2.64 GB · 做种 67 · 115 4K 直链（2.15 GB）",
      "cover": "bundle:off_blackedraw-2026-10-08.jpg"
     },
     {
@@ -4711,12 +4761,17 @@
      "name": "BlackedRaw 26 10 03 Zarina Noir -",
      "sources": [
       {
+       "url": "c115:bfw7fvp5ajm468wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:319d48ab06c30ad5e3050af9870fcbaf2da028bd",
        "verified": true,
        "label": "磁力 · 1080P · 做种 51"
       }
      ],
-     "note": "BLACKED RAW · 2026-10-03 · 1080P · 2.57 GB · 做种 51",
+     "note": "BLACKED RAW · 2026-10-03 · 1080P · 2.57 GB · 做种 51 · 115 4K 直链（2.10 GB）",
      "cover": "bundle:off_blackedraw-2026-10-03.jpg"
     },
     {
@@ -4724,12 +4779,17 @@
      "name": "BlackedRaw 26 09 28 Kensie Snow -",
      "sources": [
       {
+       "url": "c115:bfw7q5f6mieqa8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:10835102d0914bff339f270b0347f0a78011220b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 16"
       }
      ],
-     "note": "BLACKED RAW · 2026-09-28 · 1080P · 2.64 GB · 做种 16",
+     "note": "BLACKED RAW · 2026-09-28 · 1080P · 2.64 GB · 做种 16 · 115 4K 直链（2.15 GB）",
      "cover": "bundle:off_blackedraw-2026-09-28.jpg"
     },
     {
@@ -4737,12 +4797,17 @@
      "name": "BlackedRaw 26 09 23 Delilah Dagger And Julia James -",
      "sources": [
       {
+       "url": "c115:evsnmgidqw36yzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:07a43ef9e5453a525c0f5a45694ead0815e21d91",
        "verified": true,
        "label": "磁力 · 1080P · 做种 69"
       }
      ],
-     "note": "BLACKED RAW · 2026-09-23 · 1080P · 2.80 GB · 做种 69",
+     "note": "BLACKED RAW · 2026-09-23 · 1080P · 2.80 GB · 做种 69 · 115 4K 直链（2.28 GB）",
      "cover": "bundle:off_blackedraw-2026-09-23.jpg"
     },
     {
@@ -4750,12 +4815,17 @@
      "name": "BlackedRaw 26 09 18 Fiona Peaches -",
      "sources": [
       {
+       "url": "c115:d0iz84krw4hjsxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:e488026a734684ba6ca1cbc388b25de3a1f2f926",
        "verified": true,
        "label": "磁力 · 1080P · 做种 92"
       }
      ],
-     "note": "BLACKED RAW · 2026-09-18 · 1080P · 2.76 GB · 做种 92",
+     "note": "BLACKED RAW · 2026-09-18 · 1080P · 2.76 GB · 做种 92 · 115 4K 直链（2.26 GB）",
      "cover": "bundle:off_blackedraw-2026-09-18.jpg"
     },
     {
@@ -4776,12 +4846,17 @@
      "name": "BlackedRaw 26 09 08 Summer Kline -",
      "sources": [
       {
+       "url": "c115:ctzh03tdcpyljdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1305ca60a47b1939f3ad1691358365eaee024786",
        "verified": true,
        "label": "磁力 · 1080P · 做种 29"
       }
      ],
-     "note": "BLACKED RAW · 2026-09-08 · 1080P · 2.65 GB · 做种 29",
+     "note": "BLACKED RAW · 2026-09-08 · 1080P · 2.65 GB · 做种 29 · 115 4K 直链（2.17 GB）",
      "cover": "bundle:off_blackedraw-2026-09-08.jpg"
     },
     {
@@ -4789,12 +4864,17 @@
      "name": "BlackedRaw 26 09 03 Melanie Marie And Scarlett Alexis -",
      "sources": [
       {
+       "url": "c115:bizj5qf45gl2s8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:035241475016d36b5ab6df46f9e9e24bd82d9e5d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 56"
       }
      ],
-     "note": "BLACKED RAW · 2026-09-03 · 1080P · 2.94 GB · 做种 56",
+     "note": "BLACKED RAW · 2026-09-03 · 1080P · 2.94 GB · 做种 56 · 115 4K 直链（5.95 GB）",
      "cover": "bundle:off_blackedraw-2026-09-03.jpg"
     },
     {
@@ -4802,12 +4882,17 @@
      "name": "BlackedRaw 26 08 29 Avrora Meey -",
      "sources": [
       {
+       "url": "c115:d0in2xg068ycaxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:8b60e423793f4c9124eb70ea7b87620f4f11b142",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "BLACKED RAW · 2026-08-29 · 1080P · 3.87 GB · 做种 7",
+     "note": "BLACKED RAW · 2026-08-29 · 1080P · 3.87 GB · 做种 7 · 115 4K 直链（3.16 GB）",
      "cover": "bundle:off_blackedraw-2026-08-29.jpg"
     },
     {
@@ -4815,12 +4900,17 @@
      "name": "BlackedRaw 26 08 24 Roxie Sinner -",
      "sources": [
       {
+       "url": "c115:ctzl4du83z1xidzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b37f480b61dc31e0af0430876b23cc1f250d3b3b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 61"
       }
      ],
-     "note": "BLACKED RAW · 2026-08-24 · 1080P · 2.84 GB · 做种 61",
+     "note": "BLACKED RAW · 2026-08-24 · 1080P · 2.84 GB · 做种 61 · 115 4K 直链（2.32 GB）",
      "cover": "bundle:off_blackedraw-2026-08-24.jpg"
     },
     {
@@ -4828,12 +4918,17 @@
      "name": "BlackedRaw 26 08 19 Sasha Tatcha -",
      "sources": [
       {
+       "url": "c115:bfwhl758xcn448wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f0dc1bab13da7aba38388ba566239d36797b09d9",
        "verified": true,
        "label": "磁力 · 1080P · 做种 24"
       }
      ],
-     "note": "BLACKED RAW · 2026-08-19 · 1080P · 3.23 GB · 做种 24",
+     "note": "BLACKED RAW · 2026-08-19 · 1080P · 3.23 GB · 做种 24 · 115 4K 直链（2.63 GB）",
      "cover": "bundle:off_blackedraw-2026-08-19.jpg"
     },
     {
@@ -4841,12 +4936,17 @@
      "name": "BlackedRaw 26 08 14 Jessi Rae And Nala Brooks -",
      "sources": [
       {
+       "url": "c115:evs6s2g4wx078zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:d22485a527b4a032dd31ed20e68ad8d7203c44c0",
        "verified": true,
        "label": "磁力 · 1080P · 做种 46"
       }
      ],
-     "note": "BLACKED RAW · 2026-08-14 · 1080P · 3.02 GB · 做种 46",
+     "note": "BLACKED RAW · 2026-08-14 · 1080P · 3.02 GB · 做种 46 · 115 原档 直链（2.47 GB）",
      "cover": "bundle:off_blackedraw-2026-08-14.jpg"
     },
     {
@@ -4854,12 +4954,17 @@
      "name": "BlackedRaw 26 08 09 Gracey Snow -",
      "sources": [
       {
+       "url": "c115:d0inqysqmiogpxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:4e3919a1a84ddae0ae76746fdba890f9178ce20b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "BLACKED RAW · 2026-08-09 · 1080P · 2.54 GB · 做种 9",
+     "note": "BLACKED RAW · 2026-08-09 · 1080P · 2.54 GB · 做种 9 · 115 4K 直链（2.07 GB）",
      "cover": "bundle:off_blackedraw-2026-08-09.jpg"
     },
     {
@@ -4906,12 +5011,17 @@
      "name": "BlackedRaw 26 07 25 Maddie Wren -",
      "sources": [
       {
+       "url": "c115:evs6oykul7hmezs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:a2c78fde2554c22d159c975d6b9e9c8724432988",
        "verified": true,
        "label": "磁力 · 1080P · 做种 12"
       }
      ],
-     "note": "BLACKED RAW · 2026-07-25 · 1080P · 2.23 GB · 做种 12",
+     "note": "BLACKED RAW · 2026-07-25 · 1080P · 2.23 GB · 做种 12 · 115 原档 直链（1.82 GB）",
      "cover": "bundle:off_blackedraw-2026-07-25.jpg"
     },
     {
@@ -4932,12 +5042,17 @@
      "name": "BlackedRaw 26 07 15 Cyberdoll -",
      "sources": [
       {
+       "url": "c115:d0inzq5jdodi7xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ba91605562fe46aec2622033f1fd151e52052252",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "BLACKED RAW · 2026-07-15 · 1080P · 2.39 GB · 做种 7",
+     "note": "BLACKED RAW · 2026-07-15 · 1080P · 2.39 GB · 做种 7 · 115 原档 直链（1.95 GB）",
      "cover": "bundle:off_blackedraw-2026-07-15.jpg"
     },
     {
@@ -4984,12 +5099,17 @@
      "name": "BlackedRaw 26 06 25 Lilith Grace And Ashley Lane -",
      "sources": [
       {
+       "url": "c115:cshud0gkyrhvtdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:89879c05b0b242fe854f48fef914b572ff8f5254",
        "verified": true,
        "label": "磁力 · 1080P · 做种 22"
       }
      ],
-     "note": "BLACKED RAW · 2026-06-25 · 1080P · 3.29 GB · 做种 22",
+     "note": "BLACKED RAW · 2026-06-25 · 1080P · 3.29 GB · 做种 22 · 115 4K 直链（6.68 GB）",
      "cover": "bundle:off_blackedraw-2026-06-25.jpg"
     },
     {
@@ -5023,12 +5143,17 @@
      "name": "BlackedRaw 26 06 10 Lo Lacey -",
      "sources": [
       {
+       "url": "c115:akmgjbb002seshj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:f6769b7081bf9f1d2afc52da741587c7e2e90061",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "BLACKED RAW · 2026-06-10 · 1080P · 2.72 GB · 做种 9",
+     "note": "BLACKED RAW · 2026-06-10 · 1080P · 2.72 GB · 做种 9 · 115 原档 直链（5.52 GB）",
      "cover": "bundle:off_blackedraw-2026-06-10.jpg"
     },
     {
@@ -5101,12 +5226,17 @@
      "name": "BlackedRaw 26 05 11 Khloe Kingsley -",
      "sources": [
       {
+       "url": "c115:d0inneo3hlob6xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:743bf09f5556c37f89b3f0e24cf5a056d617eea3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "BLACKED RAW · 2026-05-11 · 1080P · 2.90 GB · 做种 3",
+     "note": "BLACKED RAW · 2026-05-11 · 1080P · 2.90 GB · 做种 3 · 115 原档 直链（2.38 GB）",
      "cover": "bundle:off_blackedraw-2026-05-11.jpg"
     },
     {
@@ -5179,12 +5309,17 @@
      "name": "BlackedRaw 26 04 11 Meagan Moore -",
      "sources": [
       {
+       "url": "c115:ekejima2n82zvzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1b245fe3986fcd866b05427a191bd25041d3b699",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "BLACKED RAW · 2026-04-11 · 1080P · 2.74 GB · 做种 6",
+     "note": "BLACKED RAW · 2026-04-11 · 1080P · 2.74 GB · 做种 6 · 115 4K 直链（5.56 GB）",
      "cover": "bundle:off_blackedraw-2026-04-11.jpg"
     },
     {
@@ -5283,12 +5418,17 @@
      "name": "BlackedRaw 26 03 02 Lilly Bell -",
      "sources": [
       {
+       "url": "c115:bdz8p609c1vsi8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:e223718bf7104afb818f74e05bed535653765fa4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "BLACKED RAW · 2026-03-02 · 1080P · 2.50 GB · 做种 6",
+     "note": "BLACKED RAW · 2026-03-02 · 1080P · 2.50 GB · 做种 6 · 115 4K 直链（5.06 GB）",
      "cover": "bundle:off_blackedraw-2026-03-02.jpg"
     },
     {
@@ -5348,12 +5488,17 @@
      "name": "BlackedRaw 26 02 05 Gypsy Rose And Angel Youngs -",
      "sources": [
       {
+       "url": "c115:cq66zrriqob4ndzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0d9afa35e17069c06fc5e27d79536872dd132b21",
        "verified": true,
        "label": "磁力 · 1080P · 做种 14"
       }
      ],
-     "note": "BLACKED RAW · 2026-02-05 · 1080P · 3.15 GB · 做种 14",
+     "note": "BLACKED RAW · 2026-02-05 · 1080P · 3.15 GB · 做种 14 · 115 4K 直链（6.39 GB）",
      "cover": "bundle:off_blackedraw-2026-02-05.jpg"
     },
     {
@@ -5387,7 +5532,7 @@
   },
   {
    "id": "vmg_b_blacked",
-   "name": "1080P · BLACKED",
+   "name": "BLACKED",
    "channels": [
     {
      "id": "vmgv_af4e07d2bfb54b5f",
@@ -5439,12 +5584,17 @@
      "name": "Blacked 26 12 09 Fiona Peaches -",
      "sources": [
       {
+       "url": "c115:ayg9bqyf3o2l7hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:136dcfe1cde4feadce576c5fc79c6b0053ea76f3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 16"
       }
      ],
-     "note": "BLACKED · 2026-12-09 · 1080P · 2.78 GB · 做种 16",
+     "note": "BLACKED · 2026-12-09 · 1080P · 2.78 GB · 做种 16 · 115 4K 直链（2.27 GB）",
      "cover": "bundle:off_blacked-2026-12-09.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107984/mainPortrait/1796219419271/blacked-tight-pussy-takes-every-inch_640x724.jpeg",
      "_otitle": "Tight Pussy Takes Every Inch",
@@ -5455,12 +5605,17 @@
      "name": "Blacked 26 12 04 Melanie Marie -",
      "sources": [
       {
+       "url": "c115:bfxaovao8x0p98wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b98e67dbd4f17fb25d6f5d07450002a3a37dbf86",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "BLACKED · 2026-12-04 · 1080P · 3.28 GB · 做种 5",
+     "note": "BLACKED · 2026-12-04 · 1080P · 3.28 GB · 做种 5 · 115 4K 直链（2.67 GB）",
      "cover": "bundle:off_blacked-2026-12-04.jpg"
     },
     {
@@ -5468,12 +5623,17 @@
      "name": "Blacked 26 11 29 Ruth Lee -",
      "sources": [
       {
+       "url": "c115:aymxeztlzj9lchj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:8f307519ccb8bb80442429d8519d8b2094ae6ee4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "BLACKED · 2026-11-29 · 1080P · 3.42 GB · 做种 7",
+     "note": "BLACKED · 2026-11-29 · 1080P · 3.42 GB · 做种 7 · 115 4K 直链（2.80 GB）",
      "cover": "bundle:off_blacked-2026-11-29.jpg"
     },
     {
@@ -5481,12 +5641,17 @@
      "name": "Blacked 26 11 24 Blake Blossom And Kaby Snow -",
      "sources": [
       {
+       "url": "c115:d0ibpwj4rzwbbxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:cd3b3017e4075c18d4b94348c9a274114f2f91c3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "BLACKED · 2026-11-24 · 1080P · 3.80 GB · 做种 5",
+     "note": "BLACKED · 2026-11-24 · 1080P · 3.80 GB · 做种 5 · 115 4K 直链（7.71 GB）",
      "cover": "bundle:off_blacked-2026-11-24.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107995/mainPortrait/1794908763224/blacked-092926-ble-blom_640x724.jpeg",
      "_otitle": "Blonde Beauty Takes 6 Cocks In First Gangbang",
@@ -5497,12 +5662,17 @@
      "name": "Blacked 26 11 19 Frances Bentley -",
      "sources": [
       {
+       "url": "c115:evfik0frpt9guzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b6c99d6a34451017534db00fee7c2b6d18f8b106",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "BLACKED · 2026-11-19 · 1080P · 3.81 GB · 做种 5",
+     "note": "BLACKED · 2026-11-19 · 1080P · 3.81 GB · 做种 5 · 115 4K 直链（7.73 GB）",
      "cover": "bundle:off_blacked-2026-11-19.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107982/mainPortrait/1794566135453/blacked-040126-fraes-btley_640x724.jpeg",
      "_otitle": "Perfect Hottie Becomes A Fuck Toy",
@@ -5513,12 +5683,17 @@
      "name": "Blacked 26 11 14 Vixi Rafi -",
      "sources": [
       {
+       "url": "c115:d0ir9ib1yff1sxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2377bbead4cbd2653e34e0af8ca494d165845e12",
        "verified": true,
        "label": "磁力 · 1080P · 做种 81"
       }
      ],
-     "note": "BLACKED · 2026-11-14 · 1080P · 4.00 GB · 做种 81",
+     "note": "BLACKED · 2026-11-14 · 1080P · 4.00 GB · 做种 81 · 115 4K 直链（3.27 GB）",
      "cover": "bundle:off_blacked-2026-11-14.jpg"
     },
     {
@@ -5526,12 +5701,17 @@
      "name": "Blacked 26 11 09 Sky Wonderland -",
      "sources": [
       {
+       "url": "c115:evsnizs9t7jxrzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:cce7d4a55e87f73e471e557102212b9dab8cf89a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "BLACKED · 2026-11-09 · 1080P · 2.88 GB · 做种 7",
+     "note": "BLACKED · 2026-11-09 · 1080P · 2.88 GB · 做种 7 · 115 原档 直链（1.42 GB）",
      "cover": "bundle:off_blacked-2026-11-09.jpg"
     },
     {
@@ -5552,12 +5732,17 @@
      "name": "Blacked 26 10 30 Vanna Bardot -",
      "sources": [
       {
+       "url": "c115:d0lqsevfha6o0xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:8c92f9a489dd69edfab6877f8be37a046d21e20a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 68"
       }
      ],
-     "note": "BLACKED · 2026-10-30 · 1080P · 3.87 GB · 做种 68",
+     "note": "BLACKED · 2026-10-30 · 1080P · 3.87 GB · 做种 68 · 115 原档 直链（7.84 GB）",
      "cover": "bundle:off_blacked-2026-10-30.jpg"
     },
     {
@@ -5565,12 +5750,17 @@
      "name": "Blacked 26 10 25 UrLilGoddess -",
      "sources": [
       {
+       "url": "c115:d0iza5z45d7tkxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:4462f1fe27c4a10c83f7bba73d97dfcbdc473fcf",
        "verified": true,
        "label": "磁力 · 1080P · 做种 50"
       }
      ],
-     "note": "BLACKED · 2026-10-25 · 1080P · 3.24 GB · 做种 50",
+     "note": "BLACKED · 2026-10-25 · 1080P · 3.24 GB · 做种 50 · 115 原档 直链（1.60 GB）",
      "cover": "bundle:off_blacked-2026-10-25.jpg"
     },
     {
@@ -5578,12 +5768,17 @@
      "name": "Blacked 26 10 20 Cc Wilde -",
      "sources": [
       {
+       "url": "c115:d0iza17akprmkxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:86499b163f5223ddfc5e35a533605c429e71aeb9",
        "verified": true,
        "label": "磁力 · 1080P · 做种 83"
       }
      ],
-     "note": "BLACKED · 2026-10-20 · 1080P · 2.47 GB · 做种 83",
+     "note": "BLACKED · 2026-10-20 · 1080P · 2.47 GB · 做种 83 · 115 原档 直链（1.22 GB）",
      "cover": "bundle:off_blacked-2026-10-20.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107911/mainPortrait/1791817504802/blacked-080626-cc-wie_640x724.jpeg",
      "_otitle": "Petite Newcomer Craves BBC",
@@ -5594,12 +5789,17 @@
      "name": "Blacked 26 10 15 Kate Dalia And Maddie Wren -",
      "sources": [
       {
+       "url": "c115:ct49n6ac3tuxudzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:65e93b38212ce5815b1e70b1db44aed90fa8e5f1",
        "verified": true,
        "label": "磁力 · 1080P · 做种 65"
       }
      ],
-     "note": "BLACKED · 2026-10-15 · 1080P · 2.96 GB · 做种 65",
+     "note": "BLACKED · 2026-10-15 · 1080P · 2.96 GB · 做种 65 · 115 4K 直链（6.01 GB）",
      "cover": "bundle:off_blacked-2026-10-15.jpg"
     },
     {
@@ -5607,12 +5807,17 @@
      "name": "Blacked 26 10 10 Jade Jadore -",
      "sources": [
       {
+       "url": "c115:ayjgz5qusgkpyhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:4d1232c2cbab2589c8d4a48c988cc2ddf1039961",
        "verified": true,
        "label": "磁力 · 1080P · 做种 13"
       }
      ],
-     "note": "BLACKED · 2026-10-10 · 1080P · 4.02 GB · 做种 13",
+     "note": "BLACKED · 2026-10-10 · 1080P · 4.02 GB · 做种 13 · 115 原档 直链（1.99 GB）",
      "cover": "bundle:off_blacked-2026-10-10.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107895/mainPortrait/1791442564286/blacked-bbc-hungry-blonde-gets-what-she-wants_640x724.jpeg",
      "_otitle": "BBC Hungry Blonde Gets What She Wants",
@@ -5623,12 +5828,17 @@
      "name": "Blacked 26 10 05 Jessi Rae And Jennifer White -",
      "sources": [
       {
+       "url": "c115:ak5t23eph976rhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:de7966b9ef723305fe571db4d80d1bf4bfc757e4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 46"
       }
      ],
-     "note": "BLACKED · 2026-10-05 · 1080P · 2.93 GB · 做种 46",
+     "note": "BLACKED · 2026-10-05 · 1080P · 2.93 GB · 做种 46 · 115 原档 直链（5.93 GB）",
      "cover": "bundle:off_blacked-2026-10-05.jpg"
     },
     {
@@ -5636,12 +5846,17 @@
      "name": "Blacked 26 09 30 Claire Roos -",
      "sources": [
       {
+       "url": "c115:bflpaq0vpuvnk8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:2d09a53ee3263f417b7949c99b13330bc5fe7632",
        "verified": true,
        "label": "磁力 · 1080P · 做种 26"
       }
      ],
-     "note": "BLACKED · 2026-09-30 · 1080P · 3.72 GB · 做种 26",
+     "note": "BLACKED · 2026-09-30 · 1080P · 3.72 GB · 做种 26 · 115 原档 直链（7.54 GB）",
      "cover": "bundle:off_blacked-2026-09-30.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107780/mainPortrait/1790245428344/blacked-one-tight-blonde-2-giant-cocks_640x724.jpeg",
      "_otitle": "One Tight Blonde - 2 Giant Cocks",
@@ -5652,12 +5867,17 @@
      "name": "Blacked 26 09 25 Gizelle Blanco -",
      "sources": [
       {
+       "url": "c115:d0izea115xe7gxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:6415bfdfce65a810d3964ec351030ed08af79bd4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 32"
       }
      ],
-     "note": "BLACKED · 2026-09-25 · 1080P · 4.10 GB · 做种 32",
+     "note": "BLACKED · 2026-09-25 · 1080P · 4.10 GB · 做种 32 · 115 原档 直链（2.01 GB）",
      "cover": "bundle:off_blacked-2026-09-25.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107219/mainPortrait/1790182592139/blacked-hotel-vixen-season-3-episode-11-all-in_640x724.jpeg",
      "_otitle": "Hotel Vixen Season 3 Episode 11: All In",
@@ -5668,12 +5888,17 @@
      "name": "Blacked 26 09 20 Jenna Madison -",
      "sources": [
       {
+       "url": "c115:cstimmtpks0b3dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1f76e8088ba2e9c27073a98571373b80096070cb",
        "verified": true,
        "label": "磁力 · 1080P · 做种 28"
       }
      ],
-     "note": "BLACKED · 2026-09-20 · 1080P · 3.79 GB · 做种 28",
+     "note": "BLACKED · 2026-09-20 · 1080P · 3.79 GB · 做种 28 · 115 4K 直链（7.67 GB）",
      "cover": "bundle:off_blacked-2026-09-20.jpg"
     },
     {
@@ -5681,12 +5906,17 @@
      "name": "Blacked 26 09 15 Polly Yangs -",
      "sources": [
       {
+       "url": "c115:biimj9vzojwlj8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:5ae487ac9c59e066c6aa222af313e2318247a524",
        "verified": true,
        "label": "磁力 · 1080P · 做种 43"
       }
      ],
-     "note": "BLACKED · 2026-09-15 · 1080P · 3.79 GB · 做种 43",
+     "note": "BLACKED · 2026-09-15 · 1080P · 3.79 GB · 做种 43 · 115 原档 直链（7.69 GB）",
      "cover": "bundle:off_blacked-2026-09-15.jpg"
     },
     {
@@ -5694,12 +5924,17 @@
      "name": "Blacked 26 09 10 Milan Cheek -",
      "sources": [
       {
+       "url": "c115:bidvnshao9mgt8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:aba1e71414d66156c2b2a86b4b8fc9447102c246",
        "verified": true,
        "label": "磁力 · 1080P · 做种 44"
       }
      ],
-     "note": "BLACKED · 2026-09-10 · 1080P · 3.81 GB · 做种 44",
+     "note": "BLACKED · 2026-09-10 · 1080P · 3.81 GB · 做种 44 · 115 4K 直链（7.72 GB）",
      "cover": "bundle:off_blacked-2026-09-10.jpg"
     },
     {
@@ -5707,12 +5942,17 @@
      "name": "Blacked 26 09 05 Josie Rae -",
      "sources": [
       {
+       "url": "c115:bizv1altbsbjg8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:56b943b1133a0e99a90a2fb39174757b21d40b44",
        "verified": true,
        "label": "磁力 · 1080P · 做种 29"
       }
      ],
-     "note": "BLACKED · 2026-09-05 · 1080P · 4.57 GB · 做种 29",
+     "note": "BLACKED · 2026-09-05 · 1080P · 4.57 GB · 做种 29 · 115 原档 直链（9.26 GB）",
      "cover": "bundle:off_blacked-2026-09-05.jpg"
     },
     {
@@ -5720,12 +5960,17 @@
      "name": "Blacked 26 08 31 Juniper Ren Petite Juniper Takes Thick BBC -",
      "sources": [
       {
+       "url": "c115:evs6hy2ndzz1ezs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:a083aafa34f03d7777d2138eebe8a56e8bcca0be",
        "verified": true,
        "label": "磁力 · 1080P · 做种 73"
       }
      ],
-     "note": "BLACKED · 2026-08-31 · 1080P · 2.74 GB · 做种 73",
+     "note": "BLACKED · 2026-08-31 · 1080P · 2.74 GB · 做种 73 · 115 4K 直链（2.24 GB）",
      "cover": "bundle:off_blacked-2026-08-31.jpg"
     },
     {
@@ -5746,12 +5991,17 @@
      "name": "Blacked 26 08 21 Delilah Day -",
      "sources": [
       {
+       "url": "c115:ayjq9b1t8xxf6hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:70fbf33a8c3a888323b2c9d61fc9678b876949fe",
        "verified": true,
        "label": "磁力 · 1080P · 做种 39"
       }
      ],
-     "note": "BLACKED · 2026-08-21 · 1080P · 3.41 GB · 做种 39",
+     "note": "BLACKED · 2026-08-21 · 1080P · 3.41 GB · 做种 39 · 115 4K 直链（2.79 GB）",
      "cover": "bundle:off_blacked-2026-08-21.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107239/mainPortrait/1786443768416/blacked-011924-del-da_640x724.jpeg",
      "_otitle": "Hot Executive Spit-Roasted",
@@ -5762,12 +6012,17 @@
      "name": "Blacked 26 08 16 Gypsy Rose And Anna Claire Clouds -",
      "sources": [
       {
+       "url": "c115:d0inifwynev5fxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:00f37e9e498a3e9782245e85c546aed9e43cb17d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 132"
       }
      ],
-     "note": "BLACKED · 2026-08-16 · 1080P · 2.83 GB · 做种 132",
+     "note": "BLACKED · 2026-08-16 · 1080P · 2.83 GB · 做种 132 · 115 原档 直链（2.31 GB）",
      "cover": "bundle:off_blacked-2026-08-16.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107238/mainPortrait/1786009735720/blacked-college-hotties-squirt-on-bbc_640x724.jpeg",
      "_otitle": "College Hotties Squirt On BBC",
@@ -5778,12 +6033,17 @@
      "name": "Blacked 26 08 11 Dolly Dyson -",
      "sources": [
       {
+       "url": "c115:ayjqf90bh54vbhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:bb9d8a6ff26017b8abf2f39589fa9db143858874",
        "verified": true,
        "label": "磁力 · 1080P · 做种 47"
       }
      ],
-     "note": "BLACKED · 2026-08-11 · 1080P · 4.13 GB · 做种 47",
+     "note": "BLACKED · 2026-08-11 · 1080P · 4.13 GB · 做种 47 · 115 原档 直链（3.38 GB）",
      "cover": "bundle:off_blacked-2026-08-11.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107216/mainPortrait/1785922197485/blacked-021525-dol-dy_640x724.jpeg",
      "_otitle": "Hotel Vixen Season 3 Episode 2: Unparalleled Customer Service",
@@ -5794,12 +6054,17 @@
      "name": "Blacked 26 08 06 Jade Kimiko And Avery Black -",
      "sources": [
       {
+       "url": "c115:ctzl9899bsrx2dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:28e39a8efdc5a24668cc0843daa07e1ca9fdcdff",
        "verified": true,
        "label": "磁力 · 1080P · 做种 26"
       }
      ],
-     "note": "BLACKED · 2026-08-06 · 1080P · 4.88 GB · 做种 26",
+     "note": "BLACKED · 2026-08-06 · 1080P · 4.88 GB · 做种 26 · 115 4K 直链（3.99 GB）",
      "cover": "bundle:off_blacked-2026-08-06.jpg"
     },
     {
@@ -5807,12 +6072,17 @@
      "name": "Blacked 26 08 01 Kensie Snow -",
      "sources": [
       {
+       "url": "c115:bfwhp097i7j1l8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b091e06f8e919d54117347f170091c35d0c3e998",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "BLACKED · 2026-08-01 · 1080P · 2.79 GB · 做种 9",
+     "note": "BLACKED · 2026-08-01 · 1080P · 2.79 GB · 做种 9 · 115 4K 直链（2.28 GB）",
      "cover": "bundle:off_blacked-2026-08-01.jpg"
     },
     {
@@ -5833,12 +6103,17 @@
      "name": "Blacked 26 07 22 Lumi Ray -",
      "sources": [
       {
+       "url": "c115:evs63z14cnoi3zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:5a23f98fcc2295f5e9a529fe92a522655f8c7592",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "BLACKED · 2026-07-22 · 1080P · 2.41 GB · 做种 18",
+     "note": "BLACKED · 2026-07-22 · 1080P · 2.41 GB · 做种 18 · 115 原档 直链（1.98 GB）",
      "cover": "bundle:off_blacked-2026-07-22.jpg"
     },
     {
@@ -5859,12 +6134,17 @@
      "name": "Blacked 26 07 12 Emiri Momota -",
      "sources": [
       {
+       "url": "c115:bfwh7iu3k9j118wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:bf42746a5258abed20566ee70d389c5758deb32e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "BLACKED · 2026-07-12 · 1080P · 3.60 GB · 做种 3",
+     "note": "BLACKED · 2026-07-12 · 1080P · 3.60 GB · 做种 3 · 115 4K 直链（2.93 GB）",
      "cover": "bundle:off_blacked-2026-07-12.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/107101/mainPortrait/1783499865925/blacked-tiny-emiri-loves-black-cock_640x724.jpeg",
      "_otitle": "Tiny Emiri Loves Black Cock",
@@ -5875,12 +6155,17 @@
      "name": "Blacked 26 07 07 Octavia Red -",
      "sources": [
       {
+       "url": "c115:ayjqqf1o6o4g3hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:83dcb53232b8c9fb2aea135debba84796e784386",
        "verified": true,
        "label": "磁力 · 1080P · 做种 32"
       }
      ],
-     "note": "BLACKED · 2026-07-07 · 1080P · 4.68 GB · 做种 32",
+     "note": "BLACKED · 2026-07-07 · 1080P · 4.68 GB · 做种 32 · 115 4K 直链（3.82 GB）",
      "cover": "bundle:off_blacked-2026-07-07.jpg"
     },
     {
@@ -5959,12 +6244,17 @@
      "name": "Blacked 26 06 07 Azul Hermosa -",
      "sources": [
       {
+       "url": "c115:e5qy8y1ilk5ejzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:a526395679f881d924d933de1cf938ff9ff4dff3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "BLACKED · 2026-06-07 · 1080P · 2.46 GB · 做种 9",
+     "note": "BLACKED · 2026-06-07 · 1080P · 2.46 GB · 做种 9 · 115 原档 直链（4.98 GB）",
      "cover": "bundle:off_blacked-2026-06-07.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/106410/mainPortrait/1774438631200/blacked-bored-housewife-gets-huge-bbc-creampie_640x724.jpeg",
      "_otitle": "Bored Housewife Gets Huge BBC Creampie",
@@ -6004,12 +6294,17 @@
      "name": "Blacked 26 05 23 Eve Sweet And Kelly Collins -",
      "sources": [
       {
+       "url": "c115:cs4gekkouqt4mdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:6f9e67fe0c53d492949339c4c0807e5e9eef4d7f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 57"
       }
      ],
-     "note": "BLACKED · 2026-05-23 · 1080P · 4.98 GB · 做种 57",
+     "note": "BLACKED · 2026-05-23 · 1080P · 4.98 GB · 做种 57 · 115 原档 直链（10.10 GB）",
      "cover": "bundle:off_blacked-2026-05-23.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/106655/mainPortrait/1779342707881/blacked-flawless-besties-eve-and-kelly-ride-bbc_640x724.jpeg",
      "_otitle": "Flawless Besties Eve And Kelly Ride BBC",
@@ -6252,12 +6547,17 @@
      "name": "Blacked 26 02 27 River Lynn -",
      "sources": [
       {
+       "url": "c115:bfwh98l525m2u8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:3a122a7c4bde1ec3530c5ca73c0afe651e254d5d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "BLACKED · 2026-02-27 · 1080P · 4.31 GB · 做种 5",
+     "note": "BLACKED · 2026-02-27 · 1080P · 4.31 GB · 做种 5 · 115 原档 直链（3.52 GB）",
      "cover": "bundle:off_blacked-2026-02-27.jpg"
     },
     {
@@ -6265,12 +6565,17 @@
      "name": "Blacked 26 02 22 Kay Lovely -",
      "sources": [
       {
+       "url": "c115:a72uy8xoo05hqhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e5ed14aa9eb4afd24375b4c9b7883c9b571b40fe",
        "verified": true,
        "label": "磁力 · 1080P · 做种 12"
       }
      ],
-     "note": "BLACKED · 2026-02-22 · 1080P · 3.81 GB · 做种 12",
+     "note": "BLACKED · 2026-02-22 · 1080P · 3.81 GB · 做种 12 · 115 原档 直链（7.73 GB）",
      "cover": "bundle:off_blacked-2026-02-22.jpg"
     },
     {
@@ -6291,12 +6596,17 @@
      "name": "Blacked 26 02 12 Eve Sweet -",
      "sources": [
       {
+       "url": "c115:cqcj6libx6ipydzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:3fe07c45969f81d0cf008678a81719675808f38f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 17"
       }
      ],
-     "note": "BLACKED · 2026-02-12 · 1080P · 4.05 GB · 做种 17",
+     "note": "BLACKED · 2026-02-12 · 1080P · 4.05 GB · 做种 17 · 115 4K 直链（8.22 GB）",
      "cover": "bundle:off_blacked-2026-02-12.jpg",
      "_official": "https://cdn.blacked.com/scene/videoimages/106264/mainPortrait/1770285270629/blacked-scorned-part-4_640x724.jpeg",
      "_otitle": "Scorned Part 4",
@@ -6320,12 +6630,17 @@
      "name": "Blacked 26 02 02 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:ayjqe2vcvfyj6hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f03c8d2356514b01a913f1cd2580b67784627d25",
        "verified": true,
        "label": "磁力 · 1080P · 做种 27"
       }
      ],
-     "note": "BLACKED · 2026-02-02 · 1080P · 3.44 GB · 做种 27",
+     "note": "BLACKED · 2026-02-02 · 1080P · 3.44 GB · 做种 27 · 115 4K 直链（2.83 GB）",
      "cover": "bundle:off_blacked-2026-02-02.jpg"
     },
     {
@@ -6346,7 +6661,7 @@
   },
   {
    "id": "vmg_b_tushy_raw",
-   "name": "1080P · TUSHY RAW",
+   "name": "TUSHY RAW",
    "channels": [
     {
      "id": "vmgv_0dd2c7acb0c87d1f",
@@ -6379,12 +6694,17 @@
      "name": "TushyRaw 26 11 22 Sonya Marmelade Smoking Hot Babe Gets Railed -",
      "sources": [
       {
+       "url": "c115:evsjlu0rs3svjzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:676b964301607ad78c31e847ab9fe5224a1342f1",
        "verified": true,
        "label": "磁力 · 1080P · 做种 25"
       }
      ],
-     "note": "TUSHY RAW · 2026-11-22 · 1080P · 3.86 GB · 做种 25",
+     "note": "TUSHY RAW · 2026-11-22 · 1080P · 3.86 GB · 做种 25 · 115 4K 直链（7.83 GB）",
      "cover": "bundle:off_tushyraw-2026-11-22.jpg"
     },
     {
@@ -6392,12 +6712,17 @@
      "name": "TushyRaw 26 11 08 Eve Sweet Eve Stretches Her Little Hole -",
      "sources": [
       {
+       "url": "c115:evfqy63s345l2zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1d84969aa2cd57b9fdacb1f5b6e0f1c04839e8ec",
        "verified": true,
        "label": "磁力 · 1080P · 做种 120"
       }
      ],
-     "note": "TUSHY RAW · 2026-11-08 · 1080P · 2.63 GB · 做种 120",
+     "note": "TUSHY RAW · 2026-11-08 · 1080P · 2.63 GB · 做种 120 · 115 4K 直链（5.33 GB）",
      "cover": "bundle:off_tushyraw-2026-11-08.jpg"
     },
     {
@@ -6431,12 +6756,17 @@
      "name": "TushyRaw 26 09 27 Rissa May -",
      "sources": [
       {
+       "url": "c115:d0lqsozyakbtaxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e57066dde83725282df8c7f4e4c781df1ce74916",
        "verified": true,
        "label": "磁力 · 1080P · 做种 31"
       }
      ],
-     "note": "TUSHY RAW · 2026-09-27 · 1080P · 2.73 GB · 做种 31",
+     "note": "TUSHY RAW · 2026-09-27 · 1080P · 2.73 GB · 做种 31 · 115 原档 直链（5.53 GB）",
      "cover": "bundle:off_tushyraw-2026-09-27.jpg"
     },
     {
@@ -6444,12 +6774,17 @@
      "name": "TushyRaw 26 09 13 Chloe Amour -",
      "sources": [
       {
+       "url": "c115:ay9s333ftd5ekhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ec93c4cdbb2dedddcf72f3de97fc618db5b691ff",
        "verified": true,
        "label": "磁力 · 1080P · 做种 39"
       }
      ],
-     "note": "TUSHY RAW · 2026-09-13 · 1080P · 2.67 GB · 做种 39",
+     "note": "TUSHY RAW · 2026-09-13 · 1080P · 2.67 GB · 做种 39 · 115 原档 直链（5.41 GB）",
      "cover": "bundle:off_tushyraw-2026-09-13.jpg"
     },
     {
@@ -6535,12 +6870,17 @@
      "name": "TushyRaw 26 06 07 Haley Spades -",
      "sources": [
       {
+       "url": "c115:evfqyissy7jyezs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:def2c778f52931b9bf133225c4486167d28fb75d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 24"
       }
      ],
-     "note": "TUSHY RAW · 2026-06-07 · 1080P · 2.66 GB · 做种 24",
+     "note": "TUSHY RAW · 2026-06-07 · 1080P · 2.66 GB · 做种 24 · 115 原档 直链（5.39 GB）",
      "cover": "bundle:off_tushyraw-2026-06-07.jpg"
     },
     {
@@ -6548,12 +6888,17 @@
      "name": "TushyRaw 26 05 24 Audrey Reid -",
      "sources": [
       {
+       "url": "c115:ctzlar7wog48pdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:086a7405107f28097d568f86212fd5f6ce61ff25",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "TUSHY RAW · 2026-05-24 · 1080P · 3.56 GB · 做种 5",
+     "note": "TUSHY RAW · 2026-05-24 · 1080P · 3.56 GB · 做种 5 · 115 原档 直链（2.91 GB）",
      "cover": "bundle:off_tushyraw-2026-05-24.jpg"
     },
     {
@@ -6561,12 +6906,17 @@
      "name": "TushyRaw 26 05 10 Clemence Audiard And Catherine Knight -",
      "sources": [
       {
+       "url": "c115:bflp50qtnkmu88wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:796eed8dc1a85ceef05d10624c763c85ef2fb6f8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 25"
       }
      ],
-     "note": "TUSHY RAW · 2026-05-10 · 1080P · 3.78 GB · 做种 25",
+     "note": "TUSHY RAW · 2026-05-10 · 1080P · 3.78 GB · 做种 25 · 115 原档 直链（7.66 GB）",
      "cover": "bundle:off_tushyraw-2026-05-10.jpg"
     },
     {
@@ -6574,12 +6924,17 @@
      "name": "TushyRaw 26 04 26 Dolly Orchid -",
      "sources": [
       {
+       "url": "c115:d0lqcyjkks3zlxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:a873593cf6968d5938cc9b30a945fc6dec8edb99",
        "verified": true,
        "label": "磁力 · 1080P · 做种 8"
       }
      ],
-     "note": "TUSHY RAW · 2026-04-26 · 1080P · 4.26 GB · 做种 8",
+     "note": "TUSHY RAW · 2026-04-26 · 1080P · 4.26 GB · 做种 8 · 115 4K 直链（8.63 GB）",
      "cover": "bundle:off_tushyraw-2026-04-26.jpg"
     },
     {
@@ -6613,12 +6968,17 @@
      "name": "TushyRaw 26 03 15 Claire Roos -",
      "sources": [
       {
+       "url": "c115:ay9s38dxh6vv6hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0e6fab89b082a18bece7af3b89068aed714c0420",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "TUSHY RAW · 2026-03-15 · 1080P · 2.83 GB · 做种 3",
+     "note": "TUSHY RAW · 2026-03-15 · 1080P · 2.83 GB · 做种 3 · 115 4K 直链（5.74 GB）",
      "cover": "bundle:off_tushyraw-2026-03-15.jpg"
     },
     {
@@ -6652,12 +7012,17 @@
      "name": "TushyRaw 26 02 01 Melanie Marie -",
      "sources": [
       {
+       "url": "c115:evfqykx3zxf8zzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:d494c293049bfe39b0b791a55f3c6873ff5b3a01",
        "verified": true,
        "label": "磁力 · 1080P · 做种 14"
       }
      ],
-     "note": "TUSHY RAW · 2026-02-01 · 1080P · 3.82 GB · 做种 14",
+     "note": "TUSHY RAW · 2026-02-01 · 1080P · 3.82 GB · 做种 14 · 115 原档 直链（7.75 GB）",
      "cover": "bundle:off_tushyraw-2026-02-01.jpg"
     }
    ],
@@ -6665,7 +7030,7 @@
   },
   {
    "id": "vmg_b_tushy",
-   "name": "1080P · TUSHY",
+   "name": "TUSHY",
    "channels": [
     {
      "id": "vmgv_aeb263e2c5ff6537",
@@ -6711,12 +7076,17 @@
      "name": "Tushy 26 11 29 Matty Mila Perez -",
      "sources": [
       {
+       "url": "c115:cth4v6uleuvtqdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:aca784264f6000a8a3db27a2d1167426f3da4ade",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "TUSHY · 2026-11-29 · 1080P · 3.36 GB · 做种 5",
+     "note": "TUSHY · 2026-11-29 · 1080P · 3.36 GB · 做种 5 · 115 4K 直链（2.74 GB）",
      "cover": "bundle:off_tushy-2026-11-29.jpg"
     },
     {
@@ -6724,12 +7094,17 @@
      "name": "Tushy 26 11 22 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:bfw9v1jlu0zcc8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:8c3c2ac7c187cb75b3d19a68fd72d943e56459c6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "TUSHY · 2026-11-22 · 1080P · 3.52 GB · 做种 7",
+     "note": "TUSHY · 2026-11-22 · 1080P · 3.52 GB · 做种 7 · 115 4K 直链（7.13 GB）",
      "cover": "bundle:off_tushy-2026-11-22.jpg"
     },
     {
@@ -6737,12 +7112,17 @@
      "name": "Tushy 26 11 15 Cheerleader Kait -",
      "sources": [
       {
+       "url": "c115:ct4ciq1ld743tdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:3a73fa4ee669fe3452630ff59b398794c2efd60a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "TUSHY · 2026-11-15 · 1080P · 2.65 GB · 做种 5",
+     "note": "TUSHY · 2026-11-15 · 1080P · 2.65 GB · 做种 5 · 115 原档 直链（5.38 GB）",
      "cover": "bundle:off_tushy-2026-11-15.jpg"
     },
     {
@@ -6750,12 +7130,17 @@
      "name": "Tushy 26 11 08 Ashby Winter And Madi Collins -",
      "sources": [
       {
+       "url": "c115:ct49gleszu00ldzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:48fed7d7616cad5a37db55ae09e3cc0382909974",
        "verified": true,
        "label": "磁力 · 1080P · 做种 114"
       }
      ],
-     "note": "TUSHY · 2026-11-08 · 1080P · 4.72 GB · 做种 114",
+     "note": "TUSHY · 2026-11-08 · 1080P · 4.72 GB · 做种 114 · 115 4K 直链（9.57 GB）",
      "cover": "bundle:off_tushy-2026-11-08.jpg"
     },
     {
@@ -6763,12 +7148,17 @@
      "name": "Tushy 26 11 01 Rissa May Rissa Makes Her Ass Gape -",
      "sources": [
       {
+       "url": "c115:ct49gqbawzm95dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c46a0b7f1a8ac9d74606501226ce1db21633de3b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 85"
       }
      ],
-     "note": "TUSHY · 2026-11-01 · 1080P · 3.31 GB · 做种 85",
+     "note": "TUSHY · 2026-11-01 · 1080P · 3.31 GB · 做种 85 · 115 4K 直链（6.72 GB）",
      "cover": "bundle:off_tushy-2026-11-01.jpg"
     },
     {
@@ -6776,12 +7166,17 @@
      "name": "Tushy 26 10 25 Lola Grant -",
      "sources": [
       {
+       "url": "c115:d0izjmp8zo1ouxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ccdd395fa50b3b68da6a304f6621ac48e39b0602",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "TUSHY · 2026-10-25 · 1080P · 2.43 GB · 做种 5",
+     "note": "TUSHY · 2026-10-25 · 1080P · 2.43 GB · 做种 5 · 115 原档 直链（1.20 GB）",
      "cover": "bundle:off_tushy-2026-10-25.jpg"
     },
     {
@@ -6789,12 +7184,17 @@
      "name": "Tushy 26 10 18 April Olsen -",
      "sources": [
       {
+       "url": "c115:bfw7ae4d3c8ht8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:8c115f3c6ffae2d56548a407f902634830b7d507",
        "verified": true,
        "label": "磁力 · 1080P · 做种 70"
       }
      ],
-     "note": "TUSHY · 2026-10-18 · 1080P · 2.99 GB · 做种 70",
+     "note": "TUSHY · 2026-10-18 · 1080P · 2.99 GB · 做种 70 · 115 原档 直链（1.48 GB）",
      "cover": "bundle:off_tushy-2026-10-18.jpg"
     },
     {
@@ -6802,12 +7202,17 @@
      "name": "Tushy 26 10 11 Nicole Vaunt -",
      "sources": [
       {
+       "url": "c115:bfw7zfd1l24568wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:50a5d54cb41e72609d367dbff141f9652376fabe",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "TUSHY · 2026-10-11 · 1080P · 2.36 GB · 做种 5",
+     "note": "TUSHY · 2026-10-11 · 1080P · 2.36 GB · 做种 5 · 115 4K 直链（1.94 GB）",
      "cover": "bundle:off_tushy-2026-10-11.jpg"
     },
     {
@@ -6815,12 +7220,17 @@
      "name": "Tushy 26 10 04 Megan Longoria And Mary Rock -",
      "sources": [
       {
+       "url": "c115:ct49g6x4g6c62dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:7640d6371cefd128c8fe4f01602b2d3db1958db8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "TUSHY · 2026-10-04 · 1080P · 5.56 GB · 做种 9",
+     "note": "TUSHY · 2026-10-04 · 1080P · 5.56 GB · 做种 9 · 115 原档 直链（11.27 GB）",
      "cover": "bundle:off_tushy-2026-10-04.jpg"
     },
     {
@@ -6828,12 +7238,17 @@
      "name": "Tushy 26 09 27 Nicole Kitt -",
      "sources": [
       {
+       "url": "c115:evsndx5qtk71xzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:daf483e84181db601e7ada14ba2a531cd539a9b1",
        "verified": true,
        "label": "磁力 · 1080P · 做种 81"
       }
      ],
-     "note": "TUSHY · 2026-09-27 · 1080P · 4.19 GB · 做种 81",
+     "note": "TUSHY · 2026-09-27 · 1080P · 4.19 GB · 做种 81 · 115 4K 直链（3.43 GB）",
      "cover": "bundle:off_tushy-2026-09-27.jpg"
     },
     {
@@ -6841,12 +7256,17 @@
      "name": "Tushy 26 09 20 Geishakyd -",
      "sources": [
       {
+       "url": "c115:bfw7yl6o4hv7g8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1766f55ab5d43f4f2d9d231bb660e3a9b645ccb6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 39"
       }
      ],
-     "note": "TUSHY · 2026-09-20 · 1080P · 3.62 GB · 做种 39",
+     "note": "TUSHY · 2026-09-20 · 1080P · 3.62 GB · 做种 39 · 115 4K 直链（2.96 GB）",
      "cover": "bundle:off_tushy-2026-09-20.jpg"
     },
     {
@@ -6854,12 +7274,17 @@
      "name": "Tushy 26 09 13 Stacy Crystal -",
      "sources": [
       {
+       "url": "c115:d0izopp5acqioxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b632b4fae0d19afb78ff5cadef3f2e75f5d7dcf8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 55"
       }
      ],
-     "note": "TUSHY · 2026-09-13 · 1080P · 3.82 GB · 做种 55",
+     "note": "TUSHY · 2026-09-13 · 1080P · 3.82 GB · 做种 55 · 115 4K 直链（3.12 GB）",
      "cover": "bundle:off_tushy-2026-09-13.jpg"
     },
     {
@@ -6867,12 +7292,17 @@
      "name": "Tushy 26 09 06 Maddie Wren -",
      "sources": [
       {
+       "url": "c115:ayjqhe13oaz9qhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:447a6a38ebd311e4a8e61f7db5ecefc70580a10e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 26"
       }
      ],
-     "note": "TUSHY · 2026-09-06 · 1080P · 3.12 GB · 做种 26",
+     "note": "TUSHY · 2026-09-06 · 1080P · 3.12 GB · 做种 26 · 115 原档 直链（2.57 GB）",
      "cover": "bundle:off_tushy-2026-09-06.jpg"
     },
     {
@@ -6880,12 +7310,17 @@
      "name": "Tushy 26 08 30 Ashby Winter Stefany Kyler Baby Nicols And Eve Sweet Hotel Vixen Season 3 E",
      "sources": [
       {
+       "url": "c115:evs6h1io6yju9zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ce38a78465a418a8aa7254ee8de8ebadf5ffd95a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 70"
       }
      ],
-     "note": "TUSHY · 2026-08-30 · 1080P · 4.88 GB · 做种 70",
+     "note": "TUSHY · 2026-08-30 · 1080P · 4.88 GB · 做种 70 · 115 4K 直链（3.99 GB）",
      "cover": "bundle:off_tushy-2026-08-30.jpg"
     },
     {
@@ -6893,12 +7328,17 @@
      "name": "Tushy 26 08 23 Angie Faith -",
      "sources": [
       {
+       "url": "c115:evs6fqs1cq7kmzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6a32b6b267d0fae442124165e9385c851470a784",
        "verified": true,
        "label": "磁力 · 1080P · 做种 47"
       }
      ],
-     "note": "TUSHY · 2026-08-23 · 1080P · 2.51 GB · 做种 47",
+     "note": "TUSHY · 2026-08-23 · 1080P · 2.51 GB · 做种 47 · 115 4K 直链（2.05 GB）",
      "cover": "bundle:off_tushy-2026-08-23.jpg"
     },
     {
@@ -6906,12 +7346,17 @@
      "name": "Tushy 26 08 16 Sirena Milano And Polly Yangs -",
      "sources": [
       {
+       "url": "c115:evs6s4y5qu6j6zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:dbbc392853fa237ea8043c651e322b3b48c097f5",
        "verified": true,
        "label": "磁力 · 1080P · 做种 77"
       }
      ],
-     "note": "TUSHY · 2026-08-16 · 1080P · 4.81 GB · 做种 77",
+     "note": "TUSHY · 2026-08-16 · 1080P · 4.81 GB · 做种 77 · 115 原档 直链（3.94 GB）",
      "cover": "bundle:off_tushy-2026-08-16.jpg"
     },
     {
@@ -6919,12 +7364,17 @@
      "name": "Tushy 26 08 09 Kubera Fortuna -",
      "sources": [
       {
+       "url": "c115:binveawtes4vg8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:71e7c7a6a9b0b30bba54c1b71107f762842f981a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 10"
       }
      ],
-     "note": "TUSHY · 2026-08-09 · 1080P · 3.72 GB · 做种 10",
+     "note": "TUSHY · 2026-08-09 · 1080P · 3.72 GB · 做种 10 · 115 原档 直链（7.54 GB）",
      "cover": "bundle:off_tushy-2026-08-09.jpg"
     },
     {
@@ -6958,12 +7408,17 @@
      "name": "Tushy 26 07 19 Azul Hermosa -",
      "sources": [
       {
+       "url": "c115:ctzlu01zy5xeldzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:29c1b026e2d86866ea32cf03f46e178457dbc5bf",
        "verified": true,
        "label": "磁力 · 1080P · 做种 13"
       }
      ],
-     "note": "TUSHY · 2026-07-19 · 1080P · 2.87 GB · 做种 13",
+     "note": "TUSHY · 2026-07-19 · 1080P · 2.87 GB · 做种 13 · 115 4K 直链（2.34 GB）",
      "cover": "bundle:off_tushy-2026-07-19.jpg"
     },
     {
@@ -6971,12 +7426,17 @@
      "name": "Tushy 26 07 12 River Lynn -",
      "sources": [
       {
+       "url": "c115:bfwhpbd8s9wyy8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:5e875c52b5631ead38fa731d5fe3d9a21feeed92",
        "verified": true,
        "label": "磁力 · 1080P · 做种 1"
       }
      ],
-     "note": "TUSHY · 2026-07-12 · 1080P · 2.39 GB · 做种 1",
+     "note": "TUSHY · 2026-07-12 · 1080P · 2.39 GB · 做种 1 · 115 4K 直链（1.95 GB）",
      "cover": "bundle:off_tushy-2026-07-12.jpg"
     },
     {
@@ -6997,12 +7457,17 @@
      "name": "Tushy 26 06 28 Alina Lopez -",
      "sources": [
       {
+       "url": "c115:ayjqnt7gj7quahj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1e114a0b114cfc7e0ee6bca9ca654a62e7aea505",
        "verified": true,
        "label": "磁力 · 1080P · 做种 42"
       }
      ],
-     "note": "TUSHY · 2026-06-28 · 1080P · 3.43 GB · 做种 42",
+     "note": "TUSHY · 2026-06-28 · 1080P · 3.43 GB · 做种 42 · 115 4K 直链（2.80 GB）",
      "cover": "bundle:off_tushy-2026-06-28.jpg"
     },
     {
@@ -7010,12 +7475,17 @@
      "name": "Tushy 26 06 21 Eve Sweet -",
      "sources": [
       {
+       "url": "c115:ayjqnvdkajog7hj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:21a9a2941fca901b67cd40fabd4ea46ede277394",
        "verified": true,
        "label": "磁力 · 1080P · 做种 60"
       }
      ],
-     "note": "TUSHY · 2026-06-21 · 1080P · 4.39 GB · 做种 60",
+     "note": "TUSHY · 2026-06-21 · 1080P · 4.39 GB · 做种 60 · 115 原档 直链（3.59 GB）",
      "cover": "bundle:off_tushy-2026-06-21.jpg"
     },
     {
@@ -7036,12 +7506,17 @@
      "name": "Tushy 26 06 07 Valentina Nappi -",
      "sources": [
       {
+       "url": "c115:e5qy8r80wx5ugzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:f9ca0b864b8957ee74c3f4db31cb3a24d8522819",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "TUSHY · 2026-06-07 · 1080P · 3.16 GB · 做种 11",
+     "note": "TUSHY · 2026-06-07 · 1080P · 3.16 GB · 做种 11 · 115 原档 直链（6.40 GB）",
      "cover": "bundle:off_tushy-2026-06-07.jpg"
     },
     {
@@ -7075,12 +7550,17 @@
      "name": "Tushy 26 05 24 Polly Yangs -",
      "sources": [
       {
+       "url": "c115:ctzlaa300i0yydzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ede5dabd40ab9625e19714d5714a21450acf4e20",
        "verified": true,
        "label": "磁力 · 1080P · 做种 28"
       }
      ],
-     "note": "TUSHY · 2026-05-24 · 1080P · 4.00 GB · 做种 28",
+     "note": "TUSHY · 2026-05-24 · 1080P · 4.00 GB · 做种 28 · 115 4K 直链（3.30 GB）",
      "cover": "bundle:off_tushy-2026-05-24.jpg"
     },
     {
@@ -7231,12 +7711,17 @@
      "name": "Tushy 26 03 01 Amirah Adara -",
      "sources": [
       {
+       "url": "c115:a73di5o5lf8vehj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:073981aab19c31c4c936442f73a1f05f67f4d2f9",
        "verified": true,
        "label": "磁力 · 1080P · 做种 17"
       }
      ],
-     "note": "TUSHY · 2026-03-01 · 1080P · 3.76 GB · 做种 17",
+     "note": "TUSHY · 2026-03-01 · 1080P · 3.76 GB · 做种 17 · 115 4K 直链（7.63 GB）",
      "cover": "bundle:off_tushy-2026-03-01.jpg"
     },
     {
@@ -7296,19 +7781,24 @@
   },
   {
    "id": "vmg_b_deeper",
-   "name": "1080P · DEEPER",
+   "name": "DEEPER",
    "channels": [
     {
      "id": "vmgv_c1f5072f18c0e272",
      "name": "Deeper 26 12 24 Jessi Rae And Little Dragon The Other Woman -",
      "sources": [
       {
+       "url": "c115:d0zjb311rhsizxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:c1f5072f18c0e272b1c714d757a650350bd5ec87",
        "verified": true,
        "label": "磁力 · 1080P · 做种 15"
       }
      ],
-     "note": "DEEPER · 2026-12-24 · 1080P · 3.74 GB · 做种 15",
+     "note": "DEEPER · 2026-12-24 · 1080P · 3.74 GB · 做种 15 · 115 原档 直链（7.58 GB）",
      "cover": "bundle:off_deeper-2026-12-24.jpg"
     },
     {
@@ -7329,12 +7819,17 @@
      "name": "Deeper 26 12 10 Angel Youngs -",
      "sources": [
       {
+       "url": "c115:evoiibmmz6954zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:06da46d99b56cfbd13cfa0136ae67b3f2c7a2931",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "DEEPER · 2026-12-10 · 1080P · 2.80 GB · 做种 6",
+     "note": "DEEPER · 2026-12-10 · 1080P · 2.80 GB · 做种 6 · 115 原档 直链（0.00 GB）",
      "cover": "bundle:off_deeper-2026-12-10.jpg"
     },
     {
@@ -7355,12 +7850,17 @@
      "name": "Deeper 26 11 26 Violet Myers And Melztube -",
      "sources": [
       {
+       "url": "c115:aymjrwmz3hnj0hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ecc3a5ad99871bf9c0b5c01e3dba3a4872f94e02",
        "verified": true,
        "label": "磁力 · 1080P · 做种 128"
       }
      ],
-     "note": "DEEPER · 2026-11-26 · 1080P · 3.75 GB · 做种 128",
+     "note": "DEEPER · 2026-11-26 · 1080P · 3.75 GB · 做种 128 · 115 4K 直链（3.06 GB）",
      "cover": "bundle:off_deeper-2026-11-26.jpg"
     },
     {
@@ -7368,12 +7868,17 @@
      "name": "Deeper 26 11 19 Liz Jordan -",
      "sources": [
       {
+       "url": "c115:ay90rmeyyxpcshj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:b8d6dd084d694258067ee3bc9f87e8fa40988755",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-11-19 · 1080P · 2.56 GB · 做种 5",
+     "note": "DEEPER · 2026-11-19 · 1080P · 2.56 GB · 做种 5 · 115 原档 直链（5.18 GB）",
      "cover": "bundle:off_deeper-2026-11-19.jpg"
     },
     {
@@ -7381,12 +7886,17 @@
      "name": "Deeper 26 11 12 Isa Bella -",
      "sources": [
       {
+       "url": "c115:d0lqc15pcfu4exij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:7dac279f853e6a49d03c72b5b2ea84b21b43518e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 19"
       }
      ],
-     "note": "DEEPER · 2026-11-12 · 1080P · 3.30 GB · 做种 19",
+     "note": "DEEPER · 2026-11-12 · 1080P · 3.30 GB · 做种 19 · 115 原档 直链（6.69 GB）",
      "cover": "bundle:off_deeper-2026-11-12.jpg"
     },
     {
@@ -7394,12 +7904,17 @@
      "name": "Deeper 26 11 05 Hazel Heart -",
      "sources": [
       {
+       "url": "c115:evfqy891p7lgnzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:98a20147e9a90952761a7184b3b96cc9b937e2e3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-11-05 · 1080P · 3.53 GB · 做种 5",
+     "note": "DEEPER · 2026-11-05 · 1080P · 3.53 GB · 做种 5 · 115 原档 直链（7.15 GB）",
      "cover": "bundle:off_deeper-2026-11-05.jpg"
     },
     {
@@ -7407,12 +7922,17 @@
      "name": "Deeper 26 10 29 Octavia Red -",
      "sources": [
       {
+       "url": "c115:evfq2ejx3hxvxzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:a955dbd71cb30b500078daa0b7eefedc1e957936",
        "verified": true,
        "label": "磁力 · 1080P · 做种 64"
       }
      ],
-     "note": "DEEPER · 2026-10-29 · 1080P · 3.31 GB · 做种 64",
+     "note": "DEEPER · 2026-10-29 · 1080P · 3.31 GB · 做种 64 · 115 4K 直链（6.70 GB）",
      "cover": "bundle:off_deeper-2026-10-29.jpg"
     },
     {
@@ -7420,12 +7940,17 @@
      "name": "Deeper 26 10 22 Leana Lovings And Rose Carter -",
      "sources": [
       {
+       "url": "c115:evfqubhyk1mzozs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:11774c0d47db0635f2ec96193cd8e291f65c3f90",
        "verified": true,
        "label": "磁力 · 1080P · 做种 119"
       }
      ],
-     "note": "DEEPER · 2026-10-22 · 1080P · 3.44 GB · 做种 119",
+     "note": "DEEPER · 2026-10-22 · 1080P · 3.44 GB · 做种 119 · 115 4K 直链（6.97 GB）",
      "cover": "bundle:off_deeper-2026-10-22.jpg"
     },
     {
@@ -7433,12 +7958,17 @@
      "name": "Deeper 26 10 15 Iris Leon -",
      "sources": [
       {
+       "url": "c115:ctzhcoafs8ts6dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:3809879539cbca91a98e37acc23cc040c774d493",
        "verified": true,
        "label": "磁力 · 1080P · 做种 35"
       }
      ],
-     "note": "DEEPER · 2026-10-15 · 1080P · 3.10 GB · 做种 35",
+     "note": "DEEPER · 2026-10-15 · 1080P · 3.10 GB · 做种 35 · 115 4K 直链（2.53 GB）",
      "cover": "bundle:off_deeper-2026-10-15.jpg"
     },
     {
@@ -7446,12 +7976,17 @@
      "name": "Deeper 26 10 08 Violet Voss -",
      "sources": [
       {
+       "url": "c115:bfw7da6dtxdp38wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f900205cbef61cf9e0f999d2525f5a92cfaa1723",
        "verified": true,
        "label": "磁力 · 1080P · 做种 23"
       }
      ],
-     "note": "DEEPER · 2026-10-08 · 1080P · 3.36 GB · 做种 23",
+     "note": "DEEPER · 2026-10-08 · 1080P · 3.36 GB · 做种 23 · 115 4K 直链（2.74 GB）",
      "cover": "bundle:off_deeper-2026-10-08.jpg"
     },
     {
@@ -7472,12 +8007,17 @@
      "name": "Deeper 26 09 24 Isa Bella -",
      "sources": [
       {
+       "url": "c115:bflp5wfb8dw808wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:97bcd316d5570b5e867d2b1f0d3232c636bdf873",
        "verified": true,
        "label": "磁力 · 1080P · 做种 27"
       }
      ],
-     "note": "DEEPER · 2026-09-24 · 1080P · 3.27 GB · 做种 27",
+     "note": "DEEPER · 2026-09-24 · 1080P · 3.27 GB · 做种 27 · 115 4K 直链（6.63 GB）",
      "cover": "bundle:off_deeper-2026-09-24.jpg"
     },
     {
@@ -7498,12 +8038,17 @@
      "name": "Deeper 26 09 10 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:bfw7ro6b2gaj98wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:b3dd9a4088c5fcf94bdfce062f07c917f8eead3f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 35"
       }
      ],
-     "note": "DEEPER · 2026-09-10 · 1080P · 4.12 GB · 做种 35",
+     "note": "DEEPER · 2026-09-10 · 1080P · 4.12 GB · 做种 35 · 115 原档 直链（3.27 GB）",
      "cover": "bundle:off_deeper-2026-09-10.jpg"
     },
     {
@@ -7511,12 +8056,17 @@
      "name": "Deeper 26 09 03 Honeybee And Liz Jordan -",
      "sources": [
       {
+       "url": "c115:ctzldjtqmjl32dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:0723b9c883ead6c24bcc353e22c16f87b5b536c5",
        "verified": true,
        "label": "磁力 · 1080P · 做种 27"
       }
      ],
-     "note": "DEEPER · 2026-09-03 · 1080P · 3.08 GB · 做种 27",
+     "note": "DEEPER · 2026-09-03 · 1080P · 3.08 GB · 做种 27 · 115 原档 直链（2.52 GB）",
      "cover": "bundle:off_deeper-2026-09-03.jpg"
     },
     {
@@ -7524,12 +8074,17 @@
      "name": "Deeper 26 08 27 Angela White -",
      "sources": [
       {
+       "url": "c115:bflpag1qkg1fr8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c5f42af6b016d66896605a5cb9fbd0686b9855e6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 61"
       }
      ],
-     "note": "DEEPER · 2026-08-27 · 1080P · 3.67 GB · 做种 61",
+     "note": "DEEPER · 2026-08-27 · 1080P · 3.67 GB · 做种 61 · 115 4K 直链（7.43 GB）",
      "cover": "bundle:off_deeper-2026-08-27.jpg"
     },
     {
@@ -7537,12 +8092,17 @@
      "name": "Deeper 26 08 20 Kenna James -",
      "sources": [
       {
+       "url": "c115:bflp57gq1nkrq8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e0cd916eb072ec9a61bfcd2342c094f6bcbbaa4b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 32"
       }
      ],
-     "note": "DEEPER · 2026-08-20 · 1080P · 3.35 GB · 做种 32",
+     "note": "DEEPER · 2026-08-20 · 1080P · 3.35 GB · 做种 32 · 115 原档 直链（6.78 GB）",
      "cover": "bundle:off_deeper-2026-08-20.jpg"
     },
     {
@@ -7550,12 +8110,17 @@
      "name": "Deeper 26 08 13 Hazel Heart -",
      "sources": [
       {
+       "url": "c115:d0lqchq8lc85qxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:f9f0c27b457b4de2f2a781a06c986bd1b551ce63",
        "verified": true,
        "label": "磁力 · 1080P · 做种 19"
       }
      ],
-     "note": "DEEPER · 2026-08-13 · 1080P · 2.91 GB · 做种 19",
+     "note": "DEEPER · 2026-08-13 · 1080P · 2.91 GB · 做种 19 · 115 原档 直链（5.89 GB）",
      "cover": "bundle:off_deeper-2026-08-13.jpg"
     },
     {
@@ -7563,12 +8128,17 @@
      "name": "Deeper 26 08 06 Violet Myers And Rissa May -",
      "sources": [
       {
+       "url": "c115:ay9sz0hbejmuihj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:4c92f8b310a1d4ca10c114759268d2e7109d28ec",
        "verified": true,
        "label": "磁力 · 1080P · 做种 56"
       }
      ],
-     "note": "DEEPER · 2026-08-06 · 1080P · 3.31 GB · 做种 56",
+     "note": "DEEPER · 2026-08-06 · 1080P · 3.31 GB · 做种 56 · 115 原档 直链（6.71 GB）",
      "cover": "bundle:off_deeper-2026-08-06.jpg"
     },
     {
@@ -7576,12 +8146,17 @@
      "name": "Deeper 26 07 30 Valentina Nappi -",
      "sources": [
       {
+       "url": "c115:ayjqm0vg8k3yrhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:744d58935cd457a28e0d727b235fca876cfeba45",
        "verified": true,
        "label": "磁力 · 1080P · 做种 51"
       }
      ],
-     "note": "DEEPER · 2026-07-30 · 1080P · 2.89 GB · 做种 51",
+     "note": "DEEPER · 2026-07-30 · 1080P · 2.89 GB · 做种 51 · 115 4K 直链（2.36 GB）",
      "cover": "bundle:off_deeper-2026-07-30.jpg"
     },
     {
@@ -7589,12 +8164,17 @@
      "name": "Deeper 26 07 23 Serenity Cox -",
      "sources": [
       {
+       "url": "c115:ay9s3sx3oxefthj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:d12b95b984ea70d25d5094eeee881c9732e1b323",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-07-23 · 1080P · 2.85 GB · 做种 5",
+     "note": "DEEPER · 2026-07-23 · 1080P · 2.85 GB · 做种 5 · 115 原档 直链（5.79 GB）",
      "cover": "bundle:off_deeper-2026-07-23.jpg"
     },
     {
@@ -7615,12 +8195,17 @@
      "name": "Deeper 26 07 09 Rose Carter -",
      "sources": [
       {
+       "url": "c115:ayjqgo9ybj1wuhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ba998305eede4afbb01b3fc338bc4d67a9b98649",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-07-09 · 1080P · 2.85 GB · 做种 5",
+     "note": "DEEPER · 2026-07-09 · 1080P · 2.85 GB · 做种 5 · 115 4K 直链（2.33 GB）",
      "cover": "bundle:off_deeper-2026-07-09.jpg"
     },
     {
@@ -7641,12 +8226,17 @@
      "name": "Deeper 26 06 25 Angel Youngs -",
      "sources": [
       {
+       "url": "c115:ctzl25sr8447wdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:9be07a971ed865cd8d06c9dff7c4f8e5d6d2f6d2",
        "verified": true,
        "label": "磁力 · 1080P · 做种 51"
       }
      ],
-     "note": "DEEPER · 2026-06-25 · 1080P · 2.90 GB · 做种 51",
+     "note": "DEEPER · 2026-06-25 · 1080P · 2.90 GB · 做种 51 · 115 原档 直链（2.37 GB）",
      "cover": "bundle:off_deeper-2026-06-25.jpg"
     },
     {
@@ -7654,12 +8244,17 @@
      "name": "Deeper 26 06 18 Delilah Dagger -",
      "sources": [
       {
+       "url": "c115:ctzlkm8acbca0dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:d0ea37dae1f84b3d1b13eebe56c2f25726b7ec78",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-06-18 · 1080P · 3.08 GB · 做种 5",
+     "note": "DEEPER · 2026-06-18 · 1080P · 3.08 GB · 做种 5 · 115 原档 直链（2.51 GB）",
      "cover": "bundle:off_deeper-2026-06-18.jpg"
     },
     {
@@ -7667,12 +8262,17 @@
      "name": "Deeper 26 06 17 Jewel Diamant Equilibrium Ep 1 -",
      "sources": [
       {
+       "url": "c115:bflp5onh3rld58wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6dec45420ee1af8f9e2af5fad046d16d172fb38f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 63"
       }
      ],
-     "note": "DEEPER · 2026-06-17 · 1080P · 3.59 GB · 做种 63",
+     "note": "DEEPER · 2026-06-17 · 1080P · 3.59 GB · 做种 63 · 115 4K 直链（7.28 GB）",
      "cover": "bundle:fill_6dec45420ee1af8f9e2af5fad046d16d172fb38f.jpg"
     },
     {
@@ -7706,12 +8306,17 @@
      "name": "Deeper 26 05 28 Scarlet Skies -",
      "sources": [
       {
+       "url": "c115:bflpakgmcazfd8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:dc923cf5a914ae5903bd0846554d5f69a85b66b8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 30"
       }
      ],
-     "note": "DEEPER · 2026-05-28 · 1080P · 3.31 GB · 做种 30",
+     "note": "DEEPER · 2026-05-28 · 1080P · 3.31 GB · 做种 30 · 115 4K 直链（6.70 GB）",
      "cover": "bundle:off_deeper-2026-05-28.jpg"
     },
     {
@@ -7732,12 +8337,17 @@
      "name": "Deeper 26 05 14 Ashley Lane And Octavia Red -",
      "sources": [
       {
+       "url": "c115:bfwhm02ogumb98wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:9db0d71f5e608fece98e3026e691cd1d0b825975",
        "verified": true,
        "label": "磁力 · 1080P · 做种 41"
       }
      ],
-     "note": "DEEPER · 2026-05-14 · 1080P · 3.20 GB · 做种 41",
+     "note": "DEEPER · 2026-05-14 · 1080P · 3.20 GB · 做种 41 · 115 4K 直链（2.57 GB）",
      "cover": "bundle:off_deeper-2026-05-14.jpg"
     },
     {
@@ -7758,12 +8368,17 @@
      "name": "Deeper 26 04 30 Nikki Nicole And JoJo Austin -",
      "sources": [
       {
+       "url": "c115:ay9sbvjznnajqhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ad50ba5bbad74fc211ab0ff6960f0f99c536547e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 43"
       }
      ],
-     "note": "DEEPER · 2026-04-30 · 1080P · 3.13 GB · 做种 43",
+     "note": "DEEPER · 2026-04-30 · 1080P · 3.13 GB · 做种 43 · 115 原档 直链（6.34 GB）",
      "cover": "bundle:off_deeper-2026-04-30.jpg"
     },
     {
@@ -7823,12 +8438,17 @@
      "name": "Deeper 26 03 26 Eve Sweet -",
      "sources": [
       {
+       "url": "c115:ct49ndv0upla1dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:92ffcb8383c9c2c3473470be3b4855da3804c5ed",
        "verified": true,
        "label": "磁力 · 1080P · 做种 21"
       }
      ],
-     "note": "DEEPER · 2026-03-26 · 1080P · 2.93 GB · 做种 21",
+     "note": "DEEPER · 2026-03-26 · 1080P · 2.93 GB · 做种 21 · 115 原档 直链（5.94 GB）",
      "cover": "bundle:off_deeper-2026-03-26.jpg"
     },
     {
@@ -7888,12 +8508,17 @@
      "name": "Deeper 26 02 19 Hazel Heart -",
      "sources": [
       {
+       "url": "c115:d0lqcp9pui4ktxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b4e0a5af633d95b286bed0c5e17b2302e1c4c742",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-02-19 · 1080P · 2.97 GB · 做种 5",
+     "note": "DEEPER · 2026-02-19 · 1080P · 2.97 GB · 做种 5 · 115 4K 直链（6.02 GB）",
      "cover": "bundle:off_deeper-2026-02-19.jpg"
     },
     {
@@ -7901,12 +8526,17 @@
      "name": "Deeper 26 02 12 Jewel Diamant -",
      "sources": [
       {
+       "url": "c115:ay9s3yssrnirghj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:32b9276b7091496416ae4f2e4d9956d56ee7e992",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "DEEPER · 2026-02-12 · 1080P · 2.99 GB · 做种 5",
+     "note": "DEEPER · 2026-02-12 · 1080P · 2.99 GB · 做种 5 · 115 4K 直链（6.06 GB）",
      "cover": "bundle:off_deeper-2026-02-12.jpg"
     },
     {
@@ -7914,12 +8544,17 @@
      "name": "Deeper 26 02 05 Valentina Nappi Gal Ritchie And Chanel Camryn -",
      "sources": [
       {
+       "url": "c115:ekxx7sqkygzxhzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:498abe89cd48313db6e19bb8c01c4765f961c166",
        "verified": true,
        "label": "磁力 · 1080P · 做种 19"
       }
      ],
-     "note": "DEEPER · 2026-02-05 · 1080P · 3.02 GB · 做种 19",
+     "note": "DEEPER · 2026-02-05 · 1080P · 3.02 GB · 做种 19 · 115 4K 直链（6.12 GB）",
      "cover": "bundle:off_deeper-2026-02-05.jpg"
     },
     {
@@ -8005,12 +8640,17 @@
      "name": "Deeper 25 12 18 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:ct49n8g39qbeqdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2945a2adafd74430a0d508ed558baa08a561707d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "DEEPER · 2025-12-18 · 1080P · 3.12 GB · 做种 11",
+     "note": "DEEPER · 2025-12-18 · 1080P · 3.12 GB · 做种 11 · 115 4K 直链（6.33 GB）",
      "cover": "bundle:off_deeper-2025-12-18.jpg"
     },
     {
@@ -8057,12 +8697,17 @@
      "name": "Deeper 25 11 20 Eva Angelina Angel Youngs And Rissa May -",
      "sources": [
       {
+       "url": "c115:ay9s3ipey66fzhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:5b36cb32c829570d986c162d289cb49b2f0fa6bf",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "DEEPER · 2025-11-20 · 1080P · 3.05 GB · 做种 6",
+     "note": "DEEPER · 2025-11-20 · 1080P · 3.05 GB · 做种 6 · 115 4K 直链（6.19 GB）",
      "cover": "bundle:off_deeper-2025-11-20.jpg"
     },
     {
@@ -8083,12 +8728,17 @@
      "name": "Deeper 25 11 06 Angie Faith -",
      "sources": [
       {
+       "url": "c115:evfqy7i7v1zpszs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:bc2617840d4eb470631dbcdc74dadec566b271d3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "DEEPER · 2025-11-06 · 1080P · 2.72 GB · 做种 9",
+     "note": "DEEPER · 2025-11-06 · 1080P · 2.72 GB · 做种 9 · 115 原档 直链（5.51 GB）",
      "cover": "bundle:off_deeper-2025-11-06.jpg"
     },
     {
@@ -8161,12 +8811,17 @@
      "name": "Deeper 25 09 25 Vanna Bardot -",
      "sources": [
       {
+       "url": "c115:cgo486vblp7b0dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:cf5147edf3d6161996a9f07111528cdce4809186",
        "verified": true,
        "label": "磁力 · 1080P · 做种 4"
       }
      ],
-     "note": "DEEPER · 2025-09-25 · 1080P · 3.23 GB · 做种 4",
+     "note": "DEEPER · 2025-09-25 · 1080P · 3.23 GB · 做种 4 · 115 4K 直链（6.54 GB）",
      "cover": "bundle:off_deeper-2025-09-25.jpg"
     },
     {
@@ -8174,12 +8829,17 @@
      "name": "Deeper 25 09 18 Rissa May -",
      "sources": [
       {
+       "url": "c115:bfw7dg706q1f18wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:8aeb8f90d0854fd1a26a833c5d29b8464f467071",
        "verified": true,
        "label": "磁力 · 1080P · 做种 1"
       }
      ],
-     "note": "DEEPER · 2025-09-18 · 1080P · 3.50 GB · 做种 1",
+     "note": "DEEPER · 2025-09-18 · 1080P · 3.50 GB · 做种 1 · 115 4K 直链（2.85 GB）",
      "cover": "bundle:off_deeper-2025-09-18.jpg"
     },
     {
@@ -8213,7 +8873,7 @@
   },
   {
    "id": "vmg_b_vixen",
-   "name": "1080P · VIXEN",
+   "name": "VIXEN",
    "channels": [
     {
      "id": "vmgv_36230cb8d6d9ea1a",
@@ -8259,12 +8919,17 @@
      "name": "Vixen 26 12 08 Zofia Dao Beauty Rides Big Dick -",
      "sources": [
       {
+       "url": "c115:d075as855z21hxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c4c7397aef54f16c56098320645316d4c810cc1b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 21"
       }
      ],
-     "note": "VIXEN · 2026-12-08 · 1080P · 4.18 GB · 做种 21",
+     "note": "VIXEN · 2026-12-08 · 1080P · 4.18 GB · 做种 21 · 115 4K 直链（8.46 GB）",
      "cover": "bundle:off_vixen-2026-12-08.jpg"
     },
     {
@@ -8272,12 +8937,17 @@
      "name": "Vixen 26 12 03 Sumiko Smile Beautiful Fresh Face Has A Tight Pussy -",
      "sources": [
       {
+       "url": "c115:aydk67w61pqh3hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:eda217d65e3fa40a21ac5acf683a7d1ef3516b21",
        "verified": true,
        "label": "磁力 · 1080P · 做种 13"
       }
      ],
-     "note": "VIXEN · 2026-12-03 · 1080P · 3.20 GB · 做种 13",
+     "note": "VIXEN · 2026-12-03 · 1080P · 3.20 GB · 做种 13 · 115 4K 直链（2.61 GB）",
      "cover": "bundle:off_vixen-2026-12-03.jpg"
     },
     {
@@ -8285,12 +8955,17 @@
      "name": "Vixen 26 11 28 Lia Lin Tanned Goddess Has A Perfect Body -",
      "sources": [
       {
+       "url": "c115:aymjrt28lxa5rhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f29bc53c3d8af6b1aa7a63856a96a524a9392416",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "VIXEN · 2026-11-28 · 1080P · 3.74 GB · 做种 18",
+     "note": "VIXEN · 2026-11-28 · 1080P · 3.74 GB · 做种 18 · 115 4K 直链（3.04 GB）",
      "cover": "bundle:off_vixen-2026-11-28.jpg"
     },
     {
@@ -8298,12 +8973,17 @@
      "name": "Vixen 26 11 23 Hope Heaven And Stefany Kyler The Angel Anthology -",
      "sources": [
       {
+       "url": "c115:ayjwcs3icp4tyhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1813e136fef898c1557a5a16367b8f6da149c68f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 116"
       }
      ],
-     "note": "VIXEN · 2026-11-23 · 1080P · 4.44 GB · 做种 116",
+     "note": "VIXEN · 2026-11-23 · 1080P · 4.44 GB · 做种 116 · 115 4K 直链（9.00 GB）",
      "cover": "bundle:off_vixen-2026-11-23.jpg"
     },
     {
@@ -8311,12 +8991,17 @@
      "name": "Vixen 26 11 18 Amalia Davis Sexy Wife Services Her Husband -",
      "sources": [
       {
+       "url": "c115:d0lvufx5oie56xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:00c1598f946aaa54cb07303cfddb87eb77f78c78",
        "verified": true,
        "label": "磁力 · 1080P · 做种 80"
       }
      ],
-     "note": "VIXEN · 2026-11-18 · 1080P · 2.73 GB · 做种 80",
+     "note": "VIXEN · 2026-11-18 · 1080P · 2.73 GB · 做种 80 · 115 4K 直链（5.53 GB）",
      "cover": "bundle:off_vixen-2026-11-18.jpg"
     },
     {
@@ -8324,12 +9009,17 @@
      "name": "Vixen 26 11 13 Christy White And Avrora Meey Hotel Vixen Late Checkout -",
      "sources": [
       {
+       "url": "c115:bflp55tnj42i08wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c5c0066240b98fb1706a01ad632ab82521202833",
        "verified": true,
        "label": "磁力 · 1080P · 做种 105"
       }
      ],
-     "note": "VIXEN · 2026-11-13 · 1080P · 4.35 GB · 做种 105",
+     "note": "VIXEN · 2026-11-13 · 1080P · 4.35 GB · 做种 105 · 115 4K 直链（8.81 GB）",
      "cover": "bundle:off_vixen-2026-11-13.jpg"
     },
     {
@@ -8337,12 +9027,17 @@
      "name": "Vixen 26 11 08 Liv Lauren Beauty Rides Cock Outdoors -",
      "sources": [
       {
+       "url": "c115:d0lq6zh7ejle5xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c2e2424b275c3bbf3487c6edf01f6c7973408d2c",
        "verified": true,
        "label": "磁力 · 1080P · 做种 105"
       }
      ],
-     "note": "VIXEN · 2026-11-08 · 1080P · 4.63 GB · 做种 105",
+     "note": "VIXEN · 2026-11-08 · 1080P · 4.63 GB · 做种 105 · 115 4K 直链（9.38 GB）",
      "cover": "bundle:off_vixen-2026-11-08.jpg"
     },
     {
@@ -8350,12 +9045,17 @@
      "name": "Vixen 26 11 03 Melanie Marie Big Tit Cutie Railed -",
      "sources": [
       {
+       "url": "c115:d0lq6jy43o2hyxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:00dde58f853bfc74d1cf1fc1ab4c5e6cb542ea71",
        "verified": true,
        "label": "磁力 · 1080P · 做种 156"
       }
      ],
-     "note": "VIXEN · 2026-11-03 · 1080P · 2.48 GB · 做种 156",
+     "note": "VIXEN · 2026-11-03 · 1080P · 2.48 GB · 做种 156 · 115 原档 直链（5.02 GB）",
      "cover": "bundle:off_vixen-2026-11-03.jpg"
     },
     {
@@ -8363,12 +9063,17 @@
      "name": "Vixen 26 10 29 Jojo Austin Knockout Babe Has A Perfect Pussy -",
      "sources": [
       {
+       "url": "c115:evfq2eeibnyduzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:9147a98907e23277079318882dae2fb67bd866c8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 114"
       }
      ],
-     "note": "VIXEN · 2026-10-29 · 1080P · 2.40 GB · 做种 114",
+     "note": "VIXEN · 2026-10-29 · 1080P · 2.40 GB · 做种 114 · 115 原档 直链（4.86 GB）",
      "cover": "bundle:off_vixen-2026-10-29.jpg"
     },
     {
@@ -8376,12 +9081,17 @@
      "name": "Vixen 26 10 24 Scarlett Alexis Perfect Body Chick Takes It Deep -",
      "sources": [
       {
+       "url": "c115:bflp5s3w47mk08wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:67a6391317d5a9d435b0995c5551ddb776bf49f9",
        "verified": true,
        "label": "磁力 · 1080P · 做种 86"
       }
      ],
-     "note": "VIXEN · 2026-10-24 · 1080P · 2.65 GB · 做种 86",
+     "note": "VIXEN · 2026-10-24 · 1080P · 2.65 GB · 做种 86 · 115 4K 直链（5.38 GB）",
      "cover": "bundle:off_vixen-2026-10-24.jpg"
     },
     {
@@ -8389,12 +9099,17 @@
      "name": "Vixen 26 10 19 Sami Hayes Cheating Cutie Rides Cock -",
      "sources": [
       {
+       "url": "c115:bflp5hfpgoyui8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:23631074a02135525b08093294b94e84f95b3b62",
        "verified": true,
        "label": "磁力 · 1080P · 做种 96"
       }
      ],
-     "note": "VIXEN · 2026-10-19 · 1080P · 3.44 GB · 做种 96",
+     "note": "VIXEN · 2026-10-19 · 1080P · 3.44 GB · 做种 96 · 115 4K 直链（6.97 GB）",
      "cover": "bundle:off_vixen-2026-10-19.jpg"
     },
     {
@@ -8402,12 +9117,17 @@
      "name": "Vixen 26 10 14 Kloe Love Fiesty Babe Bangs Her Boss -",
      "sources": [
       {
+       "url": "c115:ct49nc0nszlz4dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:36b1738439b4779554f77f8f4463b873bba6fc6d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 92"
       }
      ],
-     "note": "VIXEN · 2026-10-14 · 1080P · 2.47 GB · 做种 92",
+     "note": "VIXEN · 2026-10-14 · 1080P · 2.47 GB · 做种 92 · 115 原档 直链（5.00 GB）",
      "cover": "bundle:off_vixen-2026-10-14.jpg"
     },
     {
@@ -8415,12 +9135,17 @@
      "name": "Vixen 26 10 09 Ashby Winter Beautiful Ashby Fucks Him Good -",
      "sources": [
       {
+       "url": "c115:d0lqced8pe92axij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:8cb32f34e93cdd0f17954895fa2c4c89ae41f08f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 74"
       }
      ],
-     "note": "VIXEN · 2026-10-09 · 1080P · 4.29 GB · 做种 74",
+     "note": "VIXEN · 2026-10-09 · 1080P · 4.29 GB · 做种 74 · 115 原档 直链（8.69 GB）",
      "cover": "bundle:off_vixen-2026-10-09.jpg"
     },
     {
@@ -8428,12 +9153,17 @@
      "name": "Vixen 26 10 04 Lexi Lore -",
      "sources": [
       {
+       "url": "c115:ct49g62ujdsuidzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e11cb03002001c2459a5c42604687efa541acad4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 67"
       }
      ],
-     "note": "VIXEN · 2026-10-04 · 1080P · 2.90 GB · 做种 67",
+     "note": "VIXEN · 2026-10-04 · 1080P · 2.90 GB · 做种 67 · 115 原档 直链（5.88 GB）",
      "cover": "bundle:off_vixen-2026-10-04.jpg"
     },
     {
@@ -8441,12 +9171,17 @@
      "name": "Vixen 26 09 29 Haley Spades -",
      "sources": [
       {
+       "url": "c115:evfq2e6fjpczbzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:294d333ed39ae08420f38352c70448e46cb588e6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 37"
       }
      ],
-     "note": "VIXEN · 2026-09-29 · 1080P · 2.75 GB · 做种 37",
+     "note": "VIXEN · 2026-09-29 · 1080P · 2.75 GB · 做种 37 · 115 原档 直链（5.57 GB）",
      "cover": "bundle:off_vixen-2026-09-29.jpg"
     },
     {
@@ -8454,12 +9189,17 @@
      "name": "Vixen 26 09 24 Dolly Orchid And Fibi Euro -",
      "sources": [
       {
+       "url": "c115:evsnm43x2nuvgzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:67f2d78c899373383179d2835beb3f83c9cdad79",
        "verified": true,
        "label": "磁力 · 1080P · 做种 64"
       }
      ],
-     "note": "VIXEN · 2026-09-24 · 1080P · 4.60 GB · 做种 64",
+     "note": "VIXEN · 2026-09-24 · 1080P · 4.60 GB · 做种 64 · 115 4K 直链（3.76 GB）",
      "cover": "bundle:off_vixen-2026-09-24.jpg"
     },
     {
@@ -8467,12 +9207,17 @@
      "name": "Vixen 26 09 19 Clemence Audiard -",
      "sources": [
       {
+       "url": "c115:d0iz8b47bil99xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:9bf66550a920859a671f9307dfb0828a718303d7",
        "verified": true,
        "label": "磁力 · 1080P · 做种 42"
       }
      ],
-     "note": "VIXEN · 2026-09-19 · 1080P · 4.12 GB · 做种 42",
+     "note": "VIXEN · 2026-09-19 · 1080P · 4.12 GB · 做种 42 · 115 4K 直链（3.36 GB）",
      "cover": "bundle:off_vixen-2026-09-19.jpg"
     },
     {
@@ -8480,12 +9225,17 @@
      "name": "Vixen 26 09 14 Jewel Diamant -",
      "sources": [
       {
+       "url": "c115:bflp5n199go8f8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:e2f679d00c29b25262cd493385f5fb0827a0a2b4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 44"
       }
      ],
-     "note": "VIXEN · 2026-09-14 · 1080P · 2.70 GB · 做种 44",
+     "note": "VIXEN · 2026-09-14 · 1080P · 2.70 GB · 做种 44 · 115 4K 直链（5.48 GB）",
      "cover": "bundle:off_vixen-2026-09-14.jpg"
     },
     {
@@ -8493,12 +9243,17 @@
      "name": "Vixen 26 09 09 Rikako Katayama -",
      "sources": [
       {
+       "url": "c115:bfw7rubsa26dj8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d84ee278ea4e3d18769d5fb85755ddc464762ef0",
        "verified": true,
        "label": "磁力 · 1080P · 做种 57"
       }
      ],
-     "note": "VIXEN · 2026-09-09 · 1080P · 3.47 GB · 做种 57",
+     "note": "VIXEN · 2026-09-09 · 1080P · 3.47 GB · 做种 57 · 115 4K 直链（2.82 GB）",
      "cover": "bundle:off_vixen-2026-09-09.jpg"
     },
     {
@@ -8506,12 +9261,17 @@
      "name": "Vixen 26 09 04 Kendra Sunderland And Alina Lopez -",
      "sources": [
       {
+       "url": "c115:d0lq6themgtypxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:905f1a28006b8622cb698ced661f44dd753df2d5",
        "verified": true,
        "label": "磁力 · 1080P · 做种 29"
       }
      ],
-     "note": "VIXEN · 2026-09-04 · 1080P · 2.97 GB · 做种 29",
+     "note": "VIXEN · 2026-09-04 · 1080P · 2.97 GB · 做种 29 · 115 4K 直链（6.01 GB）",
      "cover": "bundle:off_vixen-2026-09-04.jpg"
     },
     {
@@ -8519,12 +9279,17 @@
      "name": "Vixen 26 08 30 Anna Bella -",
      "sources": [
       {
+       "url": "c115:d0iz3vo5fyza3xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:218f1f0b391967e8100668d389364dc4f44d1f5f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 31"
       }
      ],
-     "note": "VIXEN · 2026-08-30 · 1080P · 3.74 GB · 做种 31",
+     "note": "VIXEN · 2026-08-30 · 1080P · 3.74 GB · 做种 31 · 115 原档 直链（1.84 GB）",
      "cover": "bundle:off_vixen-2026-08-30.jpg"
     },
     {
@@ -8532,12 +9297,17 @@
      "name": "Vixen 26 08 25 Nancy Ace -",
      "sources": [
       {
+       "url": "c115:d0in23wask4vmxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:7b44e64bec9e0f61ec9c08c9b608ccb5c7b38621",
        "verified": true,
        "label": "磁力 · 1080P · 做种 27"
       }
      ],
-     "note": "VIXEN · 2026-08-25 · 1080P · 3.77 GB · 做种 27",
+     "note": "VIXEN · 2026-08-25 · 1080P · 3.77 GB · 做种 27 · 115 4K 直链（3.07 GB）",
      "cover": "bundle:off_vixen-2026-08-25.jpg"
     },
     {
@@ -8545,12 +9315,17 @@
      "name": "Vixen 26 08 20 Gal Ritchie -",
      "sources": [
       {
+       "url": "c115:ct49nho9jq1d0dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:0898871e6ed4f5c81a9b4eb1b2e737de977e3ce4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "VIXEN · 2026-08-20 · 1080P · 2.94 GB · 做种 18",
+     "note": "VIXEN · 2026-08-20 · 1080P · 2.94 GB · 做种 18 · 115 原档 直链（5.97 GB）",
      "cover": "bundle:off_vixen-2026-08-20.jpg"
     },
     {
@@ -8558,12 +9333,17 @@
      "name": "Vixen 26 08 15 Della Cate -",
      "sources": [
       {
+       "url": "c115:evs6sri3ye472zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:543b480c9a8a611d1b5c3e1cce9d53c7727e2bce",
        "verified": true,
        "label": "磁力 · 1080P · 做种 25"
       }
      ],
-     "note": "VIXEN · 2026-08-15 · 1080P · 2.77 GB · 做种 25",
+     "note": "VIXEN · 2026-08-15 · 1080P · 2.77 GB · 做种 25 · 115 原档 直链（2.26 GB）",
      "cover": "bundle:off_vixen-2026-08-15.jpg"
     },
     {
@@ -8571,12 +9351,17 @@
      "name": "Vixen 26 08 10 Ella Hughes And Audrey Reid -",
      "sources": [
       {
+       "url": "c115:ctzlx12g0e9zmdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:4e787a6278dced56c5378b4c94ee012278838d14",
        "verified": true,
        "label": "磁力 · 1080P · 做种 129"
       }
      ],
-     "note": "VIXEN · 2026-08-10 · 1080P · 4.39 GB · 做种 129",
+     "note": "VIXEN · 2026-08-10 · 1080P · 4.39 GB · 做种 129 · 115 4K 直链（3.59 GB）",
      "cover": "bundle:off_vixen-2026-08-10.jpg"
     },
     {
@@ -8597,12 +9382,17 @@
      "name": "Vixen 26 07 31 Angela White -",
      "sources": [
       {
+       "url": "c115:evfq2rgaouwaqzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:555559e3bedf8c193f086ce42d23ab9e36159087",
        "verified": true,
        "label": "磁力 · 1080P · 做种 48"
       }
      ],
-     "note": "VIXEN · 2026-07-31 · 1080P · 2.47 GB · 做种 48",
+     "note": "VIXEN · 2026-07-31 · 1080P · 2.47 GB · 做种 48 · 115 4K 直链（5.01 GB）",
      "cover": "bundle:off_vixen-2026-07-31.jpg"
     },
     {
@@ -8610,12 +9400,17 @@
      "name": "Vixen 26 07 26 Josie Rae -",
      "sources": [
       {
+       "url": "c115:bfwhxso75v8t78wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:0e4399312645967680e82bdc9c6e5cc21e4f147d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 25"
       }
      ],
-     "note": "VIXEN · 2026-07-26 · 1080P · 3.66 GB · 做种 25",
+     "note": "VIXEN · 2026-07-26 · 1080P · 3.66 GB · 做种 25 · 115 原档 直链（2.98 GB）",
      "cover": "bundle:off_vixen-2026-07-26.jpg"
     },
     {
@@ -8623,12 +9418,17 @@
      "name": "Vixen 26 07 21 Angie Faith -",
      "sources": [
       {
+       "url": "c115:evfquoe5lak9yzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:d36d7fe3f3fd8db03dc6a927d25fb6799b22586e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 34"
       }
      ],
-     "note": "VIXEN · 2026-07-21 · 1080P · 2.67 GB · 做种 34",
+     "note": "VIXEN · 2026-07-21 · 1080P · 2.67 GB · 做种 34 · 115 原档 直链（5.42 GB）",
      "cover": "bundle:off_vixen-2026-07-21.jpg"
     },
     {
@@ -8649,12 +9449,17 @@
      "name": "Vixen 26 07 11 Isa Bella -",
      "sources": [
       {
+       "url": "c115:ay9s3a5ilpi55hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:bc2550e18c39b490683f322aabba8647ea4fb2a2",
        "verified": true,
        "label": "磁力 · 1080P · 做种 20"
       }
      ],
-     "note": "VIXEN · 2026-07-11 · 1080P · 2.99 GB · 做种 20",
+     "note": "VIXEN · 2026-07-11 · 1080P · 2.99 GB · 做种 20 · 115 4K 直链（6.06 GB）",
      "cover": "bundle:off_vixen-2026-07-11.jpg"
     },
     {
@@ -8675,12 +9480,17 @@
      "name": "Vixen 26 07 01 Jessi Rae And Ashby Winter -",
      "sources": [
       {
+       "url": "c115:e56jbcovj43dxzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ae063a947dafc5f58e338c13e49c21b8a0ab23f7",
        "verified": true,
        "label": "磁力 · 1080P · 做种 60"
       }
      ],
-     "note": "VIXEN · 2026-07-01 · 1080P · 4.15 GB · 做种 60",
+     "note": "VIXEN · 2026-07-01 · 1080P · 4.15 GB · 做种 60 · 115 4K 直链（8.42 GB）",
      "cover": "bundle:off_vixen-2026-07-01.jpg"
     },
     {
@@ -8688,12 +9498,17 @@
      "name": "Vixen 26 06 26 Leana Lovings -",
      "sources": [
       {
+       "url": "c115:ct49nd0dideaedzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ceb17cb6200c75028cf87c7d14ce94ba953c3818",
        "verified": true,
        "label": "磁力 · 1080P · 做种 57"
       }
      ],
-     "note": "VIXEN · 2026-06-26 · 1080P · 3.29 GB · 做种 57",
+     "note": "VIXEN · 2026-06-26 · 1080P · 3.29 GB · 做种 57 · 115 4K 直链（6.67 GB）",
      "cover": "bundle:off_vixen-2026-06-26.jpg"
     },
     {
@@ -8701,12 +9516,17 @@
      "name": "Vixen 26 06 21 Megan Longoria And Avrora Meey -",
      "sources": [
       {
+       "url": "c115:d0lqcfi327r3uxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:17863a026ce719c995851f8672558a9702aa1f30",
        "verified": true,
        "label": "磁力 · 1080P · 做种 58"
       }
      ],
-     "note": "VIXEN · 2026-06-21 · 1080P · 3.38 GB · 做种 58",
+     "note": "VIXEN · 2026-06-21 · 1080P · 3.38 GB · 做种 58 · 115 原档 直链（6.84 GB）",
      "cover": "bundle:off_vixen-2026-06-21.jpg"
     },
     {
@@ -8727,12 +9547,17 @@
      "name": "Vixen 26 06 16 Ava Amira -",
      "sources": [
       {
+       "url": "c115:d0izk4eq2esa7xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:189b7285945bd4f0e60468363c167802806428e7",
        "verified": true,
        "label": "磁力 · 1080P · 做种 30"
       }
      ],
-     "note": "VIXEN · 2026-06-16 · 1080P · 2.92 GB · 做种 30",
+     "note": "VIXEN · 2026-06-16 · 1080P · 2.92 GB · 做种 30 · 115 4K 直链（2.39 GB）",
      "cover": "bundle:off_vixen-2026-06-16.jpg"
     },
     {
@@ -9182,12 +10007,17 @@
      "name": "Vixen 26 04 12 Avrora Meey -",
      "sources": [
       {
+       "url": "c115:bdybx5fe6bj2q8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:01ac005e8749eefc4a351e1d327861261d7df9f4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "VIXEN · 2026-04-12 · 1080P · 4.34 GB · 做种 3",
+     "note": "VIXEN · 2026-04-12 · 1080P · 4.34 GB · 做种 3 · 115 4K 直链（8.79 GB）",
      "cover": "bundle:off_vixen-2026-04-12.jpg"
     },
     {
@@ -9221,12 +10051,17 @@
      "name": "Vixen 26 03 28 Khloe Kapri And Isa Bella -",
      "sources": [
       {
+       "url": "c115:cqowioe6yabondzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:1c38e8672b87726a0e680d8597e0049910a41651",
        "verified": true,
        "label": "磁力 · 1080P · 做种 36"
       }
      ],
-     "note": "VIXEN · 2026-03-28 · 1080P · 3.41 GB · 做种 36",
+     "note": "VIXEN · 2026-03-28 · 1080P · 3.41 GB · 做种 36 · 115 原档 直链（6.91 GB）",
      "cover": "bundle:off_vixen-2026-03-28.jpg"
     },
     {
@@ -9273,12 +10108,17 @@
      "name": "Vixen 26 03 08 Nicole Vaunt -",
      "sources": [
       {
+       "url": "c115:d18kr0al48504xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ceebc88683d121871ddb0b2728fc083f450b8228",
        "verified": true,
        "label": "磁力 · 1080P · 做种 14"
       }
      ],
-     "note": "VIXEN · 2026-03-08 · 1080P · 2.80 GB · 做种 14",
+     "note": "VIXEN · 2026-03-08 · 1080P · 2.80 GB · 做种 14 · 115 原档 直链（0.91 GB）",
      "cover": "bundle:off_vixen-2026-03-08.jpg"
     },
     {
@@ -9325,12 +10165,17 @@
      "name": "Vixen 26 02 16 Meagan Moore -",
      "sources": [
       {
+       "url": "c115:bd1yk82as8m2l8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c597ffc337cb017f4f4d7fa82f5484da89014199",
        "verified": true,
        "label": "磁力 · 1080P · 做种 23"
       }
      ],
-     "note": "VIXEN · 2026-02-16 · 1080P · 3.00 GB · 做种 23",
+     "note": "VIXEN · 2026-02-16 · 1080P · 3.00 GB · 做种 23 · 115 4K 直链（6.07 GB）",
      "cover": "bundle:off_vixen-2026-02-16.jpg"
     },
     {
@@ -9429,12 +10274,17 @@
      "name": "Vixen 21 08 06 Anissa Kate -",
      "sources": [
       {
+       "url": "c115:e9thu7r7nr3o4zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b365e96dfb90b106aa47d3f8ae89ac2e1ad50796",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "VIXEN · 2021-08-06 · 1080P · 3.73 GB · 做种 7",
+     "note": "VIXEN · 2021-08-06 · 1080P · 3.73 GB · 做种 7 · 115 4K 直链（7.57 GB）",
      "cover": "bundle:off_vixen-2021-08-06.jpg"
     },
     {
@@ -9442,12 +10292,17 @@
      "name": "Vixen 21 05 28 Eliza Ibarra -",
      "sources": [
       {
+       "url": "c115:alu9knnilvaqphj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d3ac4b6e387d5844c81f28840d31077618f50971",
        "verified": true,
        "label": "磁力 · 1080P · 做种 34"
       }
      ],
-     "note": "VIXEN · 2021-05-28 · 1080P · 2.79 GB · 做种 34",
+     "note": "VIXEN · 2021-05-28 · 1080P · 2.79 GB · 做种 34 · 115 4K 直链（5.64 GB）",
      "cover": "bundle:off_vixen-2021-05-28.jpg"
     },
     {
@@ -9494,12 +10349,17 @@
      "name": "Vixen 18 11 25 Danni Rivers -KTR",
      "sources": [
       {
+       "url": "c115:abafpzfd070d2hj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:13befe6e6cfe4294625667bb7181116fd2eab18f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 15"
       }
      ],
-     "note": "VIXEN · 2018-11-25 · 1080P · 3.24 GB · 做种 15",
+     "note": "VIXEN · 2018-11-25 · 1080P · 3.24 GB · 做种 15 · 115 原档 直链（0.00 GB）",
      "cover": "bundle:off_vixen-2018-11-25.jpg"
     },
     {
@@ -9520,12 +10380,17 @@
      "name": "Vixen 18 02 13 Kendra Sunderland -KTR",
      "sources": [
       {
+       "url": "c115:e6e2lj8nhdyzpzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:6833c2b570181b179de595b710cef0bd035d93cd",
        "verified": true,
        "label": "磁力 · 1080P · 做种 19"
       }
      ],
-     "note": "VIXEN · 2018-02-13 · 1080P · 3.24 GB · 做种 19",
+     "note": "VIXEN · 2018-02-13 · 1080P · 3.24 GB · 做种 19 · 115 原档 直链（3.24 GB）",
      "cover": "bundle:off_vixen-2018-02-13.jpg"
     },
     {
@@ -9559,12 +10424,17 @@
      "name": "Vixen 17 12 20 Nicole Aniston -KTR",
      "sources": [
       {
+       "url": "c115:e2r5nfe1gil45zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6eb092c8e1833b567bfb32181efd40cc9e2e8596",
        "verified": true,
        "label": "磁力 · 1080P · 做种 23"
       }
      ],
-     "note": "VIXEN · 2017-12-20 · 1080P · 3.41 GB · 做种 23",
+     "note": "VIXEN · 2017-12-20 · 1080P · 3.41 GB · 做种 23 · 115 4K 直链（6.91 GB）",
      "cover": "bundle:off_vixen-2017-12-20.jpg"
     },
     {
@@ -9728,7 +10598,7 @@
   },
   {
    "id": "vmg_b_slayed",
-   "name": "1080P · SLAYED",
+   "name": "SLAYED",
    "channels": [
     {
      "id": "vmgv_7ae67e5ecd38a034",
@@ -9761,12 +10631,17 @@
      "name": "Slayed 26 11 03 Ashley Lane And Jewel Diamant Knockout Babes Passionately Fuck -",
      "sources": [
       {
+       "url": "c115:evfqy1995ko0izs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:de28ad1ca1850a837d7a7de195063844f95d771b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 54"
       }
      ],
-     "note": "SLAYED · 2026-11-03 · 1080P · 3.92 GB · 做种 54",
+     "note": "SLAYED · 2026-11-03 · 1080P · 3.92 GB · 做种 54 · 115 原档 直链（7.94 GB）",
      "cover": "bundle:off_slayed-2026-11-03.jpg"
     },
     {
@@ -9774,12 +10649,17 @@
      "name": "Slayed 26 10 13 Azul Hermosa And Melissa Stratton Naughty Girl On Girl Action -",
      "sources": [
       {
+       "url": "c115:e5ps49dvc8cgezs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:5470d36871dd3d77e63891d76d7e91407e58187f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 52"
       }
      ],
-     "note": "SLAYED · 2026-10-13 · 1080P · 2.84 GB · 做种 52",
+     "note": "SLAYED · 2026-10-13 · 1080P · 2.84 GB · 做种 52 · 115 原档 直链（5.76 GB）",
      "cover": "bundle:off_slayed-2026-10-13.jpg"
     },
     {
@@ -9865,12 +10745,17 @@
      "name": "Slayed 26 05 19 Kelsi Monroe Vanna Bardot Liz Jordan And Olivia Jay -",
      "sources": [
       {
+       "url": "c115:bflp5el5x6tdz8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:0ceb63c4e3cc229595bc1507b72ee79b4e6655fe",
        "verified": true,
        "label": "磁力 · 1080P · 做种 52"
       }
      ],
-     "note": "SLAYED · 2026-05-19 · 1080P · 2.87 GB · 做种 52",
+     "note": "SLAYED · 2026-05-19 · 1080P · 2.87 GB · 做种 52 · 115 原档 直链（5.82 GB）",
      "cover": "bundle:off_slayed-2026-05-19.jpg"
     },
     {
@@ -9904,12 +10789,17 @@
      "name": "Slayed 26 03 17 Gal Ritchie And Theodora Day -",
      "sources": [
       {
+       "url": "c115:bflp5c9dv4okw8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b81fac699cf3c2d9001510e75a197982fef623e6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "SLAYED · 2026-03-17 · 1080P · 2.63 GB · 做种 9",
+     "note": "SLAYED · 2026-03-17 · 1080P · 2.63 GB · 做种 9 · 115 4K 直链（5.33 GB）",
      "cover": "bundle:off_slayed-2026-03-17.jpg"
     },
     {
@@ -9917,12 +10807,17 @@
      "name": "Slayed 26 02 24 Hope Heaven And Vixi Rafi -",
      "sources": [
       {
+       "url": "c115:bflp5sre6wag68wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2f6b528d517ef63bf8e11861b4b725ae4375817e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 41"
       }
      ],
-     "note": "SLAYED · 2026-02-24 · 1080P · 3.48 GB · 做种 41",
+     "note": "SLAYED · 2026-02-24 · 1080P · 3.48 GB · 做种 41 · 115 4K 直链（7.06 GB）",
      "cover": "bundle:off_slayed-2026-02-24.jpg"
     },
     {
@@ -10255,7 +11150,7 @@
   },
   {
    "id": "vmg_b_milfy",
-   "name": "1080P · MILFY",
+   "name": "MILFY",
    "channels": [
     {
      "id": "vmgv_e30f8e68627ce36c",
@@ -10275,12 +11170,17 @@
      "name": "Milfy 26 12 12 Kate Dalia -",
      "sources": [
       {
+       "url": "c115:bf2r0s9flx85h8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:767987d712ea86fc25e65ce196c615919d325c24",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "MILFY · 2026-12-12 · 1080P · 3.03 GB · 做种 5",
+     "note": "MILFY · 2026-12-12 · 1080P · 3.03 GB · 做种 5 · 115 原档 直链（6.14 GB）",
      "cover": "bundle:off_milfy-2026-12-12.jpg"
     },
     {
@@ -10301,12 +11201,17 @@
      "name": "Milfy 26 11 25 Raissa Bellini Cyberdoll And Alura Luxe -",
      "sources": [
       {
+       "url": "c115:evopj33pu70qlzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d2d751a3172a31bd2c708c63b48cf7d9a6a2c1f2",
        "verified": true,
        "label": "磁力 · 1080P · 做种 20"
       }
      ],
-     "note": "MILFY · 2026-11-25 · 1080P · 3.07 GB · 做种 20",
+     "note": "MILFY · 2026-11-25 · 1080P · 3.07 GB · 做种 20 · 115 4K 直链（2.52 GB）",
      "cover": "bundle:off_milfy-2026-11-25.jpg"
     },
     {
@@ -10327,12 +11232,17 @@
      "name": "Milfy 26 11 11 Penny Barber -",
      "sources": [
       {
+       "url": "c115:d02x375awsvn5xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:7d46305760b6ba117260d3e1ddf91bbbd197304f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "MILFY · 2026-11-11 · 1080P · 3.07 GB · 做种 5",
+     "note": "MILFY · 2026-11-11 · 1080P · 3.07 GB · 做种 5 · 115 原档 直链（6.23 GB）",
      "cover": "bundle:off_milfy-2026-11-11.jpg"
     },
     {
@@ -10340,12 +11250,17 @@
      "name": "Milfy 26 11 04 Sarah Harlow -",
      "sources": [
       {
+       "url": "c115:d0lw1zj52ulx8xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6d9ddd4fc261cd44047add9b40bae254303b9902",
        "verified": true,
        "label": "磁力 · 1080P · 做种 23"
       }
      ],
-     "note": "MILFY · 2026-11-04 · 1080P · 2.87 GB · 做种 23",
+     "note": "MILFY · 2026-11-04 · 1080P · 2.87 GB · 做种 23 · 115 4K 直链（5.81 GB）",
      "cover": "bundle:off_milfy-2026-11-04.jpg"
     },
     {
@@ -10353,12 +11268,17 @@
      "name": "Milfy 26 10 28 Armani Black -",
      "sources": [
       {
+       "url": "c115:ct4kshogacvr5dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:dac9a06dabbf44312a0654114a557592568d2539",
        "verified": true,
        "label": "磁力 · 1080P · 做种 57"
       }
      ],
-     "note": "MILFY · 2026-10-28 · 1080P · 2.86 GB · 做种 57",
+     "note": "MILFY · 2026-10-28 · 1080P · 2.86 GB · 做种 57 · 115 4K 直链（5.80 GB）",
      "cover": "bundle:off_milfy-2026-10-28.jpg"
     },
     {
@@ -10366,12 +11286,17 @@
      "name": "Milfy 26 10 21 Elise London -",
      "sources": [
       {
+       "url": "c115:bfljih3xknvgs8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:11371dfcb67295cd8ce4f2c324bec6b0a6c916ac",
        "verified": true,
        "label": "磁力 · 1080P · 做种 29"
       }
      ],
-     "note": "MILFY · 2026-10-21 · 1080P · 3.41 GB · 做种 29",
+     "note": "MILFY · 2026-10-21 · 1080P · 3.41 GB · 做种 29 · 115 4K 直链（6.92 GB）",
      "cover": "bundle:off_milfy-2026-10-21.jpg"
     },
     {
@@ -10379,12 +11304,17 @@
      "name": "Milfy 26 10 14 Hime Marie -",
      "sources": [
       {
+       "url": "c115:ctzhv4flrg2rqdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0e81b51792c35a5fc3169d3f50179b1dbd25f406",
        "verified": true,
        "label": "磁力 · 1080P · 做种 23"
       }
      ],
-     "note": "MILFY · 2026-10-14 · 1080P · 3.32 GB · 做种 23",
+     "note": "MILFY · 2026-10-14 · 1080P · 3.32 GB · 做种 23 · 115 4K 直链（2.71 GB）",
      "cover": "bundle:off_milfy-2026-10-14.jpg"
     },
     {
@@ -10392,12 +11322,17 @@
      "name": "Milfy 26 10 07 Izi Blu -",
      "sources": [
       {
+       "url": "c115:bfw7dmh479a2v8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d28819de80b2bad889a6035b4e9bc532871387a2",
        "verified": true,
        "label": "磁力 · 1080P · 做种 52"
       }
      ],
-     "note": "MILFY · 2026-10-07 · 1080P · 3.06 GB · 做种 52",
+     "note": "MILFY · 2026-10-07 · 1080P · 3.06 GB · 做种 52 · 115 4K 直链（2.50 GB）",
      "cover": "bundle:off_milfy-2026-10-07.jpg"
     },
     {
@@ -10405,12 +11340,17 @@
      "name": "Milfy 26 09 30 Sadie Rose -",
      "sources": [
       {
+       "url": "c115:ayjgy7ihefzdahj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2e42b6fa0cd35c774c6bdaa3bb511ec891ce42e3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 26"
       }
      ],
-     "note": "MILFY · 2026-09-30 · 1080P · 3.19 GB · 做种 26",
+     "note": "MILFY · 2026-09-30 · 1080P · 3.19 GB · 做种 26 · 115 4K 直链（2.60 GB）",
      "cover": "bundle:off_milfy-2026-09-30.jpg"
     },
     {
@@ -10418,12 +11358,17 @@
      "name": "Milfy 26 09 23 Serenity Cox And Eva Angelina -",
      "sources": [
       {
+       "url": "c115:d0izg3ofql5r6xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ca8aed4cc27b877067ee5c47bdba1b900cefbe9b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 45"
       }
      ],
-     "note": "MILFY · 2026-09-23 · 1080P · 2.86 GB · 做种 45",
+     "note": "MILFY · 2026-09-23 · 1080P · 2.86 GB · 做种 45 · 115 4K 直链（2.33 GB）",
      "cover": "bundle:off_milfy-2026-09-23.jpg"
     },
     {
@@ -10431,12 +11376,17 @@
      "name": "Milfy 26 09 16 Koda Monroe -",
      "sources": [
       {
+       "url": "c115:ayjgxxo1znf3ohj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:fbd33024bdc318e14e4f34b6e35b3e4cc1b69f4a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 32"
       }
      ],
-     "note": "MILFY · 2026-09-16 · 1080P · 3.21 GB · 做种 32",
+     "note": "MILFY · 2026-09-16 · 1080P · 3.21 GB · 做种 32 · 115 4K 直链（2.62 GB）",
      "cover": "bundle:off_milfy-2026-09-16.jpg"
     },
     {
@@ -10457,12 +11407,17 @@
      "name": "Milfy 26 09 02 Anissa Kate Big Tit MILF BBC Anal -",
      "sources": [
       {
+       "url": "c115:evfqyuxyabgm3zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:90fd9ea18ee7fbdd160c1f4015d0ba37f169029c",
        "verified": true,
        "label": "磁力 · 1080P · 做种 145"
       }
      ],
-     "note": "MILFY · 2026-09-02 · 1080P · 2.79 GB · 做种 145",
+     "note": "MILFY · 2026-09-02 · 1080P · 2.79 GB · 做种 145 · 115 4K 直链（5.65 GB）",
      "cover": "bundle:off_milfy-2026-09-02.jpg"
     },
     {
@@ -10470,12 +11425,17 @@
      "name": "Milfy 26 08 26 Millie Morgan And Sky Wonderland -",
      "sources": [
       {
+       "url": "c115:ctzlmrck0vnp7dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:737996939caab8c85c936147746b2879fe6d619c",
        "verified": true,
        "label": "磁力 · 1080P · 做种 45"
       }
      ],
-     "note": "MILFY · 2026-08-26 · 1080P · 3.22 GB · 做种 45",
+     "note": "MILFY · 2026-08-26 · 1080P · 3.22 GB · 做种 45 · 115 4K 直链（2.63 GB）",
      "cover": "bundle:off_milfy-2026-08-26.jpg"
     },
     {
@@ -10496,12 +11456,17 @@
      "name": "Milfy 26 08 12 Serenity Cox -",
      "sources": [
       {
+       "url": "c115:d0lqc001e9qcrxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:367830e7a1a682601046db0c1237d1b71f123031",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2026-08-12 · 1080P · 2.84 GB · 做种 6",
+     "note": "MILFY · 2026-08-12 · 1080P · 2.84 GB · 做种 6 · 115 原档 直链（5.76 GB）",
      "cover": "bundle:off_milfy-2026-08-12.jpg"
     },
     {
@@ -10522,12 +11487,17 @@
      "name": "Milfy 26 07 29 Catherine Knight -",
      "sources": [
       {
+       "url": "c115:ayjqm3rxj03nrhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2715fe3391a5e431c562844364c4179650219348",
        "verified": true,
        "label": "磁力 · 1080P · 做种 8"
       }
      ],
-     "note": "MILFY · 2026-07-29 · 1080P · 2.79 GB · 做种 8",
+     "note": "MILFY · 2026-07-29 · 1080P · 2.79 GB · 做种 8 · 115 4K 直链（2.28 GB）",
      "cover": "bundle:off_milfy-2026-07-29.jpg"
     },
     {
@@ -10587,12 +11557,17 @@
      "name": "Milfy 26 06 24 Lexi Luna Krystal Sparks Sexy Married Friends Treat Young Stud -",
      "sources": [
       {
+       "url": "c115:akgtxnjw49h38hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:4bc27207492d25cbf18747ed36e9d9b504b63881",
        "verified": true,
        "label": "磁力 · 1080P · 做种 12"
       }
      ],
-     "note": "MILFY · 2026-06-24 · 1080P · 3.32 GB · 做种 12",
+     "note": "MILFY · 2026-06-24 · 1080P · 3.32 GB · 做种 12 · 115 4K 直链（6.73 GB）",
      "cover": "bundle:off_milfy-2026-06-24.jpg"
     },
     {
@@ -10613,12 +11588,17 @@
      "name": "Milfy 26 06 10 Aderes Quin Big Tit Housewife Loves Anal -",
      "sources": [
       {
+       "url": "c115:bi27yspmfgh7j8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:66424d52c5e66a628829edc13ad62359532c72a6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 33"
       }
      ],
-     "note": "MILFY · 2026-06-10 · 1080P · 3.50 GB · 做种 33",
+     "note": "MILFY · 2026-06-10 · 1080P · 3.50 GB · 做种 33 · 115 4K 直链（7.10 GB）",
      "cover": "bundle:off_milfy-2026-06-10.jpg"
     },
     {
@@ -10626,12 +11606,17 @@
      "name": "Milfy 26 06 03 Anissa Kate Paris Lincoln Sexy MILF Duo Fuck The Room Service Guy -",
      "sources": [
       {
+       "url": "c115:d0lq64u3tnw54xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:52ba9c6d5f4d859270e0cc1a5eea8010abad35f3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "MILFY · 2026-06-03 · 1080P · 2.56 GB · 做种 7",
+     "note": "MILFY · 2026-06-03 · 1080P · 2.56 GB · 做种 7 · 115 4K 直链（5.19 GB）",
      "cover": "bundle:off_milfy-2026-06-03.jpg"
     },
     {
@@ -10652,12 +11637,17 @@
      "name": "Milfy 26 05 20 Phoenix Marie Cory Chase Busty MILFs Phoenix And Cory -",
      "sources": [
       {
+       "url": "c115:ay9szbnmoew4fhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:bb383a22174665ebad9ff17a996699f6c75f1deb",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "MILFY · 2026-05-20 · 1080P · 3.64 GB · 做种 5",
+     "note": "MILFY · 2026-05-20 · 1080P · 3.64 GB · 做种 5 · 115 4K 直链（7.37 GB）",
      "cover": "bundle:off_milfy-2026-05-20.jpg"
     },
     {
@@ -10704,12 +11694,17 @@
      "name": "Milfy 26 04 22 Bree Brooks Chloe Temple Blonde MILF And Eager Cutie Share Studs Cock -",
      "sources": [
       {
+       "url": "c115:ct49gv5plm1d7dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:18446f3b06946de3c564feb94b9ad488d00417a1",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "MILFY · 2026-04-22 · 1080P · 2.83 GB · 做种 5",
+     "note": "MILFY · 2026-04-22 · 1080P · 2.83 GB · 做种 5 · 115 4K 直链（5.74 GB）",
      "cover": "bundle:off_milfy-2026-04-22.jpg"
     },
     {
@@ -10730,12 +11725,17 @@
      "name": "Milfy 26 04 08 Andie Anderson Angie Faith Busty Blonde Babes Andie And Angie Share A Cock ",
      "sources": [
       {
+       "url": "c115:ay9szbz0pr4tshj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:99c3f678cb7fab589e58a837d02dd075bd2759e6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 25"
       }
      ],
-     "note": "MILFY · 2026-04-08 · 1080P · 3.15 GB · 做种 25",
+     "note": "MILFY · 2026-04-08 · 1080P · 3.15 GB · 做种 25 · 115 4K 直链（6.38 GB）",
      "cover": "bundle:off_milfy-2026-04-08.jpg"
     },
     {
@@ -10756,12 +11756,17 @@
      "name": "Milfy 26 03 25 Elizabeth Skylar Insatiable MILF Gets BBC Tag-Teamed -",
      "sources": [
       {
+       "url": "c115:bflpzzcl3qeqf8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:eafb4a8fa31067280eb4e54c1d3e630046513314",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "MILFY · 2026-03-25 · 1080P · 3.20 GB · 做种 3",
+     "note": "MILFY · 2026-03-25 · 1080P · 3.20 GB · 做种 3 · 115 4K 直链（6.48 GB）",
      "cover": "bundle:off_milfy-2026-03-25.jpg"
     },
     {
@@ -10795,12 +11800,17 @@
      "name": "Milfy 26 03 04 Jessi Rae Married Redhead Jessi Trains Her Boy-Toy To Be Obedient -",
      "sources": [
       {
+       "url": "c115:d0lq6aiv25tcyxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:814bd4a6ac3c1b30a11929f9ea37af4db9ccd78d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 20"
       }
      ],
-     "note": "MILFY · 2026-03-04 · 1080P · 2.91 GB · 做种 20",
+     "note": "MILFY · 2026-03-04 · 1080P · 2.91 GB · 做种 20 · 115 原档 直链（5.91 GB）",
      "cover": "bundle:off_milfy-2026-03-04.jpg"
     },
     {
@@ -10821,12 +11831,17 @@
      "name": "Milfy 26 02 18 Kate Dalia Naughty Blonde Married MILF Has Secret Boy Toy -",
      "sources": [
       {
+       "url": "c115:ay9szpmnnvwwkhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:801b606d2f859293ae6e23ebcd066f1a2454647d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 0"
       }
      ],
-     "note": "MILFY · 2026-02-18 · 1080P · 3.17 GB · 做种 0",
+     "note": "MILFY · 2026-02-18 · 1080P · 3.17 GB · 做种 0 · 115 4K 直链（6.42 GB）",
      "cover": "bundle:off_milfy-2026-02-18.jpg"
     },
     {
@@ -10847,12 +11862,17 @@
      "name": "Milfy 26 02 04 Penny Barber Rissa May Seductive MILF Penny Shares A Cock With Rissa -",
      "sources": [
       {
+       "url": "c115:evfqycbpypk5fzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:877fd304678caa1b0baa6e5349c91b3d77fd1abb",
        "verified": true,
        "label": "磁力 · 1080P · 做种 26"
       }
      ],
-     "note": "MILFY · 2026-02-04 · 1080P · 3.16 GB · 做种 26",
+     "note": "MILFY · 2026-02-04 · 1080P · 3.16 GB · 做种 26 · 115 4K 直链（6.41 GB）",
      "cover": "bundle:off_milfy-2026-02-04.jpg"
     },
     {
@@ -10912,12 +11932,17 @@
      "name": "Milfy 25 12 31 Lauren Phillips Married Redhead Lauren Gets DPed -",
      "sources": [
       {
+       "url": "c115:d0lq6aw0skoo2xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:086fecb9a8e425ef48006de90bd2858880184998",
        "verified": true,
        "label": "磁力 · 1080P · 做种 23"
       }
      ],
-     "note": "MILFY · 2025-12-31 · 1080P · 3.20 GB · 做种 23",
+     "note": "MILFY · 2025-12-31 · 1080P · 3.20 GB · 做种 23 · 115 4K 直链（6.49 GB）",
      "cover": "bundle:off_milfy-2025-12-31.jpg"
     },
     {
@@ -10938,12 +11963,17 @@
      "name": "Milfy 25 12 17 Brandi Love Boss Wife Brandi Gets Spit-Roasted -",
      "sources": [
       {
+       "url": "c115:ct49giv2hyuhmdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:4d8e905a69a82f9448943f8c0cc92549570a786d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 28"
       }
      ],
-     "note": "MILFY · 2025-12-17 · 1080P · 3.36 GB · 做种 28",
+     "note": "MILFY · 2025-12-17 · 1080P · 3.36 GB · 做种 28 · 115 4K 直链（6.81 GB）",
      "cover": "bundle:off_milfy-2025-12-17.jpg"
     },
     {
@@ -10977,12 +12007,17 @@
      "name": "Milfy 25 11 26 Anissa Kate French MILF Drains Young Studs Cock -",
      "sources": [
       {
+       "url": "c115:ay9s39tuqeyuuhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:cfbc821ee109ec3b771da944a11f3fca97168d24",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "MILFY · 2025-11-26 · 1080P · 3.09 GB · 做种 7",
+     "note": "MILFY · 2025-11-26 · 1080P · 3.09 GB · 做种 7 · 115 4K 直链（6.26 GB）",
      "cover": "bundle:off_milfy-2025-11-26.jpg"
     },
     {
@@ -10990,12 +12025,17 @@
      "name": "Milfy 25 11 19 Phoenix Marie BBC-Obsessed MILF Phoenix Goes Airtight -",
      "sources": [
       {
+       "url": "c115:ct49nm7q40fewdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:74d62c0305d921abfe12b0c4db403752846d7b28",
        "verified": true,
        "label": "磁力 · 1080P · 做种 2"
       }
      ],
-     "note": "MILFY · 2025-11-19 · 1080P · 3.71 GB · 做种 2",
+     "note": "MILFY · 2025-11-19 · 1080P · 3.71 GB · 做种 2 · 115 4K 直链（7.51 GB）",
      "cover": "bundle:off_milfy-2025-11-19.jpg"
     },
     {
@@ -11003,12 +12043,17 @@
      "name": "Milfy 25 11 12 Paris Lincoln Anal-Loving MILF Gets Her Ass Filled Up -",
      "sources": [
       {
+       "url": "c115:dhy4os7g0ap0xxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:7a97497948457928c3bec937d8928789f574a8b5",
        "verified": true,
        "label": "磁力 · 1080P · 做种 4"
       }
      ],
-     "note": "MILFY · 2025-11-12 · 1080P · 3.29 GB · 做种 4",
+     "note": "MILFY · 2025-11-12 · 1080P · 3.29 GB · 做种 4 · 115 4K 直链（6.66 GB）",
      "cover": "bundle:off_milfy-2025-11-12.jpg"
     },
     {
@@ -11016,12 +12061,17 @@
      "name": "Milfy 25 11 05 Sierra Spunk Married MILF Gets Her Pussy Worked Out -",
      "sources": [
       {
+       "url": "c115:bd8ovk2jq6q9g8wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:2a2ca7d3d5962e67b9f25f6baa736fefc9e1d238",
        "verified": true,
        "label": "磁力 · 1080P · 做种 8"
       }
      ],
-     "note": "MILFY · 2025-11-05 · 1080P · 2.95 GB · 做种 8",
+     "note": "MILFY · 2025-11-05 · 1080P · 2.95 GB · 做种 8 · 115 原档 直链（5.98 GB）",
      "cover": "bundle:off_milfy-2025-11-05.jpg"
     },
     {
@@ -11042,12 +12092,17 @@
      "name": "Milfy 25 10 22 Sophia Locke Cock-Hungry MILF Gets BBC Spit-Roasted -",
      "sources": [
       {
+       "url": "c115:bztnczjah73f68wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:58fa21cdf687b80819a2cdcff8803fd04227e80d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2025-10-22 · 1080P · 3.07 GB · 做种 6",
+     "note": "MILFY · 2025-10-22 · 1080P · 3.07 GB · 做种 6 · 115 4K 直链（6.22 GB）",
      "cover": "bundle:off_milfy-2025-10-22.jpg"
     },
     {
@@ -11055,12 +12110,17 @@
      "name": "Milfy 25 10 15 Gigi Dior Buxom Mom Devours Young Coachs Cock -",
      "sources": [
       {
+       "url": "c115:d682lpno03651xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:3aa3888a06c0f2c4fb806a94e6e3f542065ccd23",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "MILFY · 2025-10-15 · 1080P · 2.88 GB · 做种 3",
+     "note": "MILFY · 2025-10-15 · 1080P · 2.88 GB · 做种 3 · 115 4K 直链（5.83 GB）",
      "cover": "bundle:off_milfy-2025-10-15.jpg"
     },
     {
@@ -11068,12 +12128,17 @@
      "name": "Milfy 25 10 08 Shalina Devine Busty Blonde MILF Gets DPed -",
      "sources": [
       {
+       "url": "c115:eymk2lwfg52qszs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1775b193373af333bf9685dc4bb2cf96ffb8fc90",
        "verified": true,
        "label": "磁力 · 1080P · 做种 4"
       }
      ],
-     "note": "MILFY · 2025-10-08 · 1080P · 3.25 GB · 做种 4",
+     "note": "MILFY · 2025-10-08 · 1080P · 3.25 GB · 做种 4 · 115 4K 直链（6.58 GB）",
      "cover": "bundle:off_milfy-2025-10-08.jpg"
     },
     {
@@ -11081,12 +12146,17 @@
      "name": "Milfy 25 10 01 Aviana Violet MILF-Next-Door Fucks Younger Peeping Neighbor -",
      "sources": [
       {
+       "url": "c115:az6gxb7sx7dn5hj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:cc36cdc0a53dcc31660a3dabd5efae4f99e203a7",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2025-10-01 · 1080P · 3.13 GB · 做种 6",
+     "note": "MILFY · 2025-10-01 · 1080P · 3.13 GB · 做种 6 · 115 原档 直链（6.34 GB）",
      "cover": "bundle:off_milfy-2025-10-01.jpg"
     },
     {
@@ -11120,12 +12190,17 @@
      "name": "Milfy 25 09 10 Cory Chase Fit MILF Cory Gets DPed -",
      "sources": [
       {
+       "url": "c115:bflp5lzypeujn8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0ac65af7e739e6fe1bac0ed20a3f2fb5f68bcf59",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "MILFY · 2025-09-10 · 1080P · 3.48 GB · 做种 5",
+     "note": "MILFY · 2025-09-10 · 1080P · 3.48 GB · 做种 5 · 115 4K 直链（7.05 GB）",
      "cover": "bundle:off_milfy-2025-09-10.jpg"
     },
     {
@@ -11146,12 +12221,17 @@
      "name": "Milfy 25 08 27 Ainslee Phoenix Marie MILFs Phoenix And Ainslee Show Pool Boy How To Fuck -",
      "sources": [
       {
+       "url": "c115:ay9s39odo9gfjhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0a503121e6d0d380af5000ef03a30fb818e895f4",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "MILFY · 2025-08-27 · 1080P · 3.25 GB · 做种 3",
+     "note": "MILFY · 2025-08-27 · 1080P · 3.25 GB · 做种 3 · 115 4K 直链（6.59 GB）",
      "cover": "bundle:off_milfy-2025-08-27.jpg"
     },
     {
@@ -11159,12 +12239,17 @@
      "name": "Milfy 25 08 20 Bunny Madison Anal-Crazy Blonde MILF Gets Stretched Out -",
      "sources": [
       {
+       "url": "c115:cgwdsci3hpa2udzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f798f6b4b20ec650618007420a1a3d0214300386",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "MILFY · 2025-08-20 · 1080P · 3.34 GB · 做种 11",
+     "note": "MILFY · 2025-08-20 · 1080P · 3.34 GB · 做种 11 · 115 4K 直链（6.76 GB）",
      "cover": "bundle:off_milfy-2025-08-20.jpg"
     },
     {
@@ -11172,12 +12257,17 @@
      "name": "Milfy 25 08 13 Penny Barber Cock-Hungry MILF Penny Goes Airtight In Gangbang -",
      "sources": [
       {
+       "url": "c115:evfquf0fwazs4zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:041738fe04c31a4804b2f43b7b8e1dba6b037d27",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "MILFY · 2025-08-13 · 1080P · 3.50 GB · 做种 9",
+     "note": "MILFY · 2025-08-13 · 1080P · 3.50 GB · 做种 9 · 115 4K 直链（7.09 GB）",
      "cover": "bundle:off_milfy-2025-08-13.jpg"
     },
     {
@@ -11185,12 +12275,17 @@
      "name": "Milfy 25 08 06 Molly Manning Curvy Redheaded MILF Fucks Young Groom -",
      "sources": [
       {
+       "url": "c115:eyx9y554110w8zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0dd5b40bc63ff5af80e35206d0fdfc06a475a461",
        "verified": true,
        "label": "磁力 · 1080P · 做种 2"
       }
      ],
-     "note": "MILFY · 2025-08-06 · 1080P · 2.79 GB · 做种 2",
+     "note": "MILFY · 2025-08-06 · 1080P · 2.79 GB · 做种 2 · 115 4K 直链（5.66 GB）",
      "cover": "bundle:off_milfy-2025-08-06.jpg"
     },
     {
@@ -11211,12 +12306,17 @@
      "name": "Milfy 25 07 23 Nickey Huntsman Naughty Blonde Doctor Rides Young Patients BBC -",
      "sources": [
       {
+       "url": "c115:ey84se8aeiw8rzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:82dbfa4e41f9f08d1204ff815024b887141dd0ad",
        "verified": true,
        "label": "磁力 · 1080P · 做种 4"
       }
      ],
-     "note": "MILFY · 2025-07-23 · 1080P · 2.98 GB · 做种 4",
+     "note": "MILFY · 2025-07-23 · 1080P · 2.98 GB · 做种 4 · 115 4K 直链（6.05 GB）",
      "cover": "bundle:off_milfy-2025-07-23.jpg"
     },
     {
@@ -11224,12 +12324,17 @@
      "name": "Milfy 25 07 16 Sandy Love Curvy MILF Is BBC Obsessed -",
      "sources": [
       {
+       "url": "c115:d6bxkqbc5leddxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c8f0cafce7f57206e8b2faa1a9f606769d587811",
        "verified": true,
        "label": "磁力 · 1080P · 做种 1"
       }
      ],
-     "note": "MILFY · 2025-07-16 · 1080P · 3.12 GB · 做种 1",
+     "note": "MILFY · 2025-07-16 · 1080P · 3.12 GB · 做种 1 · 115 4K 直链（6.32 GB）",
      "cover": "bundle:off_milfy-2025-07-16.jpg"
     },
     {
@@ -11276,12 +12381,17 @@
      "name": "Milfy 25 06 18 Laura Bentley Blonde MILF Cant Resist Pool Boys Cock -",
      "sources": [
       {
+       "url": "c115:eyox7qxsg0l80zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:b09b621388a4b9288853fb4718837405e9ad9fb3",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2025-06-18 · 1080P · 3.19 GB · 做种 6",
+     "note": "MILFY · 2025-06-18 · 1080P · 3.19 GB · 做种 6 · 115 原档 直链（6.47 GB）",
      "cover": "bundle:off_milfy-2025-06-18.jpg"
     },
     {
@@ -11315,12 +12425,17 @@
      "name": "Milfy 25 05 28 Cory Chase Sarah Jessie Dream Therapy -",
      "sources": [
       {
+       "url": "c115:evfqus4gmbondzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ae002795b68e9bd4cd96801a0323ce7768dc1461",
        "verified": true,
        "label": "磁力 · 1080P · 做种 2"
       }
      ],
-     "note": "MILFY · 2025-05-28 · 1080P · 3.17 GB · 做种 2",
+     "note": "MILFY · 2025-05-28 · 1080P · 3.17 GB · 做种 2 · 115 4K 直链（6.42 GB）",
      "cover": "bundle:off_milfy-2025-05-28.jpg"
     },
     {
@@ -11380,12 +12495,17 @@
      "name": "Milfy 25 04 23 Taylor Trophy Wife Gets Caught Cheating -",
      "sources": [
       {
+       "url": "c115:dhkcxc36olah5xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:5056e9b339f925cbd4022b57854f11c3f14beceb",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2025-04-23 · 1080P · 2.91 GB · 做种 6",
+     "note": "MILFY · 2025-04-23 · 1080P · 2.91 GB · 做种 6 · 115 原档 直链（5.91 GB）",
      "cover": "bundle:off_milfy-2025-04-23.jpg"
     },
     {
@@ -11445,12 +12565,17 @@
      "name": "Milfy 25 03 19 Silvia Saige Cock-Thirsty MILF Takes Care Of Young Studs BBC -",
      "sources": [
       {
+       "url": "c115:eu59m6r7sora4zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:15086cb3fcc00114d30454a8912a31ce2273f5f2",
        "verified": true,
        "label": "磁力 · 1080P · 做种 2"
       }
      ],
-     "note": "MILFY · 2025-03-19 · 1080P · 2.88 GB · 做种 2",
+     "note": "MILFY · 2025-03-19 · 1080P · 2.88 GB · 做种 2 · 115 原档 直链（5.84 GB）",
      "cover": "bundle:off_milfy-2025-03-19.jpg"
     },
     {
@@ -11458,12 +12583,17 @@
      "name": "Milfy 25 03 12 Desiree Dulce BBC-Hungry Blonde MILF Ditches Hubby -",
      "sources": [
       {
+       "url": "c115:azlpcvs9dp5pehj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:a7ed991426bbde97cb21be1ace24d573cb2308ec",
        "verified": true,
        "label": "磁力 · 1080P · 做种 1"
       }
      ],
-     "note": "MILFY · 2025-03-12 · 1080P · 3.30 GB · 做种 1",
+     "note": "MILFY · 2025-03-12 · 1080P · 3.30 GB · 做种 1 · 115 原档 直链（6.69 GB）",
      "cover": "bundle:off_milfy-2025-03-12.jpg"
     },
     {
@@ -11497,12 +12627,17 @@
      "name": "Milfy 25 02 19 Zoe Grey Cock Thirsty Redhead Lusts After Young Stud -",
      "sources": [
       {
+       "url": "c115:cgafzl9tu19tcdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:1e54d377c6e41d27ece78ba6699a481dc03a860e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 1"
       }
      ],
-     "note": "MILFY · 2025-02-19 · 1080P · 2.91 GB · 做种 1",
+     "note": "MILFY · 2025-02-19 · 1080P · 2.91 GB · 做种 1 · 115 原档 直链（5.90 GB）",
      "cover": "bundle:off_milfy-2025-02-19.jpg"
     },
     {
@@ -11510,12 +12645,17 @@
      "name": "Milfy 25 02 12 Lauren Phillips Ashley Alexander Curvy MILF Lauren And Ashley Devour His BB",
      "sources": [
       {
+       "url": "c115:bflp5sdkdmu258wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:9fb157e3be19eda69863df260ee24312f594ef4f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "MILFY · 2025-02-12 · 1080P · 3.07 GB · 做种 9",
+     "note": "MILFY · 2025-02-12 · 1080P · 3.07 GB · 做种 9 · 115 4K 直链（6.22 GB）",
      "cover": "bundle:off_milfy-2025-02-12.jpg"
     },
     {
@@ -11523,12 +12663,17 @@
      "name": "Milfy 25 02 05 Phoenix Marie Rachael Cavalli Tanya Tate MILF Trio Share A BBC -",
      "sources": [
       {
+       "url": "c115:ay9s3f6st79jphj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:15b360b50a3bb8aa97e735ee8aef873727d54666",
        "verified": true,
        "label": "磁力 · 1080P · 做种 10"
       }
      ],
-     "note": "MILFY · 2025-02-05 · 1080P · 2.86 GB · 做种 10",
+     "note": "MILFY · 2025-02-05 · 1080P · 2.86 GB · 做种 10 · 115 4K 直链（5.80 GB）",
      "cover": "bundle:off_milfy-2025-02-05.jpg"
     },
     {
@@ -11653,12 +12798,17 @@
      "name": "Milfy 24 11 27 Brandi Love Reagan Foxx Hotwife Brandi And Bestie Reagan Share A Secret BBC",
      "sources": [
       {
+       "url": "c115:d0lq6zu0nmwe4xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b585a01f44136c41eb28abf1f138c5c3ac2ed191",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "MILFY · 2024-11-27 · 1080P · 3.31 GB · 做种 3",
+     "note": "MILFY · 2024-11-27 · 1080P · 3.31 GB · 做种 3 · 115 4K 直链（6.72 GB）",
      "cover": "bundle:off_milfy-2024-11-27.jpg"
     },
     {
@@ -11705,12 +12855,17 @@
      "name": "Milfy 24 10 30 Penny Barber Domme Mommy Penny Barber Punishes Boy Toy While Hubbys At Work",
      "sources": [
       {
+       "url": "c115:d0lq6wdvv4np1xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:fde03b29bf3c95caf7e07ee757cca0cb6a44c468",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "MILFY · 2024-10-30 · 1080P · 3.14 GB · 做种 9",
+     "note": "MILFY · 2024-10-30 · 1080P · 3.14 GB · 做种 9 · 115 4K 直链（6.37 GB）",
      "cover": "bundle:off_milfy-2024-10-30.jpg"
     },
     {
@@ -11731,12 +12886,17 @@
      "name": "Milfy 24 10 16 Bree Brooks Cock Crazy MILF Bree Shows Stranger The Art Of Zen -",
      "sources": [
       {
+       "url": "c115:ay9szcdhy262yhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:5067a798ccb8f5ae595f6f2bd0ff3af530d40477",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "MILFY · 2024-10-16 · 1080P · 3.28 GB · 做种 5",
+     "note": "MILFY · 2024-10-16 · 1080P · 3.28 GB · 做种 5 · 115 4K 直链（6.64 GB）",
      "cover": "bundle:off_milfy-2024-10-16.jpg"
     },
     {
@@ -11770,12 +12930,17 @@
      "name": "Milfy 24 09 25 Reagan Foxx American MILF The Prologue -",
      "sources": [
       {
+       "url": "c115:ct49gekci61kldzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:81dfc492d01606d803437eabbd3b4a5b45d0ca40",
        "verified": true,
        "label": "磁力 · 1080P · 做种 8"
       }
      ],
-     "note": "MILFY · 2024-09-25 · 1080P · 2.94 GB · 做种 8",
+     "note": "MILFY · 2024-09-25 · 1080P · 2.94 GB · 做种 8 · 115 4K 直链（5.95 GB）",
      "cover": "bundle:off_milfy-2024-09-25.jpg"
     },
     {
@@ -11783,12 +12948,17 @@
      "name": "Milfy 24 09 18 Maitland Ward Phoenix Marie Brandi Love American MILF Episode 5 -",
      "sources": [
       {
+       "url": "c115:d0lq6ko5uw53oxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:842c2d5fcaa50ef7d199067049f4da0dcc8cfdba",
        "verified": true,
        "label": "磁力 · 1080P · 做种 40"
       }
      ],
-     "note": "MILFY · 2024-09-18 · 1080P · 3.86 GB · 做种 40",
+     "note": "MILFY · 2024-09-18 · 1080P · 3.86 GB · 做种 40 · 115 4K 直链（7.82 GB）",
      "cover": "bundle:off_milfy-2024-09-18.jpg"
     },
     {
@@ -11809,12 +12979,17 @@
      "name": "Milfy 24 09 04 Penny Barber Professor Penny Barber Takes Every Inch Of Students BBC -",
      "sources": [
       {
+       "url": "c115:d0lqcag2kszy1xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:cf4b638d53507f77dab57bf2f6d7d84b795476ac",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "MILFY · 2024-09-04 · 1080P · 2.77 GB · 做种 18",
+     "note": "MILFY · 2024-09-04 · 1080P · 2.77 GB · 做种 18 · 115 4K 直链（5.61 GB）",
      "cover": "bundle:off_milfy-2024-09-04.jpg"
     },
     {
@@ -11822,12 +12997,17 @@
      "name": "Milfy 24 08 28 Maitland Ward American MILF Episode 4 -",
      "sources": [
       {
+       "url": "c115:bflp5b8kxsrxt8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d31f4bae34fa04dc0a5f0ab6b8fb9efa1dddcb82",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2024-08-28 · 1080P · 2.97 GB · 做种 6",
+     "note": "MILFY · 2024-08-28 · 1080P · 2.97 GB · 做种 6 · 115 4K 直链（6.02 GB）",
      "cover": "bundle:off_milfy-2024-08-28.jpg"
     },
     {
@@ -11835,12 +13015,17 @@
      "name": "Milfy 24 08 21 Brandi Love American MILF Episode 3 -",
      "sources": [
       {
+       "url": "c115:ay9s32d1f88dmhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f7d828d40457d78defcab78eacbba53abd933d30",
        "verified": true,
        "label": "磁力 · 1080P · 做种 8"
       }
      ],
-     "note": "MILFY · 2024-08-21 · 1080P · 3.38 GB · 做种 8",
+     "note": "MILFY · 2024-08-21 · 1080P · 3.38 GB · 做种 8 · 115 4K 直链（6.86 GB）",
      "cover": "bundle:off_milfy-2024-08-21.jpg"
     },
     {
@@ -11848,12 +13033,17 @@
      "name": "Milfy 24 08 14 Elizabeth Skylar Thirsty Stakeout Cop Elizabeth Seduces Young Agent -",
      "sources": [
       {
+       "url": "c115:cqodx8gu1ri54dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0a727bdb4fb784c580d2a7e8451ffae2f5b23a5a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "MILFY · 2024-08-14 · 1080P · 2.83 GB · 做种 3",
+     "note": "MILFY · 2024-08-14 · 1080P · 2.83 GB · 做种 3 · 115 4K 直链（5.74 GB）",
      "cover": "bundle:off_milfy-2024-08-14.jpg"
     },
     {
@@ -11861,12 +13051,17 @@
      "name": "Milfy 24 08 07 Phoenix Marie Christy Canyon American MILF Episode 2 -",
      "sources": [
       {
+       "url": "c115:d0lqc411mn889xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:9844b151e61dc457d26bade3bb0135852b1736d9",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "MILFY · 2024-08-07 · 1080P · 4.10 GB · 做种 11",
+     "note": "MILFY · 2024-08-07 · 1080P · 4.10 GB · 做种 11 · 115 4K 直链（8.31 GB）",
      "cover": "bundle:off_milfy-2024-08-07.jpg"
     },
     {
@@ -11874,12 +13069,17 @@
      "name": "Milfy 24 07 31 Serenity Cox American MILF Episode 1 -",
      "sources": [
       {
+       "url": "c115:evfqu14crxo70zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:bb8530f201bd94c16c4adaef1382263ead982f3a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "MILFY · 2024-07-31 · 1080P · 3.08 GB · 做种 9",
+     "note": "MILFY · 2024-07-31 · 1080P · 3.08 GB · 做种 9 · 115 4K 直链（6.24 GB）",
      "cover": "bundle:off_milfy-2024-07-31.jpg"
     },
     {
@@ -11900,12 +13100,17 @@
      "name": "Milfy 24 07 17 Christy Canyon Legendary Pornstar Christy Still Crazy For Cock -",
      "sources": [
       {
+       "url": "c115:ay9s3bmisswfohj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:24e06b871f0866b6f1dac5e07fd3a1151c60a5b8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 3"
       }
      ],
-     "note": "MILFY · 2024-07-17 · 1080P · 3.24 GB · 做种 3",
+     "note": "MILFY · 2024-07-17 · 1080P · 3.24 GB · 做种 3 · 115 4K 直链（6.56 GB）",
      "cover": "bundle:off_milfy-2024-07-17.jpg"
     },
     {
@@ -11939,12 +13144,17 @@
      "name": "Milfy 24 06 26 Phoenix Marie BBC Craving Mob Wife Phoenix Gets What She Wants -",
      "sources": [
       {
+       "url": "c115:bflp5aenlmmda8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:afe932f8b0e0424595e4652cb93e515deaaaee3f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 1"
       }
      ],
-     "note": "MILFY · 2024-06-26 · 1080P · 3.27 GB · 做种 1",
+     "note": "MILFY · 2024-06-26 · 1080P · 3.27 GB · 做种 1 · 115 4K 直链（6.62 GB）",
      "cover": "bundle:off_milfy-2024-06-26.jpg"
     },
     {
@@ -11952,12 +13162,17 @@
      "name": "Milfy 24 06 19 Justine Jakobs Fit MILF Justine Fucks Young Stud In His Classic Car -",
      "sources": [
       {
+       "url": "c115:dhg4pwtdxdhkgxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c8f689cacecdc056744e4ebfc92cd68a7d5ba254",
        "verified": true,
        "label": "磁力 · 1080P · 做种 2"
       }
      ],
-     "note": "MILFY · 2024-06-19 · 1080P · 3.01 GB · 做种 2",
+     "note": "MILFY · 2024-06-19 · 1080P · 3.01 GB · 做种 2 · 115 4K 直链（6.09 GB）",
      "cover": "bundle:off_milfy-2024-06-19.jpg"
     },
     {
@@ -11965,12 +13180,17 @@
      "name": "Milfy 24 06 12 Cory Chase Strict Headmistress Gets DPed In Airtight Gangbang -",
      "sources": [
       {
+       "url": "c115:ba2ueouzmvuck8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d4560f12495ed523e75f06905aec4b6cc5e5bb79",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "MILFY · 2024-06-12 · 1080P · 2.99 GB · 做种 11",
+     "note": "MILFY · 2024-06-12 · 1080P · 2.99 GB · 做种 11 · 115 4K 直链（6.07 GB）",
      "cover": "bundle:off_milfy-2024-06-12.jpg"
     },
     {
@@ -11978,12 +13198,17 @@
      "name": "Milfy 24 06 05 Jennifer White Stunner MILF Jennifer Cant Resist Young Actors Cock -",
      "sources": [
       {
+       "url": "c115:e2lruyv62ru2dzs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:6c1c8ab6e59f9837d950ad4b49aaa17f57f4b974",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2024-06-05 · 1080P · 3.17 GB · 做种 6",
+     "note": "MILFY · 2024-06-05 · 1080P · 3.17 GB · 做种 6 · 115 原档 直链（3.17 GB）",
      "cover": "bundle:off_milfy-2024-06-05.jpg"
     },
     {
@@ -11991,12 +13216,17 @@
      "name": "Milfy 24 05 29 Serenity Cox Malena Enjoy It Part 2 -",
      "sources": [
       {
+       "url": "c115:ct49ngaw9vhuxdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:379641459e0cf93aaf46c6a75ac5d5fc5dd5f091",
        "verified": true,
        "label": "磁力 · 1080P · 做种 4"
       }
      ],
-     "note": "MILFY · 2024-05-29 · 1080P · 3.43 GB · 做种 4",
+     "note": "MILFY · 2024-05-29 · 1080P · 3.43 GB · 做种 4 · 115 4K 直链（6.96 GB）",
      "cover": "bundle:off_milfy-2024-05-29.jpg"
     },
     {
@@ -12004,12 +13234,17 @@
      "name": "Milfy 24 05 22 Savannah Bond Thirsty Mom Savannah Goes Airtight In Epic Gangbang -",
      "sources": [
       {
+       "url": "c115:evfquy2ivyioszs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f6da172f4a761ff7751ce7e703c4c1526138060a",
        "verified": true,
        "label": "磁力 · 1080P · 做种 0"
       }
      ],
-     "note": "MILFY · 2024-05-22 · 1080P · 3.14 GB · 做种 0",
+     "note": "MILFY · 2024-05-22 · 1080P · 3.14 GB · 做种 0 · 115 4K 直链（6.37 GB）",
      "cover": "bundle:off_milfy-2024-05-22.jpg"
     },
     {
@@ -12043,12 +13278,17 @@
      "name": "Milfy 24 05 01 Jessie Rogers BBC Hungry Beauty Jessie Shows Off New Lingerie -",
      "sources": [
       {
+       "url": "c115:e2zr297v41978zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:0bc400d684550ec4ccb22bc7e526404424da39f0",
        "verified": true,
        "label": "磁力 · 1080P · 做种 24"
       }
      ],
-     "note": "MILFY · 2024-05-01 · 1080P · 3.30 GB · 做种 24",
+     "note": "MILFY · 2024-05-01 · 1080P · 3.30 GB · 做种 24 · 115 原档 直链（6.68 GB）",
      "cover": "bundle:off_milfy-2024-05-01.jpg"
     },
     {
@@ -12095,12 +13335,17 @@
      "name": "Milfy 24 04 03 Brandi Love Ski Instructor Brandi Teaches Young Stud New Tricks -",
      "sources": [
       {
+       "url": "c115:ct49nsjdlg743dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:61edc9a7bb5beb0e73afbe9fbf0f8799d676d951",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "MILFY · 2024-04-03 · 1080P · 2.82 GB · 做种 7",
+     "note": "MILFY · 2024-04-03 · 1080P · 2.82 GB · 做种 7 · 115 4K 直链（5.72 GB）",
      "cover": "bundle:off_milfy-2024-04-03.jpg"
     },
     {
@@ -12108,12 +13353,17 @@
      "name": "Milfy 24 03 27 Serenity Cox Insatiable Wife Serenity Has Secret Vacay Adventure -",
      "sources": [
       {
+       "url": "c115:ct49gkj9fsffadzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:31469ba4071d5804172de1daf17e860bc7370f37",
        "verified": true,
        "label": "磁力 · 1080P · 做种 46"
       }
      ],
-     "note": "MILFY · 2024-03-27 · 1080P · 2.81 GB · 做种 46",
+     "note": "MILFY · 2024-03-27 · 1080P · 2.81 GB · 做种 46 · 115 4K 直链（5.70 GB）",
      "cover": "bundle:off_milfy-2024-03-27.jpg"
     },
     {
@@ -12121,12 +13371,17 @@
      "name": "Milfy 24 03 20 Sophia Locke Curvy Mom Sophia Is Tempted By College Kids BBC -",
      "sources": [
       {
+       "url": "c115:dhges1ezkzyfqxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1dcecbd34a2f5e98d8accbb4adc9d8f50b30c83f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "MILFY · 2024-03-20 · 1080P · 3.04 GB · 做种 6",
+     "note": "MILFY · 2024-03-20 · 1080P · 3.04 GB · 做种 6 · 115 4K 直链（6.17 GB）",
      "cover": "bundle:off_milfy-2024-03-20.jpg"
     },
     {
@@ -12160,7 +13415,7 @@
   },
   {
    "id": "vmg_b_wifey",
-   "name": "1080P · WIFEY",
+   "name": "WIFEY",
    "channels": [
     {
      "id": "vmgv_9e1c49ef0bd77111",
@@ -12180,12 +13435,17 @@
      "name": "Wifey 26 12 12 Renee -",
      "sources": [
       {
+       "url": "c115:aym5af0p942flhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e4dd5d8cb8c1fec37acb4fbd4b28b85c421a63bd",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "WIFEY · 2026-12-12 · 1080P · 5.78 GB · 做种 5",
+     "note": "WIFEY · 2026-12-12 · 1080P · 5.78 GB · 做种 5 · 115 原档 直链（11.71 GB）",
      "cover": "bundle:off_wifey-2026-12-12.jpg"
     },
     {
@@ -12258,12 +13518,17 @@
      "name": "Wifey 26 11 14 Holly Berrys And Scott Eager Hotwife Gangbanged -",
      "sources": [
       {
+       "url": "c115:ay98p7oqeqofjhj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:c2311100c62ccf31a9be2a620abf932fd83630bf",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "WIFEY · 2026-11-14 · 1080P · 4.94 GB · 做种 5",
+     "note": "WIFEY · 2026-11-14 · 1080P · 4.94 GB · 做种 5 · 115 原档 直链（10.00 GB）",
      "cover": "bundle:off_wifey-2026-11-14.jpg"
     },
     {
@@ -12284,12 +13549,17 @@
      "name": "Wifey 26 11 07 Yasmina Khan And Brady First Hotwife Experience During Vacation -",
      "sources": [
       {
+       "url": "c115:ayd5ktmlqe4m5hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:0a7d742387fd0e6c19b1853de1b1c0fdf846c238",
        "verified": true,
        "label": "磁力 · 1080P · 做种 59"
       }
      ],
-     "note": "WIFEY · 2026-11-07 · 1080P · 5.45 GB · 做种 59",
+     "note": "WIFEY · 2026-11-07 · 1080P · 5.45 GB · 做种 59 · 115 4K 直链（4.45 GB）",
      "cover": "bundle:off_wifey-2026-11-07.jpg"
     },
     {
@@ -12310,12 +13580,17 @@
      "name": "Wifey 26 10 24 Emily Walters And Andy Gorgeous Blonde Hotwife Gets Handed Off On Vacation ",
      "sources": [
       {
+       "url": "c115:e5pnl7ku23yo4zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:054b8b2959f3df4d4797b44b45e98443141c7cfd",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "WIFEY · 2026-10-24 · 1080P · 6.85 GB · 做种 5",
+     "note": "WIFEY · 2026-10-24 · 1080P · 6.85 GB · 做种 5 · 115 4K 直链（13.87 GB）",
      "cover": "bundle:off_wifey-2026-10-24.jpg"
     },
     {
@@ -12349,12 +13624,17 @@
      "name": "Wifey 26 10 10 Alice Berry And Salvo Tight Hotwife Takes BBC On Vacation -",
      "sources": [
       {
+       "url": "c115:d0izbak7aypdfxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6eea62ace0f361b1aa829e3e63c990f0e0ebcfe8",
        "verified": true,
        "label": "磁力 · 1080P · 做种 34"
       }
      ],
-     "note": "WIFEY · 2026-10-10 · 1080P · 6.30 GB · 做种 34",
+     "note": "WIFEY · 2026-10-10 · 1080P · 6.30 GB · 做种 34 · 115 4K 直链（5.12 GB）",
      "cover": "bundle:off_wifey-2026-10-10.jpg"
     },
     {
@@ -12427,12 +13707,17 @@
      "name": "Wifey 26 09 05 Suzanne Holly -",
      "sources": [
       {
+       "url": "c115:akz8zljh6vg3ghj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:07169b8509634b69e0ec969bea83751c94278d02",
        "verified": true,
        "label": "磁力 · 1080P · 做种 19"
       }
      ],
-     "note": "WIFEY · 2026-09-05 · 1080P · 5.69 GB · 做种 19",
+     "note": "WIFEY · 2026-09-05 · 1080P · 5.69 GB · 做种 19 · 115 4K 直链（11.53 GB）",
      "cover": "bundle:off_wifey-2026-09-05.jpg"
     },
     {
@@ -12596,12 +13881,17 @@
      "name": "Wifey 26 06 27 Savvy Suxx -",
      "sources": [
       {
+       "url": "c115:akgbvu4lu41j4hj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ed8b574b02db7c7e80903965d1e1a4c79c8e7a16",
        "verified": true,
        "label": "磁力 · 1080P · 做种 28"
       }
      ],
-     "note": "WIFEY · 2026-06-27 · 1080P · 5.97 GB · 做种 28",
+     "note": "WIFEY · 2026-06-27 · 1080P · 5.97 GB · 做种 28 · 115 原档 直链（12.11 GB）",
      "cover": "bundle:off_wifey-2026-06-27.jpg"
     },
     {
@@ -12609,12 +13899,17 @@
      "name": "Wifey 26 06 20 Swamp Barbee -",
      "sources": [
       {
+       "url": "c115:d1d9ty9skd4oqxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:5f554bd863c65f2a9a82f5e423d63584cb088b83",
        "verified": true,
        "label": "磁力 · 1080P · 做种 94"
       }
      ],
-     "note": "WIFEY · 2026-06-20 · 1080P · 5.57 GB · 做种 94",
+     "note": "WIFEY · 2026-06-20 · 1080P · 5.57 GB · 做种 94 · 115 原档 直链（11.28 GB）",
      "cover": "bundle:off_wifey-2026-06-20.jpg"
     },
     {
@@ -12778,12 +14073,17 @@
      "name": "Wifey 26 03 21 Tiffani Time -",
      "sources": [
       {
+       "url": "c115:dh0fw0387zb61xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:99ad9a409a69aa5bbb147953e5df6d8d86197e2c",
        "verified": true,
        "label": "磁力 · 1080P · 做种 17"
       }
      ],
-     "note": "WIFEY · 2026-03-21 · 1080P · 5.69 GB · 做种 17",
+     "note": "WIFEY · 2026-03-21 · 1080P · 5.69 GB · 做种 17 · 115 4K 直链（11.54 GB）",
      "cover": "bundle:off_wifey-2026-03-21.jpg"
     },
     {
@@ -12856,12 +14156,17 @@
      "name": "Wifey 26 02 07 Amy Lynne -",
      "sources": [
       {
+       "url": "c115:dhu8r9auywk6uxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:73451c3022f9c6c7e4f51fb51ea1ae265c5d379f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "WIFEY · 2026-02-07 · 1080P · 6.05 GB · 做种 9",
+     "note": "WIFEY · 2026-02-07 · 1080P · 6.05 GB · 做种 9 · 115 4K 直链（12.26 GB）",
      "cover": "bundle:off_wifey-2026-02-07.jpg"
     },
     {
@@ -12895,12 +14200,17 @@
      "name": "Wifey 26 01 17 Alexa Leigh -",
      "sources": [
       {
+       "url": "c115:dhbhudbc3z1q5xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:fd7ff8ab048301152bd86651532a3683f14436da",
        "verified": true,
        "label": "磁力 · 1080P · 做种 42"
       }
      ],
-     "note": "WIFEY · 2026-01-17 · 1080P · 5.60 GB · 做种 42",
+     "note": "WIFEY · 2026-01-17 · 1080P · 5.60 GB · 做种 42 · 115 4K 直链（11.36 GB）",
      "cover": "bundle:off_wifey-2026-01-17.jpg"
     },
     {
@@ -12908,12 +14218,17 @@
      "name": "Wifey 26 01 10 Jezebel Gambino -",
      "sources": [
       {
+       "url": "c115:dhwpvn4tjkms8xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:b4c7037747e35ab1791fb5fe2845896047f7e628",
        "verified": true,
        "label": "磁力 · 1080P · 做种 41"
       }
      ],
-     "note": "WIFEY · 2026-01-10 · 1080P · 8.40 GB · 做种 41",
+     "note": "WIFEY · 2026-01-10 · 1080P · 8.40 GB · 做种 41 · 115 4K 直链（17.02 GB）",
      "cover": "bundle:off_wifey-2026-01-10.jpg"
     },
     {
@@ -12934,12 +14249,17 @@
      "name": "Wifey 25 12 27 Naughty Bonnie -",
      "sources": [
       {
+       "url": "c115:dhzh0c61y6ukbxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6f195589eb7affdeacce8b41a32c8bb9e40693fc",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "WIFEY · 2025-12-27 · 1080P · 6.66 GB · 做种 11",
+     "note": "WIFEY · 2025-12-27 · 1080P · 6.66 GB · 做种 11 · 115 4K 直链（13.49 GB）",
      "cover": "bundle:off_wifey-2025-12-27.jpg"
     },
     {
@@ -12947,12 +14267,17 @@
      "name": "Wifey 25 12 20 Brandi Johnson -",
      "sources": [
       {
+       "url": "c115:cqhz8aaun620qdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:df9bba6b5f68a34d65b0078b61262956af06b5e6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 31"
       }
      ],
-     "note": "WIFEY · 2025-12-20 · 1080P · 5.35 GB · 做种 31",
+     "note": "WIFEY · 2025-12-20 · 1080P · 5.35 GB · 做种 31 · 115 4K 直链（10.84 GB）",
      "cover": "bundle:off_wifey-2025-12-20.jpg"
     },
     {
@@ -12960,12 +14285,17 @@
      "name": "Wifey 25 12 13 Wifey Reunion Hotwives Return For The Ultimate Orgy -",
      "sources": [
       {
+       "url": "c115:bi44witrujikl8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c7fd3340217c2fa7873202c097c8af55017ccdbd",
        "verified": true,
        "label": "磁力 · 1080P · 做种 13"
       }
      ],
-     "note": "WIFEY · 2025-12-13 · 1080P · 7.43 GB · 做种 13",
+     "note": "WIFEY · 2025-12-13 · 1080P · 7.43 GB · 做种 13 · 115 4K 直链（15.06 GB）",
      "cover": "bundle:fill_c7fd3340217c2fa7873202c097c8af55017ccdbd.jpg"
     },
     {
@@ -13025,12 +14355,17 @@
      "name": "Wifey 25 11 08 Cameryn Morie -",
      "sources": [
       {
+       "url": "c115:ekzduqz1588wwzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6efa024967e7aa30678a8ccdffd204000927908b",
        "verified": true,
        "label": "磁力 · 1080P · 做种 0"
       }
      ],
-     "note": "WIFEY · 2025-11-08 · 1080P · 6.34 GB · 做种 0",
+     "note": "WIFEY · 2025-11-08 · 1080P · 6.34 GB · 做种 0 · 115 4K 直链（12.86 GB）",
      "cover": "bundle:off_wifey-2025-11-08.jpg"
     },
     {
@@ -13051,12 +14386,17 @@
      "name": "Wifey 25 10 25 Frenchy -",
      "sources": [
       {
+       "url": "c115:az543pc5plkvphj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2d3758109ec4f299f7241d39f30a8aec812b96bc",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "WIFEY · 2025-10-25 · 1080P · 6.33 GB · 做种 18",
+     "note": "WIFEY · 2025-10-25 · 1080P · 6.33 GB · 做种 18 · 115 4K 直链（12.82 GB）",
      "cover": "bundle:off_wifey-2025-10-25.jpg"
     },
     {
@@ -13103,12 +14443,17 @@
      "name": "Wifey 25 09 27 Callie Carter -",
      "sources": [
       {
+       "url": "c115:d69tccqrnw9nyxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:84a12141ec9e49894687cf44c92fd58bd13c5dca",
        "verified": true,
        "label": "磁力 · 1080P · 做种 10"
       }
      ],
-     "note": "WIFEY · 2025-09-27 · 1080P · 5.94 GB · 做种 10",
+     "note": "WIFEY · 2025-09-27 · 1080P · 5.94 GB · 做种 10 · 115 4K 直链（12.04 GB）",
      "cover": "bundle:off_wifey-2025-09-27.jpg"
     },
     {
@@ -13181,12 +14526,17 @@
      "name": "Wifey 25 08 16 Bree Brooks -",
      "sources": [
       {
+       "url": "c115:ct49n62z6ty7gdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:be71c5e9de21d6714c1278f9d9b915c23256820e",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "WIFEY · 2025-08-16 · 1080P · 6.39 GB · 做种 7",
+     "note": "WIFEY · 2025-08-16 · 1080P · 6.39 GB · 做种 7 · 115 4K 直链（12.94 GB）",
      "cover": "bundle:off_wifey-2025-08-16.jpg"
     },
     {
@@ -13207,12 +14557,17 @@
      "name": "Wifey 25 08 02 Kaci Kennedy -",
      "sources": [
       {
+       "url": "c115:cgy1s9qjp83uhdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:6f4a097f4e3f9d56bc74da4f450421b323c86c7c",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "WIFEY · 2025-08-02 · 1080P · 6.26 GB · 做种 18",
+     "note": "WIFEY · 2025-08-02 · 1080P · 6.26 GB · 做种 18 · 115 原档 直链（12.68 GB）",
      "cover": "bundle:off_wifey-2025-08-02.jpg"
     },
     {
@@ -13220,12 +14575,17 @@
      "name": "Wifey 25 07 26 Zoe Grey -",
      "sources": [
       {
+       "url": "c115:d6kxi0t9jbkqbxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:64380dadad82c67e51f11fbb48d1d06bf7d1b414",
        "verified": true,
        "label": "磁力 · 1080P · 做种 21"
       }
      ],
-     "note": "WIFEY · 2025-07-26 · 1080P · 5.99 GB · 做种 21",
+     "note": "WIFEY · 2025-07-26 · 1080P · 5.99 GB · 做种 21 · 115 4K 直链（12.15 GB）",
      "cover": "bundle:off_wifey-2025-07-26.jpg"
     },
     {
@@ -13233,12 +14593,17 @@
      "name": "Wifey 25 07 19 Misty Addams -",
      "sources": [
       {
+       "url": "c115:cg8vsj9v5e3b5dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c47576b56c16e897f794300ffc8ba1e496b24740",
        "verified": true,
        "label": "磁力 · 1080P · 做种 10"
       }
      ],
-     "note": "WIFEY · 2025-07-19 · 1080P · 5.99 GB · 做种 10",
+     "note": "WIFEY · 2025-07-19 · 1080P · 5.99 GB · 做种 10 · 115 4K 直链（12.14 GB）",
      "cover": "bundle:off_wifey-2025-07-19.jpg"
     },
     {
@@ -13454,12 +14819,17 @@
      "name": "Wifey 25 03 22 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:b5fnypib2xceh8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:3644f8ce4ca9d476bd5835dd93a79aa3dc120b09",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "WIFEY · 2025-03-22 · 1080P · 5.76 GB · 做种 18",
+     "note": "WIFEY · 2025-03-22 · 1080P · 5.76 GB · 做种 18 · 115 4K 直链（11.68 GB）",
      "cover": "bundle:off_wifey-2025-03-22.jpg"
     },
     {
@@ -13539,12 +14909,17 @@
      "name": "Nympho 26 06 29 Melissa Stratton -",
      "sources": [
       {
+       "url": "c115:akqkih5h8ob5yhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:237239269ad60bb6c93ab8b4130f667c83d214a1",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "Melissa Stratton · 2026-06-29 · 1080P · 1.74 GB · 做种 9",
+     "note": "Melissa Stratton · 2026-06-29 · 1080P · 1.74 GB · 做种 9 · 115 4K 直链（7.43 GB）",
      "cover": "bundle:fill_237239269ad60bb6c93ab8b4130f667c83d214a1.jpg"
     },
     {
@@ -13578,12 +14953,17 @@
      "name": "RKPrime 26 06 09 Melissa Stratton Make Me A Sex Tape -",
      "sources": [
       {
+       "url": "c115:d17y6lvedymgoxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:e16419c1fa106fc9dd69670e807c96ff2bd26b57",
        "verified": true,
        "label": "磁力 · 1080P · 做种 15"
       }
      ],
-     "note": "Melissa Stratton · 2026-06-09 · 1080P · 1.60 GB · 做种 15",
+     "note": "Melissa Stratton · 2026-06-09 · 1080P · 1.60 GB · 做种 15 · 115 原档 直链（1.60 GB）",
      "cover": "bundle:fill_e16419c1fa106fc9dd69670e807c96ff2bd26b57.jpg"
     },
     {
@@ -13617,12 +14997,17 @@
      "name": "CaughtFapping 26 04 26 Melissa Stratton -",
      "sources": [
       {
+       "url": "c115:a75iq0psixu2lhj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:6c40771f22b28e86d37ae1ea3459eb434c38cf16",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "Melissa Stratton · 2026-04-26 · 1080P · 614.79 MB · 做种 9",
+     "note": "Melissa Stratton · 2026-04-26 · 1080P · 614.79 MB · 做种 9 · 115 4K 直链（2.51 GB）",
      "cover": "bundle:fill_6c40771f22b28e86d37ae1ea3459eb434c38cf16.jpg"
     },
     {
@@ -13630,12 +15015,17 @@
      "name": "SexAndSubmission 26 04 24 Melissa Stratton -",
      "sources": [
       {
+       "url": "c115:a75falmx65lughj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:4529652d95a85b2db56545516f5346c4e9489921",
        "verified": true,
        "label": "磁力 · 1080P · 做种 19"
       }
      ],
-     "note": "Melissa Stratton · 2026-04-24 · 1080P · 3.65 GB · 做种 19",
+     "note": "Melissa Stratton · 2026-04-24 · 1080P · 3.65 GB · 做种 19 · 115 4K 直链（7.90 GB）",
      "cover": "bundle:fill_4529652d95a85b2db56545516f5346c4e9489921.jpg"
     },
     {
@@ -13669,12 +15059,17 @@
      "name": "EdgedAndBound 26 03 23 Melissa Stratton -",
      "sources": [
       {
+       "url": "c115:bdfzmj2hwzt3y8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:354088f2bf7c5f506beb31f96fe9053d6b5085d6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 0"
       }
      ],
-     "note": "Melissa Stratton · 2026-03-23 · 1080P · 3.61 GB · 做种 0",
+     "note": "Melissa Stratton · 2026-03-23 · 1080P · 3.61 GB · 做种 0 · 115 4K 直链（7.80 GB）",
      "cover": "bundle:fill_354088f2bf7c5f506beb31f96fe9053d6b5085d6.jpg"
     },
     {
@@ -13682,12 +15077,17 @@
      "name": "SweetSinner 26 02 24 Melissa Stratton Playing With My Stepmother -",
      "sources": [
       {
+       "url": "c115:cqvpu2ejfx30idzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:14b2294deb7551dca23f4767c99f99e78c1832bb",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "Melissa Stratton · 2026-02-24 · 1080P · 1.18 GB · 做种 11",
+     "note": "Melissa Stratton · 2026-02-24 · 1080P · 1.18 GB · 做种 11 · 115 原档 直链（1.18 GB）",
      "cover": "bundle:fill_14b2294deb7551dca23f4767c99f99e78c1832bb.jpg"
     },
     {
@@ -13695,12 +15095,17 @@
      "name": "BellesaFilms 25 12 20 Melissa Stratton The Neighbors Son -",
      "sources": [
       {
+       "url": "c115:binod8fga02n08wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2f3e1c9261f5af5e2c6b95e82429d55d9582829f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "Melissa Stratton · 2025-12-20 · 1080P · 803.12 MB · 做种 5",
+     "note": "Melissa Stratton · 2025-12-20 · 1080P · 803.12 MB · 做种 5 · 115 4K 直链（2.81 GB）",
      "cover": "bundle:fill_2f3e1c9261f5af5e2c6b95e82429d55d9582829f.jpg"
     },
     {
@@ -13825,12 +15230,17 @@
      "name": "BellesaHouse 23 06 01 Melissa Stratton Melissa And Alex -",
      "sources": [
       {
+       "url": "c115:csqvkj4y7cr3mdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ef2a92add419165129fcb6b156b51c091c8d6552",
        "verified": true,
        "label": "磁力 · 1080P · 做种 2"
       }
      ],
-     "note": "Melissa Stratton · 2023-06-01 · 1080P · 1.01 GB · 做种 2",
+     "note": "Melissa Stratton · 2023-06-01 · 1080P · 1.01 GB · 做种 2 · 115 4K 直链（3.62 GB）",
      "cover": "bundle:fill_ef2a92add419165129fcb6b156b51c091c8d6552.jpg"
     },
     {
@@ -14027,12 +15437,17 @@
      "name": "MommysBoy 26 08 19 Sophia Locke His Pro-Domme Stepmom -",
      "sources": [
       {
+       "url": "c115:cswkmt2sp5629dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ba97a4c461816d3dd1c0448971e2f49d53909d62",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "Sophia Locke · 2026-08-19 · 1080P · 789.80 MB · 做种 18",
+     "note": "Sophia Locke · 2026-08-19 · 1080P · 789.80 MB · 做种 18 · 115 4K 直链（2.21 GB）",
      "cover": "bundle:fill_ba97a4c461816d3dd1c0448971e2f49d53909d62.jpg"
     },
     {
@@ -14131,12 +15546,17 @@
      "name": "MomDrips 26 06 05 Sophia Locke -",
      "sources": [
       {
+       "url": "c115:cs9pz7qi1bsy0dzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:91bc37af26572473edf4abad51e73edb4019ebda",
        "verified": true,
        "label": "磁力 · 1080P · 做种 16"
       }
      ],
-     "note": "Sophia Locke · 2026-06-05 · 1080P · 858.21 MB · 做种 16",
+     "note": "Sophia Locke · 2026-06-05 · 1080P · 858.21 MB · 做种 16 · 115 4K 直链（4.61 GB）",
      "cover": "bundle:fill_91bc37af26572473edf4abad51e73edb4019ebda.jpg"
     },
     {
@@ -14144,12 +15564,17 @@
      "name": "DrDaddyPOV 26 05 28 Sophia Locke MILF Sucks And Fucks The Doctors Cock -",
      "sources": [
       {
+       "url": "c115:bih756571ctyb8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:c54fb2077e8ff70721b9e63fd5053e9f9a8c9d5c",
        "verified": true,
        "label": "磁力 · 1080P · 做种 10"
       }
      ],
-     "note": "Sophia Locke · 2026-05-28 · 1080P · 1.67 GB · 做种 10",
+     "note": "Sophia Locke · 2026-05-28 · 1080P · 1.67 GB · 做种 10 · 115 4K 直链（4.04 GB）",
      "cover": "bundle:fill_c54fb2077e8ff70721b9e63fd5053e9f9a8c9d5c.jpg"
     },
     {
@@ -14235,12 +15660,17 @@
      "name": "MomsTeachSex 26 03 28 Sophia Locke What Do I Do When Girls Flirt -",
      "sources": [
       {
+       "url": "c115:ekm0ouy0xo4z6zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:d23658e50e00545e981be6923c949d0dd1343944",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "Sophia Locke · 2026-03-28 · 1080P · 1.40 GB · 做种 5",
+     "note": "Sophia Locke · 2026-03-28 · 1080P · 1.40 GB · 做种 5 · 115 4K 直链（2.88 GB）",
      "cover": "bundle:fill_d23658e50e00545e981be6923c949d0dd1343944.jpg"
     },
     {
@@ -14274,12 +15704,17 @@
      "name": "Milfy 25 10 22 Sophia Locke Cock-Hungry MILF Gets BBC Spit-Roasted -",
      "sources": [
       {
+       "url": "c115:bztnczjah73f68wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:58fa21cdf687b80819a2cdcff8803fd04227e80d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "Sophia Locke · 2025-10-22 · 1080P · 3.07 GB · 做种 6",
+     "note": "Sophia Locke · 2025-10-22 · 1080P · 3.07 GB · 做种 6 · 115 4K 直链（6.22 GB）",
      "cover": "bundle:off_milfy-2025-10-22.jpg"
     },
     {
@@ -14300,12 +15735,17 @@
      "name": "Milfy 24 03 20 Sophia Locke Curvy Mom Sophia Is Tempted By College Kids BBC -",
      "sources": [
       {
+       "url": "c115:dhges1ezkzyfqxij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:1dcecbd34a2f5e98d8accbb4adc9d8f50b30c83f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "Sophia Locke · 2024-03-20 · 1080P · 3.04 GB · 做种 6",
+     "note": "Sophia Locke · 2024-03-20 · 1080P · 3.04 GB · 做种 6 · 115 4K 直链（6.17 GB）",
      "cover": "bundle:off_milfy-2024-03-20.jpg"
     },
     {
@@ -14333,12 +15773,17 @@
      "name": "Deeper 26 12 10 Angel Youngs -",
      "sources": [
       {
+       "url": "c115:evoiibmmz6954zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:06da46d99b56cfbd13cfa0136ae67b3f2c7a2931",
        "verified": true,
        "label": "磁力 · 1080P · 做种 6"
       }
      ],
-     "note": "Angel Youngs · 2026-12-10 · 1080P · 2.80 GB · 做种 6",
+     "note": "Angel Youngs · 2026-12-10 · 1080P · 2.80 GB · 做种 6 · 115 原档 直链（0.00 GB）",
      "cover": "bundle:off_deeper-2026-12-10.jpg"
     },
     {
@@ -14437,12 +15882,17 @@
      "name": "Deeper 26 06 25 Angel Youngs -",
      "sources": [
       {
+       "url": "c115:ctzl25sr8447wdzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:9be07a971ed865cd8d06c9dff7c4f8e5d6d2f6d2",
        "verified": true,
        "label": "磁力 · 1080P · 做种 51"
       }
      ],
-     "note": "Angel Youngs · 2026-06-25 · 1080P · 2.90 GB · 做种 51",
+     "note": "Angel Youngs · 2026-06-25 · 1080P · 2.90 GB · 做种 51 · 115 原档 直链（2.37 GB）",
      "cover": "bundle:off_deeper-2026-06-25.jpg"
     },
     {
@@ -14450,12 +15900,17 @@
      "name": "BrazzersExxtra 26 04 20 Angel Youngs Forever Youngs -",
      "sources": [
       {
+       "url": "c115:bdtl7t86h9wuf8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:264189c8f1bff7cf3f92158a1bed9527cbe6f046",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "Angel Youngs · 2026-04-20 · 1080P · 1.93 GB · 做种 11",
+     "note": "Angel Youngs · 2026-04-20 · 1080P · 1.93 GB · 做种 11 · 115 4K 直链（5.95 GB）",
      "cover": "bundle:fill_264189c8f1bff7cf3f92158a1bed9527cbe6f046.jpg"
     },
     {
@@ -14528,12 +15983,17 @@
      "name": "DrDaddyPOV 26 02 27 Angel Youngs Itch Gets Cured With A Special Treatment -",
      "sources": [
       {
+       "url": "c115:e5y34zb3nqi67zs1b",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:1168cc4228bae9c4121bbd8c427b4cba29baecc0",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "Angel Youngs · 2026-02-27 · 1080P · 1.68 GB · 做种 11",
+     "note": "Angel Youngs · 2026-02-27 · 1080P · 1.68 GB · 做种 11 · 115 原档 直链（4.24 GB）",
      "cover": "bundle:fill_1168cc4228bae9c4121bbd8c427b4cba29baecc0.jpg"
     },
     {
@@ -14600,12 +16060,17 @@
      "name": "Tushy 26 11 22 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:bfw9v1jlu0zcc8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:8c3c2ac7c187cb75b3d19a68fd72d943e56459c6",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "Jessi Rae · 2026-11-22 · 1080P · 3.52 GB · 做种 7",
+     "note": "Jessi Rae · 2026-11-22 · 1080P · 3.52 GB · 做种 7 · 115 4K 直链（7.13 GB）",
      "cover": "bundle:off_tushy-2026-11-22.jpg"
     },
     {
@@ -14613,12 +16078,17 @@
      "name": "Deeper 26 09 10 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:bfw7ro6b2gaj98wn2",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:b3dd9a4088c5fcf94bdfce062f07c917f8eead3f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 35"
       }
      ],
-     "note": "Jessi Rae · 2026-09-10 · 1080P · 4.12 GB · 做种 35",
+     "note": "Jessi Rae · 2026-09-10 · 1080P · 4.12 GB · 做种 35 · 115 原档 直链（3.27 GB）",
      "cover": "bundle:off_deeper-2026-09-10.jpg"
     },
     {
@@ -14639,12 +16109,17 @@
      "name": "Milfy 26 03 04 Jessi Rae Married Redhead Jessi Trains Her Boy-Toy To Be Obedient -",
      "sources": [
       {
+       "url": "c115:d0lq6aiv25tcyxij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:814bd4a6ac3c1b30a11929f9ea37af4db9ccd78d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 20"
       }
      ],
-     "note": "Jessi Rae · 2026-03-04 · 1080P · 2.91 GB · 做种 20",
+     "note": "Jessi Rae · 2026-03-04 · 1080P · 2.91 GB · 做种 20 · 115 原档 直链（5.91 GB）",
      "cover": "bundle:off_milfy-2026-03-04.jpg"
     },
     {
@@ -14652,12 +16127,17 @@
      "name": "Blacked 26 02 02 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:ayjqe2vcvfyj6hj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:f03c8d2356514b01a913f1cd2580b67784627d25",
        "verified": true,
        "label": "磁力 · 1080P · 做种 27"
       }
      ],
-     "note": "Jessi Rae · 2026-02-02 · 1080P · 3.44 GB · 做种 27",
+     "note": "Jessi Rae · 2026-02-02 · 1080P · 3.44 GB · 做种 27 · 115 4K 直链（2.83 GB）",
      "cover": "bundle:off_blacked-2026-02-02.jpg"
     },
     {
@@ -14665,12 +16145,17 @@
      "name": "Deeper 25 12 18 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:ct49n8g39qbeqdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:2945a2adafd74430a0d508ed558baa08a561707d",
        "verified": true,
        "label": "磁力 · 1080P · 做种 11"
       }
      ],
-     "note": "Jessi Rae · 2025-12-18 · 1080P · 3.12 GB · 做种 11",
+     "note": "Jessi Rae · 2025-12-18 · 1080P · 3.12 GB · 做种 11 · 115 4K 直链（6.33 GB）",
      "cover": "bundle:off_deeper-2025-12-18.jpg"
     },
     {
@@ -14678,12 +16163,17 @@
      "name": "Wifey 25 03 22 Jessi Rae -",
      "sources": [
       {
+       "url": "c115:b5fnypib2xceh8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:3644f8ce4ca9d476bd5835dd93a79aa3dc120b09",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "Jessi Rae · 2025-03-22 · 1080P · 5.76 GB · 做种 18",
+     "note": "Jessi Rae · 2025-03-22 · 1080P · 5.76 GB · 做种 18 · 115 4K 直链（11.68 GB）",
      "cover": "bundle:off_wifey-2025-03-22.jpg"
     }
    ],
@@ -14724,12 +16214,17 @@
      "name": "ReptyleLabs 26 09 18 Lexi Luna -",
      "sources": [
       {
+       "url": "c115:e5v3xbcrcci1rzs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:7748fafac788303a6fbfc531eb86acbb9738de30",
        "verified": true,
        "label": "磁力 · 1080P · 做种 14"
       }
      ],
-     "note": "Lexi Luna · 2026-09-18 · 1080P · 1.70 GB · 做种 14",
+     "note": "Lexi Luna · 2026-09-18 · 1080P · 1.70 GB · 做种 14 · 115 4K 直链（5.74 GB）",
      "cover": "bundle:fill_7748fafac788303a6fbfc531eb86acbb9738de30.jpg"
     },
     {
@@ -14763,12 +16258,17 @@
      "name": "IntimatePOV 26 04 04 Lexi Luna -",
      "sources": [
       {
+       "url": "c115:biak0sojmhdwy8wn2",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:db87f128091b4daf2746797669128910ae247c03",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "Lexi Luna · 2026-04-04 · 1080P · 894.43 MB · 做种 9",
+     "note": "Lexi Luna · 2026-04-04 · 1080P · 894.43 MB · 做种 9 · 115 4K 直链（11.17 GB）",
      "cover": "bundle:fill_db87f128091b4daf2746797669128910ae247c03.jpg"
     },
     {
@@ -14815,12 +16315,17 @@
      "name": "BellesaFilms 24 06 22 Lexi Luna The Difficult Goodbye -",
      "sources": [
       {
+       "url": "c115:csv1odckz75pfdzcp",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:583fa9c6e0a3b20e9e4d0639191043c3714c7f2f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 7"
       }
      ],
-     "note": "Lexi Luna · 2024-06-22 · 1080P · 781.10 MB · 做种 7",
+     "note": "Lexi Luna · 2024-06-22 · 1080P · 781.10 MB · 做种 7 · 115 4K 直链（2.73 GB）",
      "cover": "bundle:fill_583fa9c6e0a3b20e9e4d0639191043c3714c7f2f.jpg"
     },
     {
@@ -14861,12 +16366,17 @@
      "name": "Wifey 26 06 27 Savvy Suxx -",
      "sources": [
       {
+       "url": "c115:akgbvu4lu41j4hj8m",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:ed8b574b02db7c7e80903965d1e1a4c79c8e7a16",
        "verified": true,
        "label": "磁力 · 1080P · 做种 28"
       }
      ],
-     "note": "Savvy Suxx · 2026-06-27 · 1080P · 5.97 GB · 做种 28",
+     "note": "Savvy Suxx · 2026-06-27 · 1080P · 5.97 GB · 做种 28 · 115 原档 直链（12.11 GB）",
      "cover": "bundle:off_wifey-2026-06-27.jpg"
     },
     {
@@ -15031,12 +16541,17 @@
      "name": "Milfy 26 11 11 Penny Barber -",
      "sources": [
       {
+       "url": "c115:d02x375awsvn5xij7",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:7d46305760b6ba117260d3e1ddf91bbbd197304f",
        "verified": true,
        "label": "磁力 · 1080P · 做种 5"
       }
      ],
-     "note": "Penny Barber · 2026-11-11 · 1080P · 3.07 GB · 做种 5",
+     "note": "Penny Barber · 2026-11-11 · 1080P · 3.07 GB · 做种 5 · 115 原档 直链（6.23 GB）",
      "cover": "bundle:off_milfy-2026-11-11.jpg"
     },
     {
@@ -15083,12 +16598,17 @@
      "name": "FamilyStrokes 26 07 03 Penny Barber -",
      "sources": [
       {
+       "url": "c115:aknmlqcxvd6behj8m",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:ef38af7bba132fa1f1fa556ebd3537360e3b5514",
        "verified": true,
        "label": "磁力 · 1080P · 做种 47"
       }
      ],
-     "note": "Penny Barber · 2026-07-03 · 1080P · 1.51 GB · 做种 47",
+     "note": "Penny Barber · 2026-07-03 · 1080P · 1.51 GB · 做种 47 · 115 4K 直链（5.46 GB）",
      "cover": "bundle:fill_ef38af7bba132fa1f1fa556ebd3537360e3b5514.jpg"
     },
     {
@@ -15148,12 +16668,17 @@
      "name": "AuntJudysXXX 26 02 24 Penny Barber -",
      "sources": [
       {
+       "url": "c115:cqq8vz9bxtfs9dzcp",
+       "verified": true,
+       "label": "115 云盘 · 原档"
+      },
+      {
        "url": "vmg:c544266c7813b05fc680a4a2df6edfd517501a32",
        "verified": true,
        "label": "磁力 · 1080P · 做种 12"
       }
      ],
-     "note": "Penny Barber · 2026-02-24 · 1080P · 1.01 GB · 做种 12",
+     "note": "Penny Barber · 2026-02-24 · 1080P · 1.01 GB · 做种 12 · 115 原档 直链（1.01 GB）",
      "cover": "bundle:fill_c544266c7813b05fc680a4a2df6edfd517501a32.jpg"
     },
     {
@@ -15200,12 +16725,17 @@
      "name": "Milfy 25 08 13 Penny Barber Cock-Hungry MILF Penny Goes Airtight In Gangbang -",
      "sources": [
       {
+       "url": "c115:evfquf0fwazs4zs1b",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:041738fe04c31a4804b2f43b7b8e1dba6b037d27",
        "verified": true,
        "label": "磁力 · 1080P · 做种 9"
       }
      ],
-     "note": "Penny Barber · 2025-08-13 · 1080P · 3.50 GB · 做种 9",
+     "note": "Penny Barber · 2025-08-13 · 1080P · 3.50 GB · 做种 9 · 115 4K 直链（7.09 GB）",
      "cover": "bundle:off_milfy-2025-08-13.jpg"
     },
     {
@@ -15239,12 +16769,17 @@
      "name": "Milfy 24 09 04 Penny Barber Professor Penny Barber Takes Every Inch Of Students BBC -",
      "sources": [
       {
+       "url": "c115:d0lqcag2kszy1xij7",
+       "verified": true,
+       "label": "115 云盘 · 4K"
+      },
+      {
        "url": "vmg:cf4b638d53507f77dab57bf2f6d7d84b795476ac",
        "verified": true,
        "label": "磁力 · 1080P · 做种 18"
       }
      ],
-     "note": "Penny Barber · 2024-09-04 · 1080P · 2.77 GB · 做种 18",
+     "note": "Penny Barber · 2024-09-04 · 1080P · 2.77 GB · 做种 18 · 115 4K 直链（5.61 GB）",
      "cover": "bundle:off_milfy-2024-09-04.jpg"
     },
     {
