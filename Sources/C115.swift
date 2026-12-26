@@ -52,10 +52,25 @@ enum C115 {
                 let origin = (root["origin_file_url"] as? String) ?? ""
                 let video = (root["video_url"] as? String) ?? ""
                 let status = (root["file_status"] as? Int) ?? 0
-                if !origin.isEmpty { out.append(origin) }
+                // **顺序：转码清单在前，原档 CDN 直链退到最后（2026-12-26 实测）。**
+                //
+                // `origin_file_url`（cdnfhnfile.115.com 那种带 `t=/u=/s=/d=` 签名的地址）
+                // 目前对任何请求头组合都回 403：带 Cookie + 115 UA、iPad UA、纯 Chrome、
+                // 不带 Range、加 Origin/Referer、HEAD 全试过，一律 403；真机 15:00 那份日志
+                // 也是「内核直连上游 → HTTP error 403 Forbidden」。把它排第一，等于每次点开
+                // 都先白等一轮 403 再跳下一条。
+                //
+                // **4K 不靠这条原档直链**：115 的转码清单 master 里本身就带
+                // `RESOLUTION=3840x2160` 档（实测 ffprobe 拉出 3840x2160 h264 24fps），
+                // 而 Player 早设了 `hls-bitrate = max`，会直接选最高那档 → 看到的就是 4K。
+                // 所以原档只留作兜底：万一哪天 115 放行了，它自然轮得上。
                 if !video.isEmpty {
                     out.append(video)
-                } else if out.isEmpty, status == 1 {
+                }
+                if !origin.isEmpty {
+                    out.append(origin)
+                }
+                if out.isEmpty, status == 1 {
                     // 还在转码：转码清单这个地址是固定的，先把清单给它，转好就能播
                     if let h = hlsURL(pc) { out.append(h) }
                 }
