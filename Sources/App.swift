@@ -746,6 +746,7 @@ struct SettingsSheet: View {
     @State private var subMsg = ""
     @State private var subRunning = false
     @State private var vmgSvc = Prefs.vmgPlayService
+    @State private var vmgViaNode = Prefs.magnetViaNode
     @State private var vmgTest = ""
     @State private var vmgTesting = false
 
@@ -804,6 +805,20 @@ struct SettingsSheet: View {
                     Text("这一项只在「本机引擎连不上做种的人」时才会用到：填了就走那台机器转流，不填就纯本机播。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
+
+                    Toggle(isOn: $vmgViaNode) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("磁力下载走节点")
+                            Text("默认关。直连时 peer 基本连不上（真机日志：peers=0，40 个地址全断）才需要打开：连做种的人这一段从你的节点出去。代价是这部片的下载流量全算在节点上，4K 一部 7GB 就是 7GB。")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .onChange(of: vmgViaNode) { v in
+                        Prefs.magnetViaNode = v
+                        MagnetEngine.shared.resetEngine()
+                        remoteMsg = v ? "磁力已改为走节点（下次播放生效）" : "磁力已改回直连（下次播放生效）"
+                    }
                 }
                 Section("清单") {
                     HStack {

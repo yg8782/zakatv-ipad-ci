@@ -1307,6 +1307,28 @@ final class LiveStore: ObservableObject {
                 // 失败也能说清是「没人做种」还是「网络封了 BT」。
                 let ok = await MagnetEngine.shared.prepareAsync(ih, wait: 60)
                 if ok {
+                    // 元数据到了 ≠ 有数据。真机日志（1.10.43/94）：peers=0 时播放器干等 20 秒，
+                    // 最后只弹一句「报错 loading failed」，用户完全看不出是网络把 BT 掐了。
+                    // 这里先量最多 8 秒：有字节进来立刻起播（本来就快的片不会多等），
+                    // 一个字节都没有就直接说清原因、给下一步，别让他白等那一轮。
+                    let warm = await withCheckedContinuation { (c: CheckedContinuation<(kb: Int, kbps: Int, peers: Int), Never>) in
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            c.resume(returning: MagnetEngine.shared.warmup(ih, wait: 8))
+                        }
+                    }
+                    if warm.kb == 0 && warm.peers == 0 {
+                        Diag.shared.add("磁力片 8 秒零字节 · \(ih.prefix(8)) · peers=0 · 走节点=\(Prefs.magnetViaNode)")
+                        MagnetEngine.shared.stop(ih)
+                        status = Prefs.magnetViaNode
+                            ? "这部片连不上做种的人 · 换一部更热的新片"
+                            : "这部片连不上做种的人 · 设置里打开「磁力下载走节点」再试"
+                        return
+                    }
+                    let need = MagnetEngine.shared.needKBps(ih)
+                    Diag.shared.add("磁力起播 \(ih.prefix(8)) · 已下 \(warm.kb)KB · 实测 \(warm.kbps)KB/s · 需要≈\(need)KB/s · peers=\(warm.peers)")
+                    if warm.kbps > 0 && warm.kbps < need / 3 {
+                        Diag.shared.add("磁力速度不够 \(ih.prefix(8)) · 实测 \(warm.kbps)KB/s 只有需要的三分之一，播起来会缓冲")
+                    }
                     status = "片源已连上 · 起播中…"
                     u = "http://127.0.0.1:\(PlaylistRelay.shared.port)/bt/\(ih)"
                 } else {

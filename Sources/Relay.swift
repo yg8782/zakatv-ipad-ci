@@ -740,9 +740,12 @@ final class PlaylistRelay {
                 guard_.unlock()
                 if done { break }
                 if idle > 30 {
-                    Diag.shared.add("磁力读流 30 秒没有新数据 · 断开让播放器重连 \(ih.prefix(8))")
+                    Diag.shared.add("磁力读流 30 秒没有新数据 · 断开让播放器重连 \(ih.prefix(8)) · \(MagnetEngine.shared.speedText(ih)) · \(MagnetEngine.shared.peersText(ih))")
                     MagnetEngine.shared.stop(ih)
                     break
+                } else if idle < 5 {
+                    // 播放中每 5 秒报一次真实速率：卡不卡不用猜，日志里直接有数。
+                    Diag.shared.add("磁力实时 \(MagnetEngine.shared.speedText(ih)) · \(MagnetEngine.shared.peersText(ih)) · 需要≈\(MagnetEngine.shared.needKBps(ih))KB/s")
                 }
             }
         }
