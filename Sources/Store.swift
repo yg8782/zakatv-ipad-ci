@@ -367,7 +367,21 @@ final class LiveStore: ObservableObject {
         // 怎么都快不起来。现在池子最多留 4 部（各只下首段 2MB + 尾索引，占地十几 MB），
         // 切回来还是秒开；切到直播台仍然整体清掉，不会把片子堆在 iPad 上。
         if ch.sources.contains(where: { ($0.url ?? "").hasPrefix("vmg:") }) {
-            MagnetEngine.shared.trim(to: 4)
+            MagnetEngine.shared.trim(to: 6)
+            // **点开一部就顺手预热它后面两部（1.10.47「秒切秒播」）**：
+            // 连续看片的场景是「看完一部接着点下一部」，点的就是这两部。
+            // 预热点开就是 1~2 秒出画面，不预热又要等元数据。
+            let list = visibleChannels
+            if let i = list.firstIndex(where: { $0.id == ch.id }) {
+                var ihs: [String] = []
+                for j in (i + 1)..<min(i + 3, list.count) {
+                    if let u = list[j].sources.compactMap({ $0.url }).first(where: { $0.hasPrefix("vmg:") }),
+                       u.count >= 44 {
+                        ihs.append(String(u.dropFirst(4).prefix(40)).lowercased())
+                    }
+                }
+                if !ihs.isEmpty { MagnetEngine.shared.prefetch(ihs) }
+            }
         } else {
             MagnetEngine.shared.stopAll()
         }

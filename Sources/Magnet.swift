@@ -22,9 +22,11 @@ final class MagnetEngine {
     /// 重新等元数据（真机实测 3.7~9.2 秒）、重新抢首段，怎么都快不起来。
     /// 现在最多留 4 部：每部只下首段 2MB + 尾部 moov 512KB，加起来十几 MB，
     /// 换来的是「切来切去都是点开就出画面」。切到直播台仍然整体清空。
-    private let poolCap = 4
+    private let poolCap = 6
     /// 预热任务是否在跑（同一时间只跑一轮，几个区连着点不用排好几队）
     private var prefetching = false
+    /// 预热在跑时进来的新需求，排队等这一轮跑完接着跑（不丢）
+    private var pendingPrefetch: [String] = []
 
     /// 一次会话里看过的片：下了多少、删了多少。用户要看得见的账。
     struct Watched {
@@ -217,7 +219,7 @@ final class MagnetEngine {
             cond.wait(until: Date().addingTimeInterval(0.5))
         }
         if streams[key] != nil { cond.unlock(); return true }
-        if let t = failed[key], Date().timeIntervalSince(t) < 15 { cond.unlock(); return false }
+        if let t = failed[key], Date().timeIntervalSince(t) < 5 { cond.unlock(); return false }
         starting.insert(key)
         cond.unlock()
 
@@ -307,10 +309,22 @@ final class MagnetEngine {
     func prefetch(_ ihs: [String]) {
         guard !ihs.isEmpty else { return }
         cond.lock()
-        let running = prefetching
-        if !running { prefetching = true }
+        if prefetching {
+            // **已经在预热就排队，别丢掉**：用户点开一部新片时，最需要跟着预热的
+            // 就是它后面那几部 —— 丢掉这一轮，下一部又得等元数据。
+            for ih in ihs where !pendingPrefetch.contains(ih) && pendingPrefetch.count < 8 {
+                pendingPrefetch.append(ih)
+            }
+            cond.unlock()
+            return
+        }
+        prefetching = true
         cond.unlock()
-        guard !running else { return }
+        runPrefetch(ihs)
+    }
+
+    /// 跑一轮预热（3 路并发）。跑完看有没有排队的，有就接着跑下一轮。
+    private func runPrefetch(_ ihs: [String]) {
         // 整个预热轮次扔后台：下面要等元数据（每部几秒），绝不能压在主线程上。
         DispatchQueue.global(qos: .utility).async {
             // 3 路并发：元数据阶段是等 peer 的 IO，不抢带宽；首段各 3MB 也不多。
@@ -328,7 +342,15 @@ final class MagnetEngine {
                 }
             }
             grp.notify(queue: .global(qos: .utility)) {
-                self.cond.lock(); self.prefetching = false; self.cond.unlock()
+                self.cond.lock()
+                let next = self.pendingPrefetch
+                self.pendingPrefetch.removeAll()
+                self.cond.unlock()
+                if !next.isEmpty {
+                    self.runPrefetch(next)
+                } else {
+                    self.cond.lock(); self.prefetching = false; self.cond.unlock()
+                }
             }
         }
     }
