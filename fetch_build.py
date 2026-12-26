@@ -12,7 +12,7 @@ import zipfile
 
 REPO = "yg8782/zakatv-ipad-ci"
 WF = "build-ipa.yml"
-OUT = "dl-97"
+OUT = "dl-100"
 
 
 def token():

@@ -746,8 +746,14 @@ final class PlaylistRelay {
         // 播放器一开就能拿到字节，边播边下这段缓冲由后面的读流接力。
         let wantHead: Int64 = 768 << 10
         let tp = Date()
-        let primed = cur.prime(start, want: wantHead, timeoutMs: 8000)
-        Diag.shared.addThrottled("磁力请求 \(ih.prefix(8)) · Range \(start)-\(end) · 预取 \(primed / 1024)KB / 用了 \(String(format: "%.1f", Date().timeIntervalSince(tp))) 秒 · \(MagnetEngine.shared.speedText(ih))",
+        // **预算 8 秒 → 2.5 秒（1.10.50）。** 真机 12:30:19：
+        //   `磁力请求 ddeec9ea · Range 0-… · 预取 0KB / 用了 8.1 秒 · 0 B/s`
+        // 那 8 秒播放器一个响应头都没拿到，等于白站着。现在引擎按实测速率算过账，
+        // 明显来不及就立刻返回，这里也跟着缩短：先把响应头发出去，让播放器自己慢慢等，
+        // 读流那边每 300ms 重试一次，拿到一块就往外送。
+        let primed = cur.prime(start, want: wantHead, timeoutMs: 2500)
+        let pnote = cur.primeNote()
+        Diag.shared.addThrottled("磁力请求 \(ih.prefix(8)) · Range \(start)-\(end) · 预取 \(primed / 1024)KB / 用了 \(String(format: "%.1f", Date().timeIntervalSince(tp))) 秒 · \(MagnetEngine.shared.speedText(ih))\(pnote.isEmpty ? "" : " · " + pnote)",
                                  key: "relay.bt.req.\(ih)", seconds: 6)
 
         sendAll(fd, Data(head.utf8))

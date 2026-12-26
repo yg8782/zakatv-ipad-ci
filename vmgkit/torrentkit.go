@@ -483,8 +483,15 @@ func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 		st := t.Stats()
 		// **不 Drop**：任务留着继续连人、继续下已排队的片。
 		// 下一次 Add（用户真点开这一部）直接接着等，不从头 announce。
-		return nil, fmt.Errorf("metadata timeout: peers=%d seeds=%d half=%d 一个做种的人都没连上就把磁力链路封了，或者这个种子本身没人做种",
-			st.ActivePeers, st.ConnectedSeeders, st.HalfOpenPeers)
+		//
+		// 文案分两种（1.10.50）：昨晚真机里 seeds=1 half=44 明明是「人连上了、
+		// 只是还没等到」，却一律报「没人做种」，把排查方向带偏过一次。
+		if st.ActivePeers == 0 {
+			return nil, fmt.Errorf("一个 peer 都没连上（%d 秒）：这台机器的网络可能封了 BT，或者这个种子现在真没人做种",
+				timeoutSec)
+		}
+		return nil, fmt.Errorf("连上 %d 人、%d 个做种，但 %d 秒没拿到片源信息（tracker 慢或对方没给元数据）",
+			st.ActivePeers, st.ConnectedSeeders, timeoutSec)
 	}
 
 	var best *torrent.File
@@ -744,6 +751,9 @@ type Cursor struct {
 	pos     int64 // 已经连续读到的位置；-1 = 下一次必须重新 Seek
 	closed  bool
 	lastErr string
+	// primeNote 上一次起播预取为什么没齐（1.10.50）：有值就在日志里带上，
+	// 用户看到「预取 0KB」时能知道是人慢还是没人给数据。
+	primeNote string
 }
 
 // NewCursor 给一条新连接开一个独立读游标（用完必须 Close，否则一直在抢片）。
@@ -763,6 +773,36 @@ func (s *Stream) NewCursor() *Cursor {
 // **不再「读不到就返回空」**：磁力点播里某一块还没下到是常态。空返回会让中继误判成
 // 「流出错」直接断连接 → 播放器从头 Range 0 重下 → 越重连越慢。真机 10:50:30 那次重连，
 // 预取 768KB 花了 17.4 秒、只有 175KB/s，就是这么滚起来的。
+// demand 把覆盖 [off, off+n) 的片提到最高优先级。
+//
+// 只靠 reader 的 readahead 不够：真机 12:28:20 那行
+// `磁力实时 0 B/s · peers=13 seeds=11 half=21 pending=173`
+// —— peers 一堆、连接都在，就是一个字节不下。原因是文件整体优先级被设成 None
+// （只播不下），而播放器等的那一片没被任何地方抬起来，引擎于是"没需求可下"。
+// 播放器在读哪里，哪里就该是 NOW。
+func (s *Stream) demand(off, n int64) {
+	if s == nil || s.t == nil || s.f == nil || n <= 0 {
+		return
+	}
+	ti := s.t.Info()
+	if ti == nil || ti.PieceLength <= 0 {
+		return
+	}
+	pl := ti.PieceLength
+	base := s.f.Offset()
+	first := (base + off) / pl
+	last := (base + off + n - 1) / pl
+	num := int64(s.t.NumPieces())
+	if last >= num {
+		last = num - 1
+	}
+	for i := first; i <= last; i++ {
+		if i >= 0 {
+			s.t.Piece(int(i)).SetPriority(torrent.PiecePriorityNow)
+		}
+	}
+}
+
 // 这里最多等 2 秒，等到多少给多少；真没数据才返回空，让上层按「真卡」处理。
 func (c *Cursor) Read(off int64, n int) []byte {
 	if c == nil || n <= 0 {
@@ -778,6 +818,9 @@ func (c *Cursor) Read(off int64, n int) []byte {
 		return []byte{}
 	}
 	buf := make([]byte, n)
+	// 请求一到就把这一段设成 NOW：reader.Read 在没数据时会阻塞，
+	// 等它返回再催就已经晚了两秒（真机那些「出画面后 0 B/s」就是这么来的）。
+	c.st.demand(off, int64(n))
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if c.pos != off {
@@ -808,6 +851,8 @@ func (c *Cursor) Read(off int64, n int) []byte {
 		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 			c.lastErr = err.Error()
 		}
+		// 读不到就催一次：把这一片设成 NOW（1.10.50）。
+		c.st.demand(off, int64(n))
 		if time.Now().After(deadline) {
 			if c.lastErr == "" {
 				c.lastErr = "这一块还没下到（做种的人在给，就是慢）"
@@ -820,6 +865,17 @@ func (c *Cursor) Read(off int64, n int) []byte {
 
 // Prime 起播前抢这一段：最多等 timeoutMs，返回本地已有的连续字节数。
 // 盯着 [off, off+want)，等的时候把窗口摆在这一段上，引擎才会优先抢它。
+//
+// **1.10.50：不再死等到预算耗尽（真机 12:30:19 的真因）。**
+// 真机那行是 `磁力请求 ddeec9ea · Range 0-… · 预取 0KB / 用了 8.1 秒 · 0 B/s`。
+// 复现出来才知道为什么：1080p 种子的分片是 4MB，而起播只要 768KB。
+// Available 只认「整片已校验完」的数据，所以首片没下完之前它永远是 0 ——
+// 哪怕这 8 秒里已经下回来 2MB。旧 Prime 只看 Available，于是既不推进、也不放弃，
+// 干等满 8 秒返回 0，播放器那 8 秒白站着。
+//
+// 现在按实测速率算一笔账：照这个速度在预算内根本补不齐，就立刻把控制权交回去
+// （播放器先拿到响应头、读流慢慢等），并把「首片下到百分之几、还要几秒」留在
+// LastError 里，日志里能直接看到是人慢还是没人给。
 func (c *Cursor) Prime(off int64, want int64, timeoutMs int64) int64 {
 	if c == nil {
 		return 0
@@ -827,24 +883,96 @@ func (c *Cursor) Prime(off int64, want int64, timeoutMs int64) int64 {
 	if timeoutMs <= 0 || timeoutMs > 60000 {
 		timeoutMs = 8000
 	}
-	deadline := time.Now().Add(time.Duration(timeoutMs) * time.Millisecond)
+	t0 := time.Now()
+	deadline := t0.Add(time.Duration(timeoutMs) * time.Millisecond)
+	got0 := c.st.Got()
+	var pl int64
+	if ti := c.st.t.Info(); ti != nil {
+		pl = ti.PieceLength
+	}
 	for {
 		have := c.st.Available(off, want)
 		if have >= want {
+			c.setPrimeNote("")
 			return have
 		}
-		if time.Now().After(deadline) {
+		now := time.Now()
+		if now.After(deadline) {
+			c.setPrimeNote(c.st.stallNote(have, want, pl, t0, got0))
 			return have
+		}
+		// 速率够不够：按「补齐这一片」的实际字节数估算还要多久。
+		if el := now.Sub(t0).Seconds(); el >= 0.6 {
+			if moved := c.st.Got() - got0; moved > 0 {
+				bps := float64(moved) / el
+				needBytes := want - have
+				if pl > 0 {
+					// want 落在哪一片，就得把那一整片下完
+					lastEnd := ((want + pl - 1) / pl) * pl
+					if lastEnd > have {
+						needBytes = lastEnd - have
+					}
+				}
+				eta := time.Duration(float64(needBytes) / bps * float64(time.Second))
+				if eta > time.Until(deadline) {
+					c.setPrimeNote(c.st.stallNote(have, want, pl, t0, got0))
+					return have
+				}
+			}
 		}
 		c.mu.Lock()
-		if !c.closed && c.pos != off {
-			if _, err := c.r.Seek(off, io.SeekStart); err == nil {
-				c.pos = off
+		if !c.closed {
+			// 每轮都摆回来：光是 Seek 不算「在读」，引擎的前瞻窗口要靠读才会铺开，
+			// 所以这里顺手把窗口压在 off 上，等真开始读就能立刻接上。
+			if c.pos != off {
+				if _, err := c.r.Seek(off, io.SeekStart); err == nil {
+					c.pos = off
+				}
 			}
 		}
 		c.mu.Unlock()
+		// 别指望 reader 自己会去要：直接这几片设成 NOW（见 demand 的注释）。
+		c.st.demand(off, want)
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// stallNote 说清「首片为什么还没齐」：按当前速率还差多少、大概还要几秒。
+func (s *Stream) stallNote(have, want, pl int64, t0 time.Time, got0 int64) string {
+	el := time.Since(t0).Seconds()
+	moved := s.Got() - got0
+	if pl <= 0 {
+		pl = want
+	}
+	pieceEnd := ((want + pl - 1) / pl) * pl
+	if moved <= 0 {
+		return fmt.Sprintf("首片还没下到一块（%s 一片，做种的人还没给数据）", human(pl))
+	}
+	bps := float64(moved) / el
+	need := pieceEnd - have
+	eta := float64(need) / bps
+	pct := float64(have) / float64(pieceEnd) * 100
+	if pct > 99 {
+		pct = 99
+	}
+	return fmt.Sprintf("首片 %s 还没齐（下到 %.0f%%，按 %.0f KB/s 还要 %.0f 秒）",
+		human(pl), pct, bps/1024, eta)
+}
+
+func (c *Cursor) setPrimeNote(s string) {
+	c.mu.Lock()
+	c.primeNote = s
+	c.mu.Unlock()
+}
+
+// PrimeNote 上一次 Prime 的说明（空 = 一次就齐了）。
+func (c *Cursor) PrimeNote() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.primeNote
 }
 
 // Available 从 off 开始本地已经完整、能连续读出来的字节数（最多 max）。

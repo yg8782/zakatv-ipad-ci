@@ -31,7 +31,12 @@ final class MagnetEngine {
     private var pinned: String?
     /// 预热最多囤几部（不算正在看的那部）。再多就是白抢 peer：真机日志里
     /// 12:27~12:30 三分钟预热了十几部，每部都去 announce、抢首段，互相分带宽。
-    private let warmCap = 4
+    ///
+    /// **正在播的时候只留 2 部（1.10.50）。** 真机 12:49 那一段：片子已经在播，
+    /// 后台还挂着 4 部预热一起抢，正在看的那部只有 500~800 KB/s，
+    /// 而 1080p 需要 500~600 KB/s —— 刚好卡在断流线上。
+    /// 播着的时候只留 2 部（够铺下一部），不播的时候才囤 4 部。
+    private var warmCap: Int { pinned == nil ? 4 : 2 }
     /// 预热失败的片：90 秒内别再拿它去占预热并发。
     /// 1.10.47 真机日志里 7335b761 20 秒超时后又在 11:57:06 被起了一遍（白占一路并发、
     /// 还让用户以为「一直在连」）。
@@ -431,16 +436,28 @@ final class MagnetEngine {
         // 而 ed8b574b / 7335b761 卡在 20 秒线上被判死（其中 ed8b574b 当时 peers=1 seeds=1，
         // 人已经连上了，只是没等到）。20 秒对冷种太短。
         guard prepare(key, wait: 35), let s = stream(key) else { return }
+        var headGot: Int64 = 0
+        var note = ""
         if let cur = s.newCursor() {
-            _ = cur.prime(0, want: 1 << 20, timeoutMs: 12000)
+            // 1.10.50：首段预算 12 秒 → 8 秒。引擎侧的 prime 现在会按实测速率算账，
+            // 明显补不齐就提前交还控制权，不等满——预热没必要为一部冷片堵住后面十几部。
+            headGot = cur.prime(0, want: 1 << 20, timeoutMs: 8000)
+            note = cur.primeNote()
             let total = s.size()
             if total > (1 << 20) {
-                _ = cur.prime(max(0, total - (512 << 10)), want: 512 << 10, timeoutMs: 8000)
+                _ = cur.prime(max(0, total - (512 << 10)), want: 512 << 10, timeoutMs: 4000)
             }
             cur.close()
         }
-        Diag.shared.addThrottled("磁力预热就绪 \(key.prefix(8)) · 首段 1MB + 尾段 moov 已在本地 · 点开就是秒开",
-                                 key: "mag.pf.\(key)", seconds: 30)
+        // **只有真拿到首段才说「就绪」**（1.10.50）。
+        // 以前 prime 的返回值被丢掉、无条件打「预热就绪 · 点开就是秒开」，
+        // 冷种上点开还是要等十几秒——用户看到的和实际不符，等于骗人。
+        if headGot >= (1 << 20) {
+            Diag.shared.addThrottled("磁力预热就绪 \(key.prefix(8)) · 首段 1MB + 尾段 moov 已在本地 · 点开就是秒开",
+                                     key: "mag.pf.\(key)", seconds: 30)
+        } else {
+            Diag.shared.add("磁力预热没到位 \(key.prefix(8)) · 首段 \(headGot / 1024)KB\(note.isEmpty ? "" : " · " + note)")
+        }
     }
 
     /// 清掉落单的空白任务：1.10.48 起元数据超时不再 Drop（为了「预热没到位，用户点开
