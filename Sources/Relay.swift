@@ -386,6 +386,29 @@ final class PlaylistRelay {
         return ps
     }
 
+    // MARK: - 上游请求头
+
+    /// 给「中继替内核去取上游」的请求挂上正确的头。
+    ///
+    /// **115 云盘必须带登录态，而且两段要的东西不一样（2026-12-26 实测）：**
+    /// · master 清单 `https://115.com/api/video/m3u8/<pickcode>.m3u8` → **没有 Cookie 直接 403**
+    /// · 子清单 / 分片（`cpats01.115.com`，地址里带 `se=u,ua`）→ **认 UA，UA 不对 403**
+    ///   （实测同一片：带 Cookie+115 UA 200、只带 115 UA 也 200、只带 Cookie 但普通 UA 403）
+    /// 所以两样都得带，而且全程必须是同一个 UA —— 子清单的签名是按发 master 那个 UA 签的。
+    ///
+    /// 真机 102 日志里的 `上游不通 · 115.com · HTTP 403` 就是这里只写了
+    /// `User-Agent: ZakaTV-iPad/1.0`、一个 Cookie 都没带。
+    static func decorate(_ req: inout URLRequest) {
+        let us = req.url?.absoluteString ?? ""
+        guard C115.isCloudHost(us) else {
+            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            return
+        }
+        req.setValue(C115.ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+        req.setValue(C115.cookie, forHTTPHeaderField: "Cookie")
+    }
+
     // MARK: - 对外
 
     /// 这条地址最终会不会由**我们自己**去连上游（true = 上游那条 TCP 是我们开的）。
@@ -879,8 +902,9 @@ final class PlaylistRelay {
         var r = URLRequest(url: u)
         r.timeoutInterval = 8
         r.cachePolicy = .reloadIgnoringLocalCacheData
-        // 和内核用同一个 UA：不少源按 UA 分线路
-        r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        // 和内核用同一个 UA：不少源按 UA 分线路。
+        // 115 云盘那条还要带上登录态（见 decorate：清单认 Cookie、分片认 UA，缺一样就 403）。
+        PlaylistRelay.decorate(&r)
         r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
         // 0.4 秒内重读直接回缓存：ffmpeg 解析完清单、拉完片会立刻再来问一次，
@@ -1782,7 +1806,7 @@ final class PlaylistRelay {
         var req = URLRequest(url: u)
         req.timeoutInterval = left
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        PlaylistRelay.decorate(&req)
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
 
         let pump = SegPump(fd: fd, keepCap: Self.segKeepBytes, segID: id)
@@ -2123,7 +2147,7 @@ final class PlaylistRelay {
         var req = URLRequest(url: u)
         req.timeoutInterval = wait
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        PlaylistRelay.decorate(&req)
         req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         let sem = DispatchSemaphore(value: 0)
         let gate = hostAcquire(req.url ?? u)
@@ -2278,7 +2302,7 @@ final class PlaylistRelay {
         if r == nil {
             req.timeoutInterval = 8
             req.cachePolicy = .reloadIgnoringLocalCacheData
-            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            PlaylistRelay.decorate(&req)
             req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
         }
         let sem = DispatchSemaphore(value: 0)
@@ -2316,7 +2340,7 @@ final class PlaylistRelay {
             var req = URLRequest(url: alt)
             req.timeoutInterval = 6
             req.cachePolicy = .reloadIgnoringLocalCacheData
-            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            PlaylistRelay.decorate(&req)
             req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
             let r = fetch(alt, using: req)
             if (200..<400).contains(r.status), !r.body.isEmpty {
@@ -2346,7 +2370,7 @@ final class PlaylistRelay {
             req.cachePolicy = .reloadIgnoringLocalCacheData
             // 关键：Host 头必须是原域名，CF 才知道要服务哪个站点
             req.setValue(origHost, forHTTPHeaderField: "Host")
-            req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+            PlaylistRelay.decorate(&req)
             req.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
             let r = fetch(alt, using: req)
             if (200..<400).contains(r.status) && !r.body.isEmpty { return r }

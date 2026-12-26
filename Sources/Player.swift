@@ -718,8 +718,13 @@ final class MPVEngine: ObservableObject {
             // 换回普通源时必须复位，别把云盘的 Cookie 发给别人家的服务器。
             if C115.isCloudHost(url) {
                 self.setFileOption("http-header-fields", C115.headerFields)
+                // **UA 必须单独设，塞在 http-header-fields 里等于没设**（真机 102 那次 403 的一半原因）：
+                // ffmpeg 的 http 协议里 `user_agent` 会盖掉 headers 里的 User-Agent，
+                // 而 115 的分片地址带 `se=u,ua` —— 签名就是按 UA 签的，UA 不对必 403。
+                self.setFileOption("user-agent", C115.ua)
             } else {
                 self.setFileOption("http-header-fields", "User-Agent: ZakaTV-iPad/1.0")
+                self.setFileOption("user-agent", "ZakaTV-iPad/1.0")
             }
             let real = PlaylistRelay.shared.wrap(url)
 

@@ -217,11 +217,19 @@ func initClient(dir string, socksAddr string) (*torrent.Client, error) {
 			}
 			clientMode = "socks"
 			clientSock = socksAddr
-		} else {
-			// 直连：uTP 打开。很多 peer 只讲 uTP，关掉等于白丢一半人。
-			cfg.DisableUTP = false
-			cfg.NoDHT = false
-		}
+        } else {
+            // 直连：**uTP 关掉，只走 TCP。**
+            //
+            // 真机 102 日志把这笔账算清了：peers=12 seeds=11 half=21 pending=173，
+            // 速度却是 0 B/s，连着十几秒颗粒无收；而之前 uTP 关着的 94 版
+            // 同一部片能真读到字节（首 512KB / 31.9 秒）。差别就在这里：
+            // 国内运营商对 UDP 大流量普遍 QoS，anacrolix 的 uTP 会把一堆
+            // 「握手成功但一个字节都过不来」的死连接挂在 peer 列表上，
+            // peers 数字很好看，实际吞吐是 0，还占着连接槽把 TCP peer 挤掉。
+            // TCP peer 只要连上就能出数，宁可少一半 peer，也不要一堆假 peer。
+            cfg.DisableUTP = true
+            cfg.NoDHT = false
+        }
 		// 上次退出的残留文件一律清掉：我们从不续传，留着只占空间。
 		// 一部 4K 7GB，看两三部不删就把 iPad 塞满了，塞满之后就是上面那条「下载被禁用」。
 		pruneCache(dir)

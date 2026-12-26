@@ -310,15 +310,21 @@ final class LiveStore: ObservableObject {
             return false
         }
 
-        let list = await candidates(ch)
+        let list = await candidates(ch, cloudFetch: false)
         // YouTube 那批：家里到 googlevideo 物理不通，直连探活必然超时。
         // 探它只会白等（进区一次 12 台 × 4 秒，主线程被挤到卡 10 秒），
         // 真正能不能播由起播时走隧道现拉决定，这里直接不探。
         if !list.isEmpty, list.allSatisfy({ Tunnel.isForced($0) }) { return false }
+        // **115 云盘一律不探活。** 探活那条请求不带登录态，115 必回 403，
+        // 后果是记成「源站在限流」并熔断 600 秒 —— 真机 102 日志开头那两条
+        // `源站在限流（403）· cdnfhnfile.115.com / 115.com` 就是预热自己打出来的，
+        // 后面点开时撞上的 403 也有它一份。115 能不能播由点开时现取决定，这里跳过。
+        if !list.isEmpty, list.allSatisfy({ C115.isCloudHost($0) }) { return false }
         let cap = list.contains { Net.isRaw($0) } ? 4 : 3
         var n = 0
         for u in list {
             if n >= cap { break }
+            if C115.isCloudHost(u) { continue }
             n += 1
             if Fast.shared.isBad(u) { continue }
             // 25 秒太长：一台主机被占住时整个预热就排在这儿干等，日志也跟着停住
@@ -1417,7 +1423,7 @@ final class LiveStore: ObservableObject {
         return out
     }
 
-    private func candidates(_ ch: ChannelDTO) async -> [String] {
+    private func candidates(_ ch: ChannelDTO, cloudFetch: Bool = true) async -> [String] {
         var out: [String] = []
         var seen = Set<String>()
 
@@ -1540,12 +1546,23 @@ final class LiveStore: ObservableObject {
         for s in ch.sources {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines),
                   raw.hasPrefix("c115:") else { continue }
-            status = "正在取云盘片源 …"
-            cloudList = await C115.playURLs(pickcode: String(raw.dropFirst(5)))
-            if cloudList.isEmpty {
-                Diag.shared.add("115 云盘这条没取到片源 · 退回磁力/直链")
-            } else {
-                Diag.shared.add("115 云盘片源待播 · \(String(raw.dropFirst(5)).prefix(8)) · \(cloudList.count) 条候选（原档优先）")
+            let pc = String(raw.dropFirst(5))
+            if cloudFetch {
+                status = "正在取云盘片源 …"
+                cloudList = await C115.playURLs(pickcode: pc)
+                if cloudList.isEmpty {
+                    Diag.shared.add("115 云盘这条没取到片源 · 退回磁力/直链")
+                } else {
+                    Diag.shared.add("115 云盘片源待播 · \(pc.prefix(8)) · \(cloudList.count) 条候选（原档优先）")
+                }
+            } else if let h = C115.hlsURL(pc) {
+                // **预热一律不发请求。**
+                // 真机 102 日志 15:00:16~15:00:28 里刷了上百条「115 云盘片源待播」——
+                // 那是预热对列表里每一行都去调了一次 files/video（一屏几十行 × 几个区），
+                // 115 立刻当刷接口限流，等用户真点开那一下正撞在 403 上。
+                // master 地址本来就是固定的（`/api/video/m3u8/<pickcode>.m3u8`），
+                // 预热只需要知道「有这么一条能播的」，用不着去换真地址。
+                cloudList = [h]
             }
             break
         }

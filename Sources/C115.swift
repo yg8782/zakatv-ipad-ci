@@ -65,35 +65,111 @@ enum C115 {
         return out
     }
 
-    /// 自检：真去取一次清单，把 HTTP 码和档位带回来。用户点一下就知道这条链通不通。
+    /// 自检：真把「清单 → 子清单 → 首片」这条链走一遍。
+    ///
+    /// 以前只验 master 一个 200 就报「登录态有效」，可真机播不出来时
+    /// 光看这一行分不清是清单 403、子清单 403 还是分片 403 —— 三种病因两种药。
+    /// 现在逐段报：断在哪一段，一看就知道是登录态的事、UA 的事，还是文件本身在转码。
     static func probe(pickcode: String, seconds: TimeInterval = 12) async -> String {
         let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !pc.isEmpty, let hs = hlsURL(pc), let u = URL(string: hs) else {
+        guard !pc.isEmpty, let hs = hlsURL(pc) else {
             return "没有可用的云盘条目"
         }
+        var lines: [String] = []
+
+        // ① master：认 Cookie（没 Cookie 必 403）
+        guard let (c1, body1) = await fetch(hs, seconds: seconds) else {
+            return "① 取清单没通 · 连不上 115"
+        }
+        if c1 == 403 {
+            return "① 取清单 403 · 登录态过期了（重登一次，把 UID/CID/SEID/KID 换新）"
+        }
+        guard c1 == 200, body1.contains("#EXTM3U") else {
+            return "① 取清单 HTTP \(c1) · 回来的不是清单"
+        }
+        let variants = body1.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("http") }
+        let names = body1.components(separatedBy: "\n")
+            .filter { $0.contains("NAME=") }
+            .compactMap { $0.components(separatedBy: "NAME=").last }
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"\r ")) }
+        lines.append("① 清单 200 · \(names.isEmpty ? "单档" : names.joined(separator: " / "))")
+
+        guard let firstVariant = variants.first else {
+            lines.append("② 没有子清单（可能是单档直出，直接播）")
+            lines.append("→ 这条链能播")
+            return lines.joined(separator: "\n")
+        }
+
+        // ② 子清单：认 Cookie + UA（子地址里带着 `se=u,ua` 的 UA 签名）
+        guard let (c2, body2) = await fetch(firstVariant, seconds: seconds) else {
+            lines.append("② 子清单连不上")
+            return lines.joined(separator: "\n")
+        }
+        if c2 == 403 {
+            lines.append("② 子清单 403 · UA 签名对不上（这一层只认发清单时那个 UA）")
+            return lines.joined(separator: "\n")
+        }
+        let segCount = body2.components(separatedBy: "\n").filter { $0.contains("#EXTINF") }.count
+        guard c2 == 200, segCount > 0 else {
+            lines.append("② 子清单 HTTP \(c2) · 里面没有分片")
+            return lines.joined(separator: "\n")
+        }
+        lines.append("② 4K 子清单 200 · \(segCount) 片")
+
+        // ③ 首片：认 UA（这一层连 Cookie 都不看）
+        let baseURL = URL(string: firstVariant)
+        let segLine = body2.components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty && !$0.hasPrefix("#") } ?? ""
+        let segURL: String
+        if segLine.hasPrefix("http") {
+            segURL = segLine
+        } else if segLine.hasPrefix("/"), let b = baseURL,
+                  let scheme = b.scheme, let host = b.host {
+            segURL = "\(scheme)://\(host)\(segLine)"
+        } else {
+            segURL = firstVariant.replacingOccurrences(of: firstVariant.split(separator: "/").last.map(String.init) ?? "", with: segLine)
+        }
+        guard !segURL.isEmpty, let (c3, got) = await fetchHead(segURL, seconds: seconds) else {
+            lines.append("③ 首片连不上")
+            return lines.joined(separator: "\n")
+        }
+        if c3 == 403 {
+            lines.append("③ 首片 403 · UA 不对（分片这一层只认 UA）")
+            return lines.joined(separator: "\n")
+        }
+        guard c3 == 200 || c3 == 206, got > 0 else {
+            lines.append("③ 首片 HTTP \(c3) · 没字节")
+            return lines.joined(separator: "\n")
+        }
+        lines.append("③ 首片 200 · \(String(format: "%.2f", Double(got) / 1048576)) MB")
+        lines.append("→ 这条链能播（4K 档在，拖进度也行）")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func fetch(_ url: String, seconds: TimeInterval) async -> (Int, String)? {
+        guard let u = URL(string: url) else { return nil }
         var req = URLRequest(url: u)
         req.timeoutInterval = seconds
         req.setValue(ua, forHTTPHeaderField: "User-Agent")
         req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
         req.setValue(cookie, forHTTPHeaderField: "Cookie")
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            let text = String(data: data, encoding: .utf8) ?? ""
-            if code != 200 {
-                return "取清单失败 · HTTP \(code) · 登录态可能过期了"
-            }
-            if !text.contains("#EXTM3U") {
-                return "取回来的不是清单 · 登录态可能过期了"
-            }
-            let lines = text.components(separatedBy: "\n")
-            let name = lines.first(where: { $0.contains("NAME=") })
-                .flatMap { $0.components(separatedBy: "NAME=").last }?
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\"\r ")) ?? ""
-            let segs = lines.contains(where: { $0.contains("#EXTINF") }) ? "单档直出" : "多档自适应"
-            return "登录态有效 · 200 · 档位 \(name.isEmpty ? "—" : name) · \(segs)"
-        } catch {
-            return "取清单没通 · \(error.localizedDescription)"
-        }
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return nil }
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// 只取前 64KB：验「这一片能不能拿到字节」，不用为一个自检白下 1MB。
+    private static func fetchHead(_ url: String, seconds: TimeInterval) async -> (Int, Int)? {
+        guard let u = URL(string: url) else { return nil }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = seconds
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+        req.setValue(cookie, forHTTPHeaderField: "Cookie")
+        req.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return nil }
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, data.count)
     }
 }
