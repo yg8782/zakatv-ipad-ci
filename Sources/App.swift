@@ -17,7 +17,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -141,6 +141,90 @@ struct Sidebar: View {
     @Binding var showSettings: Bool
     let onGroup: (GroupDTO) -> Void
 
+    /// 展开着的「大区」（现在只有成人A片区）
+    @State private var openSections: Set<String> = []
+
+    /// 没有大区归属的分区：直接摆左栏顶层（直播那批）
+    private var plainGroups: [GroupDTO] {
+        store.groups.filter { $0.section == nil }
+    }
+
+    /// 有大区归属的分区：按清单里的顺序聚成「大区 → 分区」。
+    /// 8 大系列 + 8 个女优 + LTX + 欧美中文 = 19 行，全平铺在左栏要翻半屏才到底。
+    private var sections: [(name: String, groups: [GroupDTO])] {
+        var order: [String] = []
+        var map: [String: [GroupDTO]] = [:]
+        for g in store.groups {
+            guard let s = g.section, !s.isEmpty else { continue }
+            if map[s] == nil { order.append(s) }
+            map[s, default: []].append(g)
+        }
+        return order.map { (name: $0, groups: map[$0] ?? []) }
+    }
+
+    @ViewBuilder
+    private func groupRow(_ g: GroupDTO) -> some View {
+        Button {
+            onGroup(g)
+        } label: {
+            HStack(spacing: 6) {
+                Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
+                    .font(.system(size: 14))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(g.name)
+                        .font(.system(size: 13, weight: store.groupId == g.id ? .bold : .regular))
+                        .lineLimit(1)
+                    Text("\(g.channels.count) 台")
+                        .font(.system(size: 9))
+                        .foregroundColor(.gray)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(store.groupId == g.id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+            .cornerRadius(8)
+            .foregroundColor(store.groupId == g.id ? .white : .init(white: 0.82))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 大区标题：点一下展开/收起下面的分区。默认收着，省地方；
+    /// 当前正在看的台属于这个区时自动展开（不然一开 App 找不到自己看到哪了）。
+    @ViewBuilder
+    private func sectionBlock(_ sec: (name: String, groups: [GroupDTO])) -> some View {
+        let open = openSections.contains(sec.name)
+        let total = sec.groups.reduce(0) { $0 + $1.channels.count }
+        Button {
+            if open { openSections.remove(sec.name) } else { openSections.insert(sec.name) }
+        } label: {
+            HStack(spacing: 6) {
+                Text("🔞").font(.system(size: 14))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(sec.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    Text("\(sec.groups.count) 个分区 · \(total) 台")
+                        .font(.system(size: 9)).foregroundColor(.gray)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 9)).foregroundColor(.gray)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(red: 0.13, green: 0.10, blue: 0.13))
+            .cornerRadius(8)
+            .foregroundColor(.init(white: 0.9))
+        }
+        .buttonStyle(.plain)
+        if open {
+            ForEach(sec.groups) { g in
+                groupRow(g).padding(.leading, 10)
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 2) {
@@ -157,31 +241,11 @@ struct Sidebar: View {
 
             ScrollView {
                 VStack(spacing: 3) {
-                    ForEach(store.groups) { g in
-                        Button {
-                            onGroup(g)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
-                                    .font(.system(size: 14))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(g.name)
-                                        .font(.system(size: 13, weight: store.groupId == g.id ? .bold : .regular))
-                                        .lineLimit(1)
-                                    Text("\(g.channels.count) 台")
-                                        .font(.system(size: 9))
-                                        .foregroundColor(.gray)
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(store.groupId == g.id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
-                            .cornerRadius(8)
-                            .foregroundColor(store.groupId == g.id ? .white : .init(white: 0.82))
-                        }
-                        .buttonStyle(.plain)
+                    ForEach(plainGroups) { g in
+                        groupRow(g)
+                    }
+                    ForEach(sections, id: \.name) { sec in
+                        sectionBlock(sec)
                     }
 
                     if !store.favorites.isEmpty {
@@ -223,6 +287,12 @@ struct Sidebar: View {
             .buttonStyle(.plain)
         }
         .background(Color(red: 0.07, green: 0.07, blue: 0.09))
+        .onAppear {
+            // 一开 App 就在看成人A片区里某一台时，把这个大区默认展开
+            if let sec = store.currentGroup?.section, !sec.isEmpty {
+                openSections.insert(sec)
+            }
+        }
     }
 
     private func icon(_ id: String) -> String {

@@ -61,13 +61,18 @@ struct GroupDTO: Codable, Identifiable, Hashable {
     var id: String = ""
     var name: String = ""
     var channels: [ChannelDTO] = []
+    /// 归属的大区（清单里下发）。为空 = 直接摆在左栏顶层。
+    /// 现在只有「成人A片区」用：8 大系列 + 8 个女优 + LTX + 欧美中文 共 19 个分区收在它下面，
+    /// 不占左栏一排一眼看不到头。
+    var section: String?
 
     init() {}
-    init(id: String, name: String, channels: [ChannelDTO] = []) {
+    init(id: String, name: String, channels: [ChannelDTO] = [], section: String? = nil) {
         self.id = id; self.name = name; self.channels = channels
+        self.section = section
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, channels }
+    enum CodingKeys: String, CodingKey { case id, name, channels, section }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -76,6 +81,8 @@ struct GroupDTO: Codable, Identifiable, Hashable {
         name = n
         id = i.isEmpty ? (n.isEmpty ? UUID().uuidString : "g_\(n)") : i
         channels = (try? c.decodeIfPresent([ChannelDTO].self, forKey: .channels)) ?? []
+        let sec = (try? c.decodeIfPresent(String.self, forKey: .section)) ?? nil
+        section = (sec?.isEmpty ?? true) ? nil : sec
     }
 
     static func == (a: GroupDTO, b: GroupDTO) -> Bool { a.id == b.id }

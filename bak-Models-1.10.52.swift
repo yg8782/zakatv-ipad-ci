@@ -1,0 +1,307 @@
+import Foundation
+
+// MARK: - 清单数据结构（与线上 sources.json 一致）
+
+struct SrcDTO: Codable {
+    var url: String?
+    var label: String?
+    var verified: Bool?
+    var ipv6: Bool?
+    var unicom: Bool?
+    var ms: Double?
+    var tier: Int?
+    var noaudio: Bool?
+    var slow: Bool?
+    /// 这条源从来没被实测过（填进来时本平台出口测不到）。
+    /// 起播前必须先花 1.2 秒探一下，不能当成实测源直接开——
+    /// 否则它连不上时用户要盯着一整个首帧预算的黑屏（成人区松视4台/彩虹R台就是这种）。
+    var probe: Bool?
+}
+
+struct ChannelDTO: Codable, Identifiable, Hashable {
+    var id: String = ""
+    var name: String = ""
+    var gw: String?
+    var group: String?
+    var note: String?
+    var sources: [SrcDTO] = []
+    /// 封面图地址（4K 新片区 / 女优专区：取自磁力站同一条目的封面，自建图床）
+    var cover: String?
+
+    init() {}
+    init(id: String, name: String, gw: String? = nil, group: String? = nil,
+         note: String? = nil, sources: [SrcDTO] = [], cover: String? = nil) {
+        self.id = id; self.name = name; self.gw = gw
+        self.group = group; self.note = note; self.sources = sources
+        self.cover = cover
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, gw, group, note, sources, cover }
+
+    // 缺字段只丢那一个，不让整份清单报废（v97 就死在「台湾新闻」少个 id 上）
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let n = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        let i = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        name = n
+        id = i.isEmpty ? (n.isEmpty ? UUID().uuidString : "g_\(n)") : i
+        gw = try? c.decodeIfPresent(String.self, forKey: .gw)
+        group = try? c.decodeIfPresent(String.self, forKey: .group)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        sources = (try? c.decodeIfPresent([SrcDTO].self, forKey: .sources)) ?? []
+        let cv = (try? c.decodeIfPresent(String.self, forKey: .cover)) ?? nil
+        cover = (cv?.isEmpty ?? true) ? nil : cv
+    }
+
+    static func == (a: ChannelDTO, b: ChannelDTO) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+struct GroupDTO: Codable, Identifiable, Hashable {
+    var id: String = ""
+    var name: String = ""
+    var channels: [ChannelDTO] = []
+    /// 归属的大区（清单里下发）。为空 = 直接摆在左栏顶层。
+    /// 现在只有「成人A片区」用：8 大系列 + 8 个女优 + LTX + 欧美中文 共 19 个分区收在它下面，
+    /// 不占左栏一排一眼看不到头。
+    var section: String?
+
+    init() {}
+    init(id: String, name: String, channels: [ChannelDTO] = [], section: String? = nil) {
+        self.id = id; self.name = name; self.channels = channels
+        self.section = section
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, channels, section }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let n = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        let i = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? ""
+        name = n
+        id = i.isEmpty ? (n.isEmpty ? UUID().uuidString : "g_\(n)") : i
+        channels = (try? c.decodeIfPresent([ChannelDTO].self, forKey: .channels)) ?? []
+        let sec = (try? c.decodeIfPresent(String.self, forKey: .section)) ?? nil
+        section = (sec?.isEmpty ?? true) ? nil : sec
+    }
+
+    static func == (a: GroupDTO, b: GroupDTO) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+struct PlaylistDTO: Codable {
+    var version: Int = 0
+    var updated: String?
+    var note: String?
+    var groups: [GroupDTO] = []
+
+    init() {}
+    init(version: Int, updated: String? = nil, note: String? = nil, groups: [GroupDTO] = []) {
+        self.version = version; self.updated = updated
+        self.note = note; self.groups = groups
+    }
+
+    enum CodingKeys: String, CodingKey { case version, updated, note, groups }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        let v = (try? c.decode(Int.self, forKey: .version)) ?? 0
+        if v > 0 {
+            version = v
+        } else if let s = try? c.decode(String.self, forKey: .version), let n = Int(s) {
+            version = n          // 有人手写 "97" 也不至于解不出来
+        } else {
+            version = 0
+        }
+        updated = try? c.decodeIfPresent(String.self, forKey: .updated)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
+        groups = (try? c.decodeIfPresent([GroupDTO].self, forKey: .groups)) ?? []
+    }
+}
+
+// MARK: - 清单仓库：内置一份 + 线上更新一份
+
+enum SourceRepo {
+
+    static func decode(_ data: Data) -> PlaylistDTO? {
+        guard let p = try? JSONDecoder().decode(PlaylistDTO.self, from: data), !p.groups.isEmpty else { return nil }
+        return p
+    }
+
+    /// 包里那份清单读出来什么情况（设置页显示）。
+    /// v93 那次就是这里默默失败、退回 0，谁都看不出来。
+    static var lastBuiltinStatus: String {
+        get { UserDefaults.standard.string(forKey: "builtin.status") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "builtin.status") }
+    }
+
+    static func builtin() -> PlaylistDTO {
+        func fail(_ why: String) -> PlaylistDTO {
+            lastBuiltinStatus = why
+            Diag.shared.add("包里清单不可用：\(why)")
+            return PlaylistDTO(version: 0, updated: nil, note: nil, groups: [])
+        }
+        guard let url = Bundle.main.url(forResource: "sources", withExtension: "json") else {
+            return fail("包里没找到 sources.json")
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            return fail("包里 sources.json 读不出来")
+        }
+        guard let p = decode(data) else {
+            return fail("包里清单解码失败（\(data.count) 字节）")
+        }
+        let total = p.groups.reduce(0) { $0 + $1.channels.count }
+        lastBuiltinStatus = "v\(p.version) · \(p.groups.count) 区 / \(total) 台 · \(data.count) 字节"
+        return p
+    }
+
+    static var remoteCacheURL: URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("remote_sources.json")
+    }
+
+    static func remoteCached(builtinVersion: Int) -> PlaylistDTO? {
+        guard let data = try? Data(contentsOf: remoteCacheURL),
+              let p = decode(data), p.version >= builtinVersion else { return nil }
+        return p
+    }
+
+    /// 拉线上清单（版本不低于本地才用）
+    ///
+    /// 两处必须是现在这样（改了线上清单用户却看不到，就是这两处造成的）：
+    /// 1. `cachePolicy = .reloadIgnoringLocalCacheData`——以前走 URLSession 共享缓存，
+    ///    线上发了 v97、本机还拿旧响应（甚至直接命中缓存不联网），于是新分区永远不出现。
+    /// 2. 失败重试一次——家宽偶发抖一下，不该让整版新清单作废。
+    /// 线上清单地址，按顺序试。第二个是明文 http 兜底：CF 的 TLS 在部分家宽
+    /// 会同歇性握手失败，明文那条走的是同站点另一条通道（ATS 已给 zaka.live 开例外）。
+    static let remoteURLs: [String] = [
+        "https://zakatv-src.web.zaka.live/sources.json",
+        "http://zakatv-src.web.zaka.live/sources.json",
+    ]
+
+    /// 最近一次线上同步的结果（设置页直接显示——只写「没取到」，用户和我都看不出卡在哪）
+    static var lastRemoteStatus: String {
+        get { UserDefaults.standard.string(forKey: "remote.status") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "remote.status") }
+    }
+
+    static func fetchRemote(retries: Int = 1) async -> PlaylistDTO? {
+        var lastErr = "未知"
+        for attempt in 0...max(0, retries) {
+            for addr in remoteURLs {
+                guard let url = URL(string: addr) else { continue }
+                var req = URLRequest(url: url)
+                // 25 秒：联通/移动家宽到 CF 的链路高峰期很慢，15 秒经常拉不完 100KB
+                req.timeoutInterval = 25
+                req.cachePolicy = .reloadIgnoringLocalCacheData
+                req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+                let scheme = url.scheme ?? "?"
+                do {
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    guard let http = resp as? HTTPURLResponse else { lastErr = "\(scheme) 无响应"; continue }
+                    guard http.statusCode == 200 else { lastErr = "\(scheme) HTTP \(http.statusCode)"; continue }
+                    guard let p = decode(data) else { lastErr = "\(scheme) 解析失败 \(data.count) 字节"; continue }
+                    try? data.write(to: remoteCacheURL)
+                    let total = p.groups.reduce(0) { $0 + $1.channels.count }
+                    lastRemoteStatus = "线上清单 v\(p.version) · \(p.groups.count) 区 / \(total) 台 · 取到 \(data.count) 字节"
+                    Diag.shared.add("线上清单取到 v\(p.version) · \(p.groups.count) 组 / \(total) 台 · \(data.count) 字节 · \(scheme.uppercased())")
+                    return p
+                } catch {
+                    lastErr = "\(scheme) \(error.localizedDescription)"
+                }
+            }
+            if attempt < retries { try? await Task.sleep(nanoseconds: 800_000_000) }
+        }
+        lastRemoteStatus = "线上没取到 · \(lastErr)"
+        Diag.shared.add("线上清单没取到 · \(lastErr)")
+        return nil
+    }
+}
+
+// MARK: - 设置
+
+enum Prefs {
+    private static let d = UserDefaults.standard
+
+    static var favorites: Set<String> {
+        get { Set(d.stringArray(forKey: "fav.ids") ?? []) }
+        set { d.set(Array(newValue), forKey: "fav.ids") }
+    }
+
+    static var adultPass: String {
+        get { d.string(forKey: "adult.pass") ?? "" }
+        set { d.set(newValue, forKey: "adult.pass") }
+    }
+
+    /// 自建播放入口：把磁力片转成视频流的那台机器（形如 http://192.168.1.10:8080）。
+    /// 清单里 4K 新片区的源写成 `vmg:<infohash>`，起播时用这个地址拼成 /v/<hash>。
+    static var vmgPlayService: String {
+        get { (d.string(forKey: "vmg.play.service") ?? "").trimmingCharacters(in: .whitespaces) }
+        set { d.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "vmg.play.service") }
+    }
+
+    static var lastGroup: String {
+        get { d.string(forKey: "last.group") ?? "taiwan" }
+        set { d.set(newValue, forKey: "last.group") }
+    }
+
+    /// 是否把「清单里一条源都没有」的台也列出来。
+    /// 默认 false：这类台（台湾付费 OTT、央视几个付费频道）公开源确实没有，
+    /// 列出来只会让人点进去等黑屏，所以默认不显示；想看台名可在设置里打开。
+    static var showEmptyChannels: Bool {
+        get { d.bool(forKey: "list.showEmpty") }
+        set { d.set(newValue, forKey: "list.showEmpty") }
+    }
+
+    /// 画面「铺满 / 完整」的选择。默认完整（不裁切）；用户双击选了铺满就记住，
+    /// 换台不再被打回完整 —— 否则每次换台都要再双击一次。
+    static var fill: Bool {
+        get { d.bool(forKey: "video.fill2") }
+        set { d.set(newValue, forKey: "video.fill2") }
+    }
+
+    /// 每个台单独记住「铺满 / 完整」。
+    /// 4:3 的老 SD 台铺满才不留两侧黑边，16:9 的台又不想被裁，
+    /// 一个全局开关管不了所有台 —— 所以按台存，双击改了只影响这个台。
+    static func fillFor(_ id: String) -> Bool? {
+        let m = d.dictionary(forKey: "video.fill.byChannel") as? [String: Bool]
+        return m?[id]
+    }
+    static func setFillFor(_ id: String, _ v: Bool) {
+        var m = (d.dictionary(forKey: "video.fill.byChannel") as? [String: Bool]) ?? [:]
+        m[id] = v
+        d.set(m, forKey: "video.fill.byChannel")
+    }
+
+    static var lastChannel: String {
+        get { d.string(forKey: "last.channel") ?? "" }
+        set { d.set(newValue, forKey: "last.channel") }
+    }
+
+    /// 上次自动/手动对齐线上清单的时间（源全不通时自己再拉，6 小时最多一次）
+    static var remoteChecked: Date {
+        get { d.object(forKey: "remote.checked") as? Date ?? .distantPast }
+        set { d.set(newValue, forKey: "remote.checked") }
+    }
+
+    /// 上次「这台全不通 → 立刻去线上看新地址」的时间（60 秒冷却，别一直点一直拉）
+    static var remoteTriedAt: Date {
+        get { d.object(forKey: "remote.tried") as? Date ?? .distantPast }
+        set { d.set(newValue, forKey: "remote.tried") }
+    }
+
+    static var volume: Double {
+        get { d.object(forKey: "volume") == nil ? 100 : d.double(forKey: "volume") }
+        set { d.set(newValue, forKey: "volume") }
+    }
+
+    /// 切台时自动挑「此刻最快」的那条源先播（默认开）。
+    ///
+    /// 关掉就严格按清单顺序起播。有些台清单第一条是官方 CDN，实际在这一家网络里
+    /// 反而不如第二条快 —— 开启时先并发量一下前几条的真实速率，挑第一条最快的，
+    /// 代价是起播多等最多 0.6 秒；换来的是不会先播一条慢源再卡一下换源。
+    static var autoBest: Bool {
+        get { d.object(forKey: "play.autoBest") == nil ? true : d.bool(forKey: "play.autoBest") }
+        set { d.set(newValue, forKey: "play.autoBest") }
+    }
+}
