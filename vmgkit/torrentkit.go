@@ -454,6 +454,14 @@ func (s *Stream) Speed() string {
 	return speedText(bps)
 }
 
+// SpeedKBps 当前速率（KB/s，整数）。状态栏要拿它和「需要多少」比，别在 Swift 侧解析字符串。
+func (s *Stream) SpeedKBps() int {
+	speedMu.Lock()
+	bps := speedBps
+	speedMu.Unlock()
+	return int(bps / 1024)
+}
+
 // Got 已经下到本地的字节数。起播前用它判断「到底有没有数据进来」：
 // 真机日志里 peers=1 卡了 20 秒、一个字节没进，用户只看到「报错 loading failed」。
 func (s *Stream) Got() int64 {

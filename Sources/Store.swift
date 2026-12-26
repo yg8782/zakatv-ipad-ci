@@ -44,6 +44,8 @@ final class LiveStore: ObservableObject {
     private var playGen = 0
     private var playTask: Task<Void, Never>?
     private var heatTask: Task<Void, Never>?
+    /// 磁力片播放中的实时状态刷新（每 3 秒把「多少 KB/s、几个做种、需要多少」写进状态栏）。
+    private var magnetWatch: Task<Void, Never>?
     private var retryRound = 0
     /// 点「换源」时跳过前面几条，直接从下一条开始
     private var skipSources = 0
@@ -325,6 +327,7 @@ final class LiveStore: ObservableObject {
         // 中继去拉清单就会被挤成 502 / 分片被掐，用户看到的就是「点开黑等一轮」。
         heatTask?.cancel()
         heatTask = nil
+        stopMagnetWatch()
         current = ch
         Prefs.lastChannel = ch.id
         retryRound = 0
@@ -380,7 +383,38 @@ final class LiveStore: ObservableObject {
         playTask = Task { await run(ch, gen) }
     }
 
+    /// 磁力片播放中：每 3 秒把真实速率写进状态栏。
+    /// 以前只有「正在连接 4K 片源…」一句话，卡不卡、几个人做种全靠猜；
+    /// 现在 131 KB/s / 需要 2500 KB/s 就摆在播放器顶上，够不够一眼看清。
+    private func startMagnetWatch(_ ih: String) {
+        stopMagnetWatch()
+        magnetWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { return }
+                guard let self = self else { return }
+                // 只在确实在播这条磁力流时改状态栏，别把「报错/换源」这类提示冲掉
+                guard self.playingURL.contains("/bt/"), self.playingURL.contains(ih.prefix(8)) else { continue }
+                let kb = MagnetEngine.shared.speedKBps(ih)
+                let seeds = MagnetEngine.shared.seedsCount(ih)
+                let peers = MagnetEngine.shared.peersCount(ih)
+                let need = MagnetEngine.shared.needKBps(ih)
+                var line = "磁力 \(MagnetEngine.shared.speedText(ih)) · 连接 \(peers) 人/做种 \(seeds) · 需要 ≈\(need) KB/s"
+                if kb < need / 3 {
+                    line += " · 速度不够，会缓冲"
+                }
+                self.status = line
+            }
+        }
+    }
+
+    private func stopMagnetWatch() {
+        magnetWatch?.cancel()
+        magnetWatch = nil
+    }
+
     func stop() {
+        stopMagnetWatch()
         playGen += 1
         playTask?.cancel()
         engine.stop()
@@ -1331,6 +1365,7 @@ final class LiveStore: ObservableObject {
                     }
                     status = "片源已连上 · 起播中…"
                     u = "http://127.0.0.1:\(PlaylistRelay.shared.port)/bt/\(ih)"
+                    startMagnetWatch(ih)
                 } else {
                     let svc = Prefs.vmgPlayService
                     guard !svc.isEmpty else {

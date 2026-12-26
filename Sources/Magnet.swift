@@ -50,7 +50,10 @@ final class MagnetEngine {
         guard Prefs.magnetViaNode else { return nil }
         Tunnel.shared.start()
         let p = Tunnel.shared.port
-        guard p > 0 else { return nil }
+        guard p > 0 else {
+            Diag.shared.add("磁力走节点：隧道端口没起来，这次仍走直连")
+            return nil
+        }
         return "127.0.0.1:\(p)"
     }
 
@@ -114,6 +117,21 @@ final class MagnetEngine {
     func speedText(_ ih: String) -> String {
         guard let s = stream(ih) else { return "0 B/s" }
         return s.speed()
+    }
+
+    /// 引擎此刻的速率（KB/s 整数），状态栏拿它跟「需要多少」比。
+    func speedKBps(_ ih: String) -> Int {
+        guard let s = stream(ih) else { return 0 }
+        return s.speedKBps()
+    }
+
+    /// 这部片现在有几个做种的人（从 `seeds=N` 里取）。
+    func seedsCount(_ ih: String) -> Int {
+        guard let s = stream(ih) else { return 0 }
+        for part in s.peers().split(separator: " ") where part.hasPrefix("seeds=") {
+            return Int(part.dropFirst(6)) ?? 0
+        }
+        return 0
     }
 
     /// 引擎此刻的 peer 概况（人话）。
