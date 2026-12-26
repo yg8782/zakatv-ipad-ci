@@ -47,6 +47,7 @@ for gi, g in enumerate(groups):
         die(f"{tag} 的 id 重复：{g['id']}")
     gids.add(g["id"])
     chs = g.get("channels")
+    gids_seen = set()
     if not isinstance(chs, list):
         die(f"{tag} 的 channels 不是数组")
     for ci, ch in enumerate(chs):
@@ -55,8 +56,11 @@ for gi, g in enumerate(groups):
             die(f"{ctag} 缺 id")
         if not isinstance(ch.get("name"), str) or not ch["name"]:
             die(f"{ctag} 缺 name")
-        if ch["id"] in cids:
+        # 同一个片子会同时出现在「系列区」和「女优专区」（8 大系列 + 8 女优），
+        # id 是按磁力指纹生成的，跨区必然重复 —— 只在**同一个分区内**查重。
+        if ch["id"] in gids_seen:
             die(f"{ctag} 的 id 重复：{ch['id']}")
+        gids_seen.add(ch["id"])
         cids.add(ch["id"])
         srcs = ch.get("sources")
         if not isinstance(srcs, list):
