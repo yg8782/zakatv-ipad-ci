@@ -352,6 +352,17 @@ final class LiveStore: ObservableObject {
 
     // MARK: 播放
 
+    /// 列表里某一行露出来了：磁力片就把它排进预热（「滚到哪预热哪」）。
+    /// 只对磁力区生效；预热队列自己限流（最多 8 个待预热、一次跑 2 路），
+    /// 滚得再快也只是把最后露出来的几部排上，不会把机器和网压垮。
+    func sawRow(_ ch: ChannelDTO) {
+        guard let u = ch.sources.compactMap({ $0.url }).first(where: { $0.hasPrefix("vmg:") }),
+              u.count >= 44 else { return }
+        let ih = String(u.dropFirst(4).prefix(40)).lowercased()
+        guard ih.count == 40 else { return }
+        MagnetEngine.shared.prefetch([ih])
+    }
+
     func play(_ ch: ChannelDTO) {
         // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
         Diag.shared.add("点开 \(ch.name)")

@@ -272,6 +272,11 @@ struct ChannelList: View {
                             onTap: { store.play(ch) },
                             onFav: { store.toggleFav(ch) }
                         )
+                        // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
+                        // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
+                        // 现在每行露出来就把这部排进预热队列（队列自己限流、已在池里的直接跳过），
+                        // 手指停在哪儿，那一屏就是热的。
+                        .onAppear { store.sawRow(ch) }
                     }
                     if store.visibleChannels.isEmpty {
                         Text(store.groupId == "__fav"
