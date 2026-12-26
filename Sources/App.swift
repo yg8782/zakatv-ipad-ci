@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区官方封面 1889 部已内置 · 115 直链已绑 1920 部（4K 优先）· 115 空清单自动重取并交回内核 · 115 条目不探活")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区官方封面 1889 部已内置 · 115 直链已绑 1920 部（4K 优先）· 115 空清单自动重取并交回内核 · 115 条目不探活 · 115 默认 1080P（设置里可切 4K）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -951,6 +951,7 @@ struct SettingsSheet: View {
     @State private var vmgTesting = false
     @State private var c115Msg = ""
     @State private var c115Testing = false
+    @State private var cloud4K = Prefs.cloud4K
 
     private func firstCloudPickcode() -> String? {
         for g in store.playlist.groups {
@@ -1048,6 +1049,26 @@ struct SettingsSheet: View {
                     }
                     if !c115Msg.isEmpty {
                         Text(c115Msg).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                }
+                Section("115 云盘画质") {
+                    Toggle("走 4K 档（默认关：1080P）", isOn: $cloud4K)
+                        .onChange(of: cloud4K) { v in
+                            Prefs.cloud4K = v
+                            PlaylistRelay.shared.flushPlaylistCache()
+                            c115Msg = v
+                                ? "已切到 4K：单条流要 8~10Mbps，网速不够会缓冲。重新点开该片生效。"
+                                : "已切到 1080P：3Mbps，网速压力小。重新点开该片生效。"
+                        }
+                    Text(cloud4K
+                         ? "现在拉 3840×2160 那档（约 7.5Mbps）。片源本来就只有 4K 的，照样给 4K。"
+                         : "现在拉 1920×1080 那档（约 3Mbps），4K 档直接不给内核，它没得挑。想要 4K 就把上面这个打开。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    HStack {
+                        Text("点开时取的档位")
+                        Spacer()
+                        Text(cloud4K ? "3840×2160 · 4K" : "1920×1080 · 1080P").foregroundColor(.secondary)
                     }
                 }
                 Section("清单") {

@@ -33,6 +33,89 @@ enum C115 {
         url.contains("115.com") || url.contains("115cdn.net")
     }
 
+    /// 把一个 HLS master 清单裁到「只留一档」。
+    ///
+    /// **为什么要在中继这一层裁，而不是靠内核的 `hls-bitrate`**：
+    /// 115 的 master 固定两档 —— `BANDWIDTH=7500000 / RESOLUTION=3840x2160`（BD）
+    /// 和 `BANDWIDTH=3000000 / RESOLUTION=1920x1080`（UD）。内核设的是 `hls-bitrate=max`，
+    /// 只要两档都在，它必然挑 4K：单条流要 8~10Mbps，网一抖就缓冲。
+    /// 而 `hls-bitrate` 的数值语义（挑「最接近」还是「不超过」）在 mpv 各版本上并不完全一样，
+    /// 靠它去暗改反而不可控。这里直接从清单里把高码率那档**拿掉**，
+    /// 内核只看到一条 variant，选无可选 —— 行为是确定的。
+    ///
+    /// 只对主清单（带 `#EXT-X-STREAM-INF`）动手；普通媒体清单原样返回。
+    /// 裁完一条都不剩（源站只给了一档、或者格式怪）就原样返回，绝不把清单弄空。
+    static func pickVariant(_ text: String, want4K: Bool) -> String {
+        guard !want4K else { return text }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard lines.contains(where: { $0.hasPrefix("#EXT-X-STREAM-INF") }) else { return text }
+
+        struct Variant { let tagIndex: Int; let urlIndex: Int; let height: Int; let bandwidth: Int }
+        var variants: [Variant] = []
+        var i = 0
+        while i < lines.count {
+            let t = lines[i].trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("#EXT-X-STREAM-INF") {
+                var j = i + 1
+                while j < lines.count, lines[j].trimmingCharacters(in: .whitespaces).isEmpty { j += 1 }
+                if j < lines.count {
+                    let u = lines[j].trimmingCharacters(in: .whitespaces)
+                    if !u.isEmpty, !u.hasPrefix("#") {
+                        variants.append(Variant(tagIndex: i, urlIndex: j,
+                                                height: resolutionHeight(t),
+                                                bandwidth: attributeInt(t, "BANDWIDTH")))
+                        i = j
+                    }
+                }
+            }
+            i += 1
+        }
+        guard variants.count > 1 else { return text }
+
+        // 低的那档：先比竖屏像素（1080 就是 1080），再比带宽兜底
+        let keep = variants.min { a, b in
+            if a.height != b.height { return a.height < b.height }
+            return a.bandwidth < b.bandwidth
+        }
+        guard let keep else { return text }
+
+        var out: [String] = []
+        for (idx, line) in lines.enumerated() {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("#EXT-X-STREAM-INF") {
+                if idx == keep.tagIndex { out.append(line) }
+                continue
+            }
+            if variants.contains(where: { $0.urlIndex == idx }) {
+                if idx == keep.urlIndex { out.append(line) }
+                continue
+            }
+            // 帧率版（I-FRAME）也会带一档 4K 的 URI，留着没意义
+            if t.hasPrefix("#EXT-X-I-FRAME-STREAM-INF") { continue }
+            out.append(line)
+        }
+        return out.joined(separator: "\n") + "\n"
+    }
+
+    /// 从 `RESOLUTION=1920x1080` 里取高度；没有就给一个很大的数（排到最后）
+    private static func resolutionHeight(_ tag: String) -> Int {
+        guard let r = tag.range(of: "RESOLUTION=") else { return Int.max }
+        let rest = tag[r.upperBound...]
+        let val = rest.prefix { $0 != "," && $0 != " " }
+        let parts = val.split(separator: "x")
+        guard parts.count == 2, let h = Int(parts[1]) else {
+            return Int.max
+        }
+        return h
+    }
+
+    private static func attributeInt(_ tag: String, _ name: String) -> Int {
+        guard let r = tag.range(of: "\(name)=") else { return 0 }
+        let rest = tag[r.upperBound...]
+        let val = rest.prefix { $0 != "," && $0 != " " }
+        return Int(val) ?? 0
+    }
+
     /// 向 115 要这个 pickcode 的播放信息：原档直链（4K，能拖进度）优先，
     /// 没有原档才退它自己的转码清单（1080P，起播快但不吃 4K）。
     /// 这个接口只要 Cookie + user_id，不用签名，客户端直接调得通。
@@ -60,9 +143,10 @@ enum C115 {
                 // 也是「内核直连上游 → HTTP error 403 Forbidden」。把它排第一，等于每次点开
                 // 都先白等一轮 403 再跳下一条。
                 //
-                // **4K 不靠这条原档直链**：115 的转码清单 master 里本身就带
-                // `RESOLUTION=3840x2160` 档（实测 ffprobe 拉出 3840x2160 h264 24fps），
-                // 而 Player 早设了 `hls-bitrate = max`，会直接选最高那档 → 看到的就是 4K。
+                // **画质档由中继裁**（2026-12-27 起）：115 的转码 master 里本来就带
+                // `RESOLUTION=3840x2160`（7.5Mbps）和 `RESOLUTION=1920x1080`（3Mbps）两档，
+                // 默认把 4K 那档从清单里拿掉、只留 1080 —— 播放端选无可选，网速压力小；
+                // 设置里打开「走 4K 档」才把两档都给内核（见 `pickVariant`）。
                 // 所以原档只留作兜底：万一哪天 115 放行了，它自然轮得上。
                 if !video.isEmpty {
                     out.append(video)
@@ -102,14 +186,17 @@ enum C115 {
         guard c1 == 200, body1.contains("#EXTM3U") else {
             return "① 取清单 HTTP \(c1) · 回来的不是清单"
         }
-        let variants = body1.components(separatedBy: "\n")
+        // 自检必须验「用户实际会播的那一档」：默认走 1080P 时就去验 1080，
+        // 否则自检报的是 4K 能播、用户点的却是 1080，两边对不上。
+        let playable = pickVariant(body1, want4K: Prefs.cloud4K)
+        let variants = playable.components(separatedBy: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { $0.hasPrefix("http") }
-        let names = body1.components(separatedBy: "\n")
+        let names = playable.components(separatedBy: "\n")
             .filter { $0.contains("NAME=") }
             .compactMap { $0.components(separatedBy: "NAME=").last }
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"\r ")) }
-        lines.append("① 清单 200 · \(names.isEmpty ? "单档" : names.joined(separator: " / "))")
+        lines.append("① 清单 200 · \(names.isEmpty ? "单档" : names.joined(separator: " / ")) · 走 \(Prefs.cloud4K ? "4K" : "1080P")")
 
         guard let firstVariant = variants.first else {
             lines.append("② 没有子清单（可能是单档直出，直接播）")
@@ -131,7 +218,7 @@ enum C115 {
             lines.append("② 子清单 HTTP \(c2) · 里面没有分片")
             return lines.joined(separator: "\n")
         }
-        lines.append("② 4K 子清单 200 · \(segCount) 片")
+        lines.append("② 子清单 200 · \(segCount) 片")
 
         // ③ 首片：认 UA（这一层连 Cookie 都不看）
         let baseURL = URL(string: firstVariant)
@@ -160,7 +247,7 @@ enum C115 {
             return lines.joined(separator: "\n")
         }
         lines.append("③ 首片 200 · \(String(format: "%.2f", Double(got) / 1048576)) MB")
-        lines.append("→ 这条链能播（4K 档在，拖进度也行）")
+        lines.append("→ 这条链能播（\(Prefs.cloud4K ? "4K" : "1080P") 档，拖进度也行）")
         return lines.joined(separator: "\n")
     }
 

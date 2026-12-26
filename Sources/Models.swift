@@ -304,4 +304,16 @@ enum Prefs {
         get { d.object(forKey: "play.autoBest") == nil ? true : d.bool(forKey: "play.autoBest") }
         set { d.set(newValue, forKey: "play.autoBest") }
     }
+
+    /// 115 云盘点播要不要拉 4K 档。**默认关 = 走 1080P**（2026-12-27 用户定）。
+    ///
+    /// 115 的转码 master 里固定两档：3840x2160 / 7.5Mbps 和 1920x1080 / 3Mbps。
+    /// 播放内核原先设的是 `hls-bitrate=max`，等于**永远拿 4K**：
+    /// 单条流要稳住 8~10Mbps 才不缓冲，网络一抖就干等，而 1080 只要 3Mbps。
+    /// 关着的时候中继直接把 master 裁到只剩 1080 那档，内核连选的机会都没有；
+    /// 打开就原样给全部档位，内核按 max 选 3840x2160。
+    static var cloud4K: Bool {
+        get { d.bool(forKey: "c115.4k") }
+        set { d.set(newValue, forKey: "c115.4k") }
+    }
 }

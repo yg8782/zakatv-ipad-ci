@@ -173,6 +173,15 @@ final class PlaylistRelay {
     }
     private var cache: [String: CacheEntry] = [:]
 
+    /// 用户改了「115 画质」这类会影响清单内容的开关后调一下：
+    /// 把已经裁好的 master 缓存全丢掉，下一次点开就按新偏好重新取。
+    /// （不丢的话最多要等 15 秒缓存过期才生效，用户会以为开关没反应。）
+    func flushPlaylistCache() {
+        lock.lock()
+        cache.removeAll()
+        lock.unlock()
+    }
+
     /// 每个清单「最近一次真往内核送出分片字节」的时刻。
     ///
     /// 起播判超时要靠它把两种完全不同的情况分开：
@@ -1265,7 +1274,10 @@ final class PlaylistRelay {
             return
         }
 
-        let fixed = rewrite(text, base: finalURL, id: id)
+        let fixed = rewrite(C115.isCloudHost(finalURL.absoluteString)
+                            ? C115.pickVariant(text, want4K: Prefs.cloud4K)
+                            : text,
+                            base: finalURL, id: id)
         // 空清单：源站偶尔就吐一个 8 字节的 `#EXTM3U` 头，里面一片都没有。
         // 辽宁那台北方广电中转就是这样（实测 8 条里 7 条好、1 条空）。
         // 以前这种会原样交给内核，内核报 Empty playlist 之后要干等一整个首帧预算
@@ -1307,7 +1319,10 @@ final class PlaylistRelay {
                     let text2 = Self.decodeText(res2.body) ?? ""
                     if (200..<400).contains(res2.status),
                        text2.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") {
-                        let fixed2 = rewrite(text2, base: u, id: id)
+                        let fixed2 = rewrite(C115.isCloudHost(u.absoluteString)
+                                             ? C115.pickVariant(text2, want4K: Prefs.cloud4K)
+                                             : text2,
+                                             base: u, id: id)
                         let n2 = fixed2.components(separatedBy: "\n").reduce(0) { acc, line in
                             let t = line.trimmingCharacters(in: .whitespaces)
                             return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
