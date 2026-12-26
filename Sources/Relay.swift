@@ -59,6 +59,9 @@ final class PlaylistRelay {
     /// 不能当成「上游断了」去重连 —— 否则掐一条换回三条，比不掐更糟。
     private var killedRaw: Set<String> = []
 
+    /// 115 云盘已经重取过一次的 master 地址（同一条地址只重试一次，别在空壳上转圈）。
+    private var cloudEmptyRetry: Set<String> = []
+
     /// 每个清单的滚动窗口
     ///
     /// **对齐靠源站自己的 `#EXT-X-MEDIA-SEQUENCE`，不靠地址去重。**
@@ -1272,6 +1275,64 @@ final class PlaylistRelay {
             return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
         }
         if segCount == 0 {
+            // **115 云盘的空 master（2026-12-26 真机 21:25:05 实测）。**
+            //
+            // 症状：第一条候选 `https://115.com/api/video/m3u8/<pickcode>.m3u8`
+            // 0.5 秒就回「空清单立刻判不通 · 115.com」，内核对本地中继报 HTTP 502，
+            // 于是跳去第二条原档 CDN（那条对任何请求头都 403）——三条候选全灭、整台停播。
+            //
+            // 而同一秒 `webapi.115.com/files/video` 是 200、`video_url` 也照给：
+            // 登录态和出口都没问题，是这一个 master 这一下回了「只有 #EXTM3U、没有档位」的空壳。
+            //
+            // 所以 115 这条不能按普通直播源判死：
+            //   ① 先原样重取一次（115 这个空壳是瞬时的，隔一次通常就好）
+            //   ② 还空就把**原地址** 302 交回内核 —— 内核 http-header-fields 里带的就是
+            //      同一套 Cookie + 115 UA，让它自己拉一次，等于换一条干净连接
+            //   ③ 全程不 markFailId：否则「所有候选都不通」会把整台判死、直接停播
+            if C115.isCloudHost(u.absoluteString) {
+                let preview = String(text.prefix(120)).replacingOccurrences(of: "\n", with: "⏎")
+                Diag.shared.addThrottled("115 空 master（\(body.count) 字节 / \(preview)）· 重取一次",
+                                         key: "relay.c115empty.\(id)", seconds: 10)
+                lock.lock()
+                let already = cloudEmptyRetry.contains(u.absoluteString)
+                if !already { cloudEmptyRetry.insert(u.absoluteString) }
+                lock.unlock()
+                if !already {
+                    var r2 = URLRequest(url: u)
+                    r2.timeoutInterval = 8
+                    r2.cachePolicy = .reloadIgnoringLocalCacheData
+                    PlaylistRelay.decorate(&r2)
+                    r2.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                    let res2 = fetch(u, using: r2)
+                    let text2 = Self.decodeText(res2.body) ?? ""
+                    if (200..<400).contains(res2.status),
+                       text2.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") {
+                        let fixed2 = rewrite(text2, base: u, id: id)
+                        let n2 = fixed2.components(separatedBy: "\n").reduce(0) { acc, line in
+                            let t = line.trimmingCharacters(in: .whitespaces)
+                            return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
+                        }
+                        if n2 > 0 {
+                            let payload2 = Data(fixed2.utf8)
+                            lock.lock()
+                            cache[id] = CacheEntry(at: Date(), body: payload2,
+                                                   type: "application/vnd.apple.mpegurl",
+                                                   status: 200, redirect: nil)
+                            lock.unlock()
+                            clearFailId(id)
+                            Diag.shared.addThrottled("115 重取拿到了（\(n2) 档）· \(u.host ?? "")",
+                                                     key: "relay.c115ok.\(id)", seconds: 10)
+                            reply(fd, 200, "application/vnd.apple.mpegurl", payload2)
+                            return
+                        }
+                    }
+                }
+                clearFailId(id)
+                Diag.shared.addThrottled("115 还是空 master · 302 交回内核自己拉（带内置登录态）",
+                                         key: "relay.c115pass.\(id)", seconds: 10)
+                replyRedirect(fd, finalURL.absoluteString)
+                return
+            }
             // 空清单是「这条明确没内容」，不是慢 —— 记下来让起播立刻跳，不要等首帧预算
             markFailId(id)
             Diag.shared.addThrottled("空清单立刻判不通 · \(finalURL.host ?? "")",

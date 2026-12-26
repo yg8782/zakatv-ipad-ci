@@ -594,6 +594,14 @@ final class LiveStore: ObservableObject {
                 // 磁力片是本机自己出的流：探活会白占一条连接、还要等内核去取 piece，
                 // 反而拖慢起播 —— 直接交给内核边下边播。
                 if u.contains("/bt/") { continue }
+                // **115 云盘一律不探活（2026-12-26 真机日志 21:25:05）。**
+                // 115 的 master / 原档都是「没 Cookie 必 403」：探活本身不带登录态，
+                // 打过去 100% 拿 403，既拿不到任何结论（两条都进「慢待试」白排一轮），
+                // 还会把 115.com / cdnfhnfile.115.com 塞进 HostGate 的惩罚名单 ——
+                // 日志里那两行「源站在限流（403）· 115.com · 暂停探测」就是它，
+                // 而紧接着中继去取 master 就空手回来了。
+                // 115 这条链路该验的是「带 Cookie 能不能取到档位」，不是这一层。
+                if C115.isCloudHost(u) { continue }
                 let h = URL(string: u)?.host ?? u
                 if perHost[h, default: 0] >= 2 { continue }
                 perHost[h, default: 0] += 1
@@ -757,7 +765,14 @@ final class LiveStore: ObservableObject {
             staleIdx.sort()
             thinIdx.sort()
             slow.sort()
-            let pick = (thick + staleIdx + thinIdx + slow).map { head[$0] }
+            // **115 云盘候选不参加探活，但要保住它在队列里的位置（2026-12-26）。**
+            // 不探活它们就不在 head 里，会被 pick/rest 的拼法挤到「有数据的源」后面去，
+            // 等于把唯一能放的 115 直链排到磁力之后 —— 这里显式放回来：
+            // · 转码清单（`115.com/api/video/m3u8/...`）→ 排最前，它就是 4K 的来源
+            // · 原档 CDN 直链（`cdnfhnfile.115.com/...`）→ 排最后，它现在对任何请求都 403
+            let cloudHeads = urls.filter { C115.isCloudHost($0) && $0.contains("/api/video/m3u8/") }
+            let cloudTail = urls.filter { C115.isCloudHost($0) && !$0.contains("/api/video/m3u8/") }
+            let pick = cloudHeads + (thick + staleIdx + thinIdx + slow).map { head[$0] } + cloudTail
             // 点播清单和不通过的源都从本轮队列里剔掉（以前只剔 deadNow，
             // 点播源留在 rest 里，排在好源后面照样会被轮到 → 又卡十秒）
             let skipNow = deadNow.union(Set(endedIdx.map { head[$0] }))
@@ -1553,7 +1568,7 @@ final class LiveStore: ObservableObject {
                 if cloudList.isEmpty {
                     Diag.shared.add("115 云盘这条没取到片源 · 退回磁力/直链")
                 } else {
-                    Diag.shared.add("115 云盘片源待播 · \(pc.prefix(8)) · \(cloudList.count) 条候选（原档优先）")
+                    Diag.shared.add("115 云盘片源待播 · \(pc.prefix(8)) · \(cloudList.count) 条候选（转码清单优先，原档兜底）")
                 }
             } else if let h = C115.hlsURL(pc) {
                 // **预热一律不发请求。**
