@@ -233,21 +233,6 @@ enum Prefs {
         set { d.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "vmg.play.service") }
     }
 
-    /// 磁力下载走节点（默认关）。
-    ///
-    /// 真机日志（1.10.43/94，2026-12-26）：
-    ///   peers=1 seeds=1 half=40              ← 读 512KB 花了 31.9 秒
-    ///   peers=0 seeds=0 half=40 pending=6     ← 40 个地址全连不上，20 秒零字节
-    /// 这不是种子的问题，是网络把 BT 的对外连接掐了。把「连 peer 的 TCP」交给本地 SOCKS
-    /// （App 里那条隧道）是唯一能把做种的人找回来的办法。
-    ///
-    /// **默认关**：走节点等于整部片的下载流量都吃在节点上（4K 一部 7GB 就是 7GB），
-    /// 这种事不能替用户决定，要他自己算完账再打开。
-    static var magnetViaNode: Bool {
-        get { d.bool(forKey: "magnet.via.node") }
-        set { d.set(newValue, forKey: "magnet.via.node") }
-    }
-
     static var lastGroup: String {
         get { d.string(forKey: "last.group") ?? "taiwan" }
         set { d.set(newValue, forKey: "last.group") }

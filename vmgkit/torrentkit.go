@@ -407,13 +407,22 @@ func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 
 	primePieces(t)
 
-	// 空间不够就别开始。7GB 的 4K 在只剩 3GB 的设备上写进去会一路失败，
-	// 最终表现是「元数据有了、画面永远不出来」——用户根本看不出是空间问题。
-	// 留 1GB 余量给索引和碎片。
-	if free := freeBytes(clientDir); free > 0 && free < bestLen+(1<<30) {
+	// **边下边播不需要整部片的空间**（以前这里要求 free >= 片长 + 1GB，
+	// 结果 7GB 的 4K 在只剩 5GB 的 iPad 上直接被拒播 —— 用户要的是「只播不下」）。
+	// 真正需要的只是「看过的时长 × 码率」那点缓冲，加上一点余量。
+	// 但也不能一点余量都不留：写盘失败会让库把整个任务标成「禁止下载」（1.10.42(93) 的真因）。
+	// 所以按「3GB 或片长 40%（取小的）」留缓冲。
+	need := bestLen * 2 / 5
+	if need > int64(3<<30) {
+		need = 3 << 30
+	}
+	if need < int64(800<<20) {
+		need = 800 << 20
+	}
+	if free := freeBytes(clientDir); free > 0 && free < need {
 		t.Drop()
 		clearLast(t)
-		return nil, fmt.Errorf("iPad 空间不够：这部片 %s，缓存盘只剩 %s —— 清点空间再试", human(bestLen), human(free))
+		return nil, fmt.Errorf("iPad 空间不够：边下边播要留 %s 缓冲，现在只剩 %s —— 清点空间再试", human(need), human(free))
 	}
 
 	r := best.NewReader()

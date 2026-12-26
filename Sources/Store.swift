@@ -1351,11 +1351,9 @@ final class LiveStore: ObservableObject {
                         }
                     }
                     if warm.kb == 0 && warm.peers == 0 {
-                        Diag.shared.add("磁力片 8 秒零字节 · \(ih.prefix(8)) · peers=0 · 走节点=\(Prefs.magnetViaNode)")
+                        Diag.shared.add("磁力片 8 秒零字节 · \(ih.prefix(8)) · peers=0 · 直连")
                         MagnetEngine.shared.stop(ih)
-                        status = Prefs.magnetViaNode
-                            ? "这部片连不上做种的人 · 换一部更热的新片"
-                            : "这部片连不上做种的人 · 设置里打开「磁力下载走节点」再试"
+                        status = "这部片连不上做种的人（这张网封 P2P）· 换一部更热的新片"
                         return
                     }
                     let need = MagnetEngine.shared.needKBps(ih)
