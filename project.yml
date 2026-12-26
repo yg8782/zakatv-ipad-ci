@@ -21,12 +21,22 @@ targets:
       - path: Resources/sources.json
       - path: Resources/app-config.json
       - path: Resources/Assets.xcassets
+      # 欧美中文区的官方海报内置进包（199 张 / 约 19MB）：
+      # 点开就有图，不用等网络。folder reference = 包里保留 covers_cn 目录。
+      - path: Resources/covers_cn
+        type: folder
+        buildPhase: resources
+      # 成人A片区（8 大系列 + 8 女优 + LTX 破解）的官方原图，约 1500 张：
+      # 同样内置进包，点开就有图、不等网络。
+      - path: Resources/covers_a
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
         PRODUCT_NAME: ZakaTV
-        MARKETING_VERSION: "1.10.53"
-        CURRENT_PROJECT_VERSION: "104"
+        MARKETING_VERSION: "1.10.54"
+        CURRENT_PROJECT_VERSION: "105"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"

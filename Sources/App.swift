@@ -11,6 +11,14 @@ struct ZakaTVApp: App {
         // 中继还在往那条连接上写几 MB 的分片 → 必中。整个进程忽略 SIGPIPE，
         // 之后 send 只会返回 -1（EPIPE），由我们自己的代码收尾。
         _ = signal(SIGPIPE, SIG_IGN)
+        // 封面缓存放大：默认 URLCache 只有几 MB 内存 + 几十 MB 磁盘，滚两屏就丢光，
+        // 每次回滚都重新下载、重新等。这里给到 128MB 内存 / 1GB 磁盘，
+        // 除了包里内置的那批（欧美中文区 199 张），其余区的封面第二次打开就是本地命中。
+        URLCache.shared = URLCache(memoryCapacity: 128 * 1024 * 1024,
+                                   diskCapacity: 1024 * 1024 * 1024,
+                                   directory: FileManager.default
+                                       .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                                       .appendingPathComponent("covercache"))
         // YouTube 那批台家里直连到不了 googlevideo，隧道必须先就绪（本地 SOCKS5，
         // 只对 googlevideo/youtube 的地址生效，其它区一行都不碰）。
         AppConfig.loadPersisted()
@@ -440,8 +448,42 @@ struct ChannelRow: View {
 /// 4K 新片区 / 女优专区的封面缩略图：出自磁力站同一条目的海报
 struct CoverThumb: View {
     let url: URL
+    /// 包里内置的封面（`bundle:xxx.jpg`）直接同步读，不走网络：
+    /// 成人A片区那 1500+ 张官方原图都在安装包里（covers_a / covers_cn），
+    /// 列表一滚出来就有图，不用等网络。
+    @State private var local: UIImage?
+
+    init(url: URL) {
+        self.url = url
+        let raw = url.absoluteString
+        guard raw.hasPrefix("bundle:") else { return }
+        let fn = String(raw.dropFirst("bundle:".count))
+        let ns = fn as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        for dir in ["covers_a", "covers_cn"] {
+            if let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
+               let img = UIImage(contentsOfFile: p.path) {
+                _local = State(initialValue: img)
+                return
+            }
+        }
+    }
 
     var body: some View {
+        if let img = local {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 60, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.28), lineWidth: 0.5))
+        } else {
+            remote
+        }
+    }
+
+    private var remote: some View {
         AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
             switch phase {
             case .success(let img):
