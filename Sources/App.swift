@@ -406,6 +406,11 @@ struct PlayerPane: View {
     @State private var hideToken = 0
     /// 单击延迟执行用的句柄（双击来了就取消掉，避免两下都生效）
     @State private var pendingTap: DispatchWorkItem? = nil
+    /// 点播进度条：是否正在拖、拖到哪儿、拖动提示（磁力片拖到没下到的位置会说清在缓冲）
+    @State private var scrubbing = false
+    @State private var scrubPos: Double = 0
+    @State private var seekTip: String? = nil
+    @State private var seekTipToken = 0
 
     init(store: LiveStore, showLists: Binding<Bool>) {
         _store = ObservedObject(wrappedValue: store)
@@ -514,6 +519,69 @@ struct PlayerPane: View {
                                                startPoint: .top, endPoint: .bottom))
 
                     Spacer()
+
+                    // **点播进度条（8 大系列区 / 女优专区）**
+                    // 用户原话：「播放的时候应该增加可以手点就出现的进度条，不用的时候自动消失」。
+                    // 所以它挂在控制条里：点画面出来、5 秒不碰跟着控制条一起收。
+                    // 只对有真实时长的片显示（直播台内核报 0/inf，这里自然不出现）。
+                    // 磁力片是边下边播：拖到还没下到的位置会先等数据，
+                    // 松手时按 `bufferedTo` 直接说清「这段还在缓冲」，不让用户以为拖坏了。
+                    if store.isMagnetPlayback, engine.duration > 1 {
+                        HStack(spacing: 10) {
+                            Text(fmtClock(scrubbing ? scrubPos : engine.position))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundColor(.white.opacity(0.9))
+                                .frame(width: 46, alignment: .trailing)
+
+                            Slider(
+                                value: Binding(
+                                    get: {
+                                        let d = max(1, engine.duration)
+                                        let v = scrubbing ? scrubPos : engine.position
+                                        return min(max(v, 0), d)
+                                    },
+                                    set: { scrubPos = $0; scrubbing = true }
+                                ),
+                                in: 0...max(1, engine.duration),
+                                onEditingChanged: { editing in
+                                    if editing {
+                                        // 拖的时候别让控制条自己收走
+                                        scheduleHide()
+                                    } else {
+                                        let target = scrubPos
+                                        scrubbing = false
+                                        engine.seek(to: target)
+                                        if target > engine.bufferedTo + 3 {
+                                            seekTipToken += 1
+                                            let token = seekTipToken
+                                            seekTip = "这一段还没下到 · 正在缓冲，等几秒出画面"
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                                if token == seekTipToken { seekTip = nil }
+                                            }
+                                        }
+                                        scheduleHide()
+                                    }
+                                }
+                            )
+                            .tint(.white)
+                            .frame(height: 30)
+
+                            Text(fmtClock(engine.duration))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundColor(.white.opacity(0.6))
+                                .frame(width: 46, alignment: .leading)
+
+                            if let tip = seekTip {
+                                Text(tip)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.75))
+                                    .lineLimit(1)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                    }
 
                     HStack(spacing: 12) {
                         Button { store.step(-1) } label: {
@@ -624,6 +692,11 @@ struct PlayerPane: View {
             fillTip = nil
             engine.setFill(fill)
             chromeHidden = true
+            // 切片把进度条状态清掉，别带着上一部的拖动位置和提示
+            scrubbing = false
+            scrubPos = 0
+            seekTip = nil
+            seekTipToken += 1
         }
     }
 
@@ -716,14 +789,25 @@ struct PlayerPane: View {
         chromeHidden = true
     }
 
-    /// 控制条不再动它 6 秒后自动收起（全屏看台时不该一直挂着按钮）
+    /// 控制条不再动它 5 秒后自动收起（全屏看台时不该一直挂着按钮）。
+    /// 点播进度条也吃这条：拖完松手 5 秒就跟着一起收，不用时画面上一个控件都不留。
     private func scheduleHide() {
         hideToken += 1
         let token = hideToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-            guard token == hideToken, !chromeHidden else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            guard token == hideToken, !chromeHidden, !scrubbing else { return }
             chromeHidden = true
         }
+    }
+
+    /// 进度条上的时间：0:24 / 1:02:33。直播台的 inf / 负数一律显示 0:00。
+    private func fmtClock(_ s: Double) -> String {
+        guard s.isFinite, s >= 0 else { return "0:00" }
+        let t = Int(s.rounded())
+        if t >= 3600 {
+            return String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+        }
+        return String(format: "%d:%02d", t / 60, t % 60)
     }
 }
 

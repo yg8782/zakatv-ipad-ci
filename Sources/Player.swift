@@ -109,6 +109,14 @@ final class MPVEngine: ObservableObject {
     @Published var rewinds: Int = 0
     @Published var paused: Bool = false
 
+    // MARK: 点播进度（8 大系列区 / 女优专区那些磁力片要用）
+    /// 当前播放位置（秒）。直播流也会涨，但进度条只对点播显示。
+    @Published var position: Double = 0
+    /// 这条流的总时长（秒）。直播流内核报 0 或 inf，进度条据此不出现。
+    @Published var duration: Double = 0
+    /// 已经缓冲到哪儿（秒）＝当前位置 + 内核缓存余量。磁力流拿它告诉用户「拖到哪儿不用等」。
+    @Published var bufferedTo: Double = 0
+
     private var mpv: OpaquePointer?
     private let events = DispatchQueue(label: "zakatv.mpv.events", qos: .userInitiated)
     /// 所有 mpv 调用都排到这条串行队列上。
@@ -439,6 +447,11 @@ final class MPVEngine: ObservableObject {
             // 直播流的播放位置一直在往前走；它停住 = 真卡死。
             // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
             let pos = self.getDouble(h, "time-pos")
+            // 点播进度条要的三个数（磁力片/8大系列与女优专区）：
+            // duration 直播流通常是 0 或 inf，进度条就不出现；demuxer-cache-time 是内核手里
+            // 还压着多少秒，拿它算「已缓冲到哪儿」，拖动时能直接告诉用户这一下要不要等。
+            let durV = self.getDouble(h, "duration")
+            let cacheSec = self.getDouble(h, "demuxer-cache-time")
             // 缓冲态：paused-for-cache=1 表示内核自己停了在等数据（不是卡死）；
             // cache-buffering-state 是百分数，给自检页看「这条源下不动」还是「真冻住」。
             let bufPct = Int(self.getInt(h, "cache-buffering-state"))
@@ -474,6 +487,16 @@ final class MPVEngine: ObservableObject {
                     Net.HostConn.shared.touchLive(k)
                 }
                 self.vfFps = fps
+                // 进度条三件套。传上来的时长可能是 inf（直播）或负数（还没解析完），都能滤掉：
+                // 只有 0 < dur < 72 小时才当成「这是一部点播片」。
+                if pos.isFinite, pos >= 0 { self.position = pos }
+                if durV.isFinite, durV > 1, durV < 86400 * 3 {
+                    self.duration = durV
+                }
+                if pos.isFinite, cacheSec.isFinite, cacheSec >= 0 {
+                    let b = pos + cacheSec
+                    self.bufferedTo = (self.duration > 1) ? min(b, self.duration) : b
+                }
                 // 目标帧率基准：出画后取观测峰值（25/30），用来判「掉了一半」
                 if self.frameReady, fps > self.baseFps, fps < 121 { self.baseFps = fps }
                 // path 对不上 = 内核还没切到这一代（或者根本没有 path 属性，老内核按可用处理）
@@ -588,6 +611,10 @@ final class MPVEngine: ObservableObject {
         avRealigns = 0
         eofReloads = 0
         lastEOFReload = Date.distantPast
+        // 换片就把进度清零，否则新片开头会先显示上一部的时长
+        duration = 0
+        position = 0
+        bufferedTo = 0
 
         // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
         //
@@ -733,6 +760,20 @@ final class MPVEngine: ObservableObject {
             mpv_set_property(h, "pause", MPV_FORMAT_FLAG, &v)
         }
         return next
+    }
+
+    /// 拖进度条：绝对定位跳到 seconds。
+    /// 磁力片是边下边播，跳到还没下到的位置会先等数据 —— 上层拿 `bufferedTo`
+    /// 提前告诉用户「这一下要等」，别以为是卡死了。
+    func seek(to seconds: Double) {
+        guard mpv != nil else { return }
+        let t = max(0, seconds)
+        // 先把界面拨过去，别等下一拍轮询（250ms）才动，拖动才有跟手感
+        position = t
+        core.async { [weak self] in
+            guard let self else { return }
+            _ = self.commandAsync(["seek", String(format: "%.3f", t), "absolute+exact"])
+        }
     }
 
     func setVolume(_ v: Double) {

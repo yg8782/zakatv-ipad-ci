@@ -68,6 +68,10 @@ final class LiveStore: ObservableObject {
         let ih = String(rest.prefix(40)).lowercased()
         return ih.count == 40 ? ih : nil
     }
+
+    /// 当前是不是「磁力点播」（8 大系列区 / 女优专区那些片）。
+    /// 播放界面据此决定要不要出进度条 —— 直播台没有时长，出进度条只会误导。
+    var isMagnetPlayback: Bool { magnetInfohash != nil }
     private var refreshing = false
     /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
     private var gwDropped = false
