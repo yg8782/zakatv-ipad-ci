@@ -17,7 +17,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，

@@ -1,0 +1,660 @@
+package torrentkit
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/dialer"
+	"github.com/anacrolix/torrent/storage"
+)
+
+var (
+	clientOnce sync.Once
+	client     *torrent.Client
+	clientErr  error
+	clientDir  string
+	clientMode string // "direct" / "socks"
+	clientSock string
+)
+
+// 补挂的公共 tracker。
+//
+// 真机自检（1.10.43/94，08:3x）：
+//
+//	peer：peers=1 seeds=1 half=40 pending=141
+//	peers=0 seeds=0 half=40 pending=6      ← 第二条片
+//
+// half=40 = 手上有一堆地址在试，基本连不上。说明「不是没找到人，是连不上」——
+// 磁力站给的种子只带一两条 tracker，那几条挂了就只剩 DHT；国内 DHT 的 UDP 常被掐。
+// 这里补一批进去，而且**每条各占一个 tier**（BEP12 里同 tier 是备份关系，
+// 分 tier 才会全部并发 announce）。HTTP(S) 那几条尤其重要：UDP 全灭时它们是唯一通路。
+var extraTrackers = [][]string{
+	{"http://tracker.opentrackr.org:1337/announce"},
+	{"https://tracker.tamersunion.org:443/announce"},
+	{"http://tracker.openbittorrent.com:80/announce"},
+	{"https://tr.bangumi.moe:9696/announce"},
+	{"https://tracker.gbitt.info:443/announce"},
+	{"https://tracker.torrent.eu.org:443/announce"},
+	{"https://open.acgtracker.com:1096/announce"},
+	{"https://tracker.nanoha.org:443/announce"},
+	{"udp://tracker.opentrackr.org:1337/announce"},
+	{"udp://open.stealth.si:80/announce"},
+	{"udp://tracker.torrent.eu.org:451/announce"},
+	{"udp://exodus.desync.com:6969/announce"},
+	{"udp://tracker.openbittorrent.com:6969/announce"},
+	{"udp://opentracker.io:6969/announce"},
+	{"udp://tracker.tiny-vps.com:6969/announce"},
+	{"udp://explodie.org:6969/announce"},
+	{"udp://tracker.dler.org:6969/announce"},
+	{"udp://open.demonii.com:1337/announce"},
+	{"udp://tracker1.bt.moack.co.kr:80/announce"},
+	{"udp://tracker.0x7c0.com:6969/announce"},
+	{"udp://bt1.archive.org:6969/announce"},
+	{"udp://tracker.qu.ax:6969/announce"},
+}
+
+// 速率采样：Stat() 每 1.5 秒被 Swift 侧问一次，顺手算出「这一刻的真实下载速率」。
+// 用户最需要的就是这个数——「peers=1 got=12MB」看不出能不能播，
+// 「131 KB/s / 需要 2500 KB/s」一眼就知道播不动。
+var (
+	speedMu   sync.Mutex
+	speedLast int64
+	speedAt   time.Time
+	speedBps  int64
+)
+
+func sampleSpeed(bytes int64) int64 {
+	speedMu.Lock()
+	defer speedMu.Unlock()
+	now := time.Now()
+	if speedAt.IsZero() {
+		speedLast, speedAt = bytes, now
+		return 0
+	}
+	dt := now.Sub(speedAt).Seconds()
+	if dt < 0.2 {
+		return speedBps
+	}
+	d := bytes - speedLast
+	if d < 0 {
+		d = 0
+	}
+	speedBps = int64(float64(d) / dt)
+	speedLast, speedAt = bytes, now
+	return speedBps
+}
+
+// speedText 给人看的速率（131 KB/s / 2.4 MB/s）。
+func speedText(bps int64) string {
+	switch {
+	case bps >= 1<<20:
+		return fmt.Sprintf("%.1f MB/s", float64(bps)/(1<<20))
+	case bps >= 1<<10:
+		return fmt.Sprintf("%.0f KB/s", float64(bps)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B/s", bps)
+	}
+}
+
+// 最近一次 Add 的任务：Swift 侧在等元数据的时候要能问「现在连了几个 peer、下了多少」。
+var (
+	lastMu sync.Mutex
+	lastT  *torrent.Torrent
+	lastIH string
+)
+
+func setLast(t *torrent.Torrent, ih string) {
+	lastMu.Lock()
+	lastT, lastIH = t, ih
+	lastMu.Unlock()
+}
+
+func clearLast(t *torrent.Torrent) {
+	lastMu.Lock()
+	if lastT == t {
+		lastT, lastIH = nil, ""
+	}
+	lastMu.Unlock()
+}
+
+func initClient(dir string, socksAddr string) (*torrent.Client, error) {
+	clientOnce.Do(func() {
+		_ = os.MkdirAll(dir, 0o755)
+		cfg := torrent.NewDefaultClientConfig()
+		cfg.DataDir = dir
+		cfg.Seed = false
+		cfg.ListenPort = 0
+		cfg.NoDefaultPortForwarding = true
+		cfg.DisableTCP = false
+		// 4K 片种子上做种的人不多，默认只连十几路时经常一个 peer 都抓不到；
+		// 放宽到 150 路半开 80，找人的速度明显快一档。
+		// 真机自检里 half=40 一直顶着上限（说明还有地址想试但排不进去），所以再加一档。
+		cfg.EstablishedConnsPerTorrent = 150
+		cfg.HalfOpenConnsPerTorrent = 80
+		// 默认 64MiB 的「未校验数据」上限会在高延迟链路上压住吞吐爬升，
+		// 4K 一部 7GB，放宽到 256MiB（内存里只是记着哪些片待校验，不是缓存整个文件）。
+		cfg.MaxUnverifiedBytes = 256 << 20
+		// **必须显式指定存储，别用默认的 mmap**
+		//
+		// 真机日志（1.10.42(93)，07:37:28）：
+		//   磁力读流出错 2fabfd12 off=0：torrent data downloading disabled
+		// 这句不是网络错误。anacrolix 在「往磁盘写一个 piece 失败」时会调用
+		// disallowDataDownloadLocked()，把整个任务标成「禁止下载」，
+		// 之后 Reader 每次等数据都会直接返回这个错误 —— 一个字节都进不来。
+		// 默认存储给文件建 mmap，4K 片是 7GB 稀疏文件：ftruncate 先成功、
+		// 真写页的时候空间不够才失败，于是「能拿到元数据、能做种、但永远读不出字节」。
+		// 换成普通 read/write（DisableMmap），写失败至少是一个明确错误，不会连带废掉整个任务。
+		cfg.DefaultStorage = storage.NewFileOpts(storage.NewFileClientOpts{
+			ClientBaseDir: dir,
+			DisableMmap:   true,
+		})
+
+		clientMode = "direct"
+		clientSock = ""
+		if socksAddr != "" {
+			// 走用户自己的节点：真机日志里「peers=0 half=40」说明这台网络把 BT 的对外
+			// 连接基本掐死了 —— 换出口是唯一能把 peer 找回来的办法。
+			//
+			// 做法：把「连 peer 的 TCP」全部交给本地 SOCKS5（App 里的隧道），
+			// 不再用自己那条直连。uTP 和 DHT 都是 UDP，走不了 SOCKS，
+			// 所以这个模式下把它们关掉：留着也只会把我们的真实 IP 抖出去。
+			cfg.DisableUTP = true
+			cfg.NoDHT = true
+			cfg.DialForPeerConns = false
+			// 入站连接不经节点，会把我方真实 IP 直接暴露给做种端，关掉。
+			cfg.AcceptPeerConnections = false
+			d := dialer.NewSocks5(socksAddr, nil)
+			cfg.TrackerDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				return d.Dial(ctx, addr)
+			}
+			clientMode = "socks"
+			clientSock = socksAddr
+		} else {
+			// 直连：uTP 打开。很多 peer 只讲 uTP，关掉等于白丢一半人。
+			cfg.DisableUTP = false
+			cfg.NoDHT = false
+		}
+		// 上次退出的残留文件一律清掉：我们从不续传，留着只占空间。
+		// 一部 4K 7GB，看两三部不删就把 iPad 塞满了，塞满之后就是上面那条「下载被禁用」。
+		pruneCache(dir)
+		clientDir = dir
+		c, err := torrent.NewClient(cfg)
+		client, clientErr = c, err
+		if err == nil && socksAddr != "" {
+			// DialForPeerConns=false 只关掉默认拨号器，还得把 SOCKS 拨号器挂上去，
+			// 否则这个任务一个 peer 都连不了（不是「走直连」，是「谁都不连」）。
+			c.AddDialer(dialer.NewSocks5(socksAddr, nil))
+		}
+	})
+	return client, clientErr
+}
+
+// pruneCache 清空缓存目录里的残留（只在启动时调，此时没有任何活动任务）。
+func pruneCache(dir string) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+	}
+}
+
+// freeBytes 当前缓存目录所在的剩余空间（字节）。拿不到就返回 -1。
+func freeBytes(dir string) int64 {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return -1
+	}
+	return int64(st.Bavail) * int64(st.Bsize)
+}
+
+// human 把字节数说成人话（1.2GB / 780MB）。
+func human(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1fGB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.0fMB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.0fKB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}
+
+// FreeDisk 缓存目录可用空间，自检页显示用。
+func (c *Client) FreeDisk() string {
+	if clientDir == "" {
+		return "未知"
+	}
+	f := freeBytes(clientDir)
+	if f < 0 {
+		return "未知"
+	}
+	return human(f)
+}
+
+// Client 让 Swift 侧启动一次磁力引擎。
+type Client struct{}
+
+// 初始化失败原因（NewClient 返回 nil 时用 LastInitError 取）
+var initErrMsg string
+
+func NewClient(dir string) *Client {
+	return NewClientProxied(dir, "")
+}
+
+// NewClientProxied 起引擎；socksAddr 非空时「连 peer 的 TCP」全部经这个本地 SOCKS5 出去
+// （形如 127.0.0.1:1080，就是 App 里那条隧道）。真机日志里 peers=0 / half=40 是
+// 网络把 BT 对外连接掐了，换出口是唯一能把做种的人找回来的办法。
+func NewClientProxied(dir string, socksAddr string) *Client {
+	if _, err := initClient(dir, socksAddr); err != nil {
+		initErrMsg = err.Error()
+		return nil
+	}
+	return &Client{}
+}
+
+// Mode 当前是直连还是走节点（自检里显示）。
+func (c *Client) Mode() string {
+	if clientMode == "socks" {
+		return "走节点 " + clientSock
+	}
+	return "直连"
+}
+
+// Reset 把引擎整个关掉，下次 NewClient 重新按新设置初始化。
+// 切换「磁力走节点」时用：一个进程里只能有一个 client，模式换了必须重建。
+func Reset() {
+	clientOnce = sync.Once{}
+	if client != nil {
+		client.Close()
+		client = nil
+	}
+	clientErr = nil
+	clientDir = ""
+	clientMode = ""
+	clientSock = ""
+	speedMu.Lock()
+	speedAt = time.Time{}
+	speedLast, speedBps = 0, 0
+	speedMu.Unlock()
+}
+
+// LastInitError 返回上一次 NewClient 失败的原因。
+func LastInitError() string { return initErrMsg }
+
+// Stat 返回当前任务的一句话状态：peers=<连着的人> seeds=<做种的人> got=<已下> info=<元数据到没到>
+// Swift 侧在等的时候每秒问一次，用户就能看见「正在连片源 · 3 个 peer」而不是干等。
+func (c *Client) Stat() string {
+	lastMu.Lock()
+	t := lastT
+	lastMu.Unlock()
+	if t == nil {
+		return "task=none"
+	}
+	st := t.Stats()
+	got := float64(t.BytesCompleted()) / 1048576.0
+	var pct float64
+	if ti := t.Info(); ti != nil && ti.TotalLength() > 0 {
+		pct = got * 1048576.0 / float64(ti.TotalLength()) * 100.0
+	}
+	bps := sampleSpeed(t.BytesCompleted())
+	return fmt.Sprintf("peers=%d seeds=%d half=%d pending=%d got=%.1fMB pct=%.1f%% info=%v spd=%s",
+		st.ActivePeers, st.ConnectedSeeders, st.HalfOpenPeers, st.PendingPeers, got, pct, t.Info() != nil, speedText(bps))
+}
+
+// Speed 当前任务的实时下载速率（人话）。
+func (c *Client) Speed() string {
+	lastMu.Lock()
+	t := lastT
+	lastMu.Unlock()
+	if t == nil {
+		return "0 B/s"
+	}
+	return speedText(sampleSpeed(t.BytesCompleted()))
+}
+
+// InfoReady 元数据到了没（= 能不能开始播）。
+func (c *Client) InfoReady() bool {
+	lastMu.Lock()
+	t := lastT
+	lastMu.Unlock()
+	return t != nil && t.Info() != nil
+}
+
+// Stream 对应一个磁力任务，可以按位置边下边读。
+type Stream struct {
+	t       *torrent.Torrent
+	f       *torrent.File
+	r       torrent.Reader
+	mu        sync.Mutex
+	closed    bool
+	lastErr   string
+	recovered bool
+}
+
+// 把首尾各几片提到最高优先级：MP4 的 moov 索引常挂在文件尾部，
+// 内核点开第一件事就是去读尾巴。不提前抢这几片，起播就卡在「等最后一兆字节」。
+func primePieces(t *torrent.Torrent) {
+	n := t.NumPieces()
+	if n <= 0 {
+		return
+	}
+	for i := 0; i < 3 && i < n; i++ {
+		t.Piece(i).SetPriority(torrent.PiecePriorityNow)
+	}
+	for i := n - 3; i < n; i++ {
+		if i >= 0 {
+			t.Piece(i).SetPriority(torrent.PiecePriorityNow)
+		}
+	}
+}
+
+func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
+	if client == nil {
+		return nil, fmt.Errorf("torrent client not initialized")
+	}
+	t, err := client.AddMagnet(magnet)
+	if err != nil {
+		return nil, err
+	}
+	// 补挂公共 tracker：磁力站给的种子常只带一两条，挂了就只剩 DHT。
+	// 每条各占一个 tier —— BEP12 里同 tier 是「备份」，分 tier 才会全部并发 announce。
+	t.AddTrackers(extraTrackers)
+	// 速率采样归零：别把上一部片的速率算到这一部头上。
+	speedMu.Lock()
+	speedAt = time.Time{}
+	speedLast, speedBps = 0, 0
+	speedMu.Unlock()
+	setLast(t, magnet)
+	if timeoutSec <= 0 || timeoutSec > 180 {
+		timeoutSec = 60
+	}
+	select {
+	case <-t.GotInfo():
+	case <-time.After(time.Duration(timeoutSec) * time.Second):
+		st := t.Stats()
+		t.Drop()
+		clearLast(t)
+		return nil, fmt.Errorf("metadata timeout: peers=%d seeds=%d half=%d 一个做种的人都没连上就把磁力链路封了，或者这个种子本身没人做种",
+			st.ActivePeers, st.ConnectedSeeders, st.HalfOpenPeers)
+	}
+
+	var best *torrent.File
+	var bestLen int64
+	for _, f := range t.Files() {
+		l := f.Length()
+		if l > bestLen {
+			best, bestLen = f, l
+		}
+	}
+	if best == nil || bestLen == 0 {
+		t.Drop()
+		clearLast(t)
+		return nil, fmt.Errorf("no file in torrent")
+	}
+
+	primePieces(t)
+
+	// **边下边播不需要整部片的空间**（以前这里要求 free >= 片长 + 1GB，
+	// 结果 7GB 的 4K 在只剩 5GB 的 iPad 上直接被拒播 —— 用户要的是「只播不下」）。
+	// 真正需要的只是「看过的时长 × 码率」那点缓冲，加上一点余量。
+	// 但也不能一点余量都不留：写盘失败会让库把整个任务标成「禁止下载」（1.10.42(93) 的真因）。
+	// 所以按「3GB 或片长 40%（取小的）」留缓冲。
+	need := bestLen * 2 / 5
+	if need > int64(3<<30) {
+		need = 3 << 30
+	}
+	if need < int64(800<<20) {
+		need = 800 << 20
+	}
+	if free := freeBytes(clientDir); free > 0 && free < need {
+		t.Drop()
+		clearLast(t)
+		return nil, fmt.Errorf("iPad 空间不够：边下边播要留 %s 缓冲，现在只剩 %s —— 清点空间再试", human(need), human(free))
+	}
+
+	r := best.NewReader()
+	// 预读窗口给到 16MB：1080p 一段 6 秒的片子约 3~5MB，一次读窗口盖住几秒，
+	// 播放器就不会每几秒回头等一次。以前 8MB 在 4MB/s 的 swarm 上刚够一轮。
+	r.SetReadahead(16 << 20)
+
+	// **只下正在看的那一段（用户明确要求「只播不下」）。**
+	// 以前文件整体优先级是 Normal，客户端会满速把整部 4GB 摊在所有片上下载：
+	// 带宽全花在暂时不看的部分，磁盘也一路涨。现在文件整体设 None，
+	// 只靠读窗口（播放器正在读的位置）和首尾几片把需要的片抬起来。
+	best.SetPriority(torrent.PiecePriorityNone)
+
+	return &Stream{t: t, f: best, r: r}, nil
+}
+
+func (s *Stream) Name() string {
+	return s.f.DisplayPath()
+}
+
+func (s *Stream) Size() int64 {
+	return s.f.Length()
+}
+
+func (s *Stream) Progress() float64 {
+	done, total := s.t.BytesCompleted(), s.t.BytesMissing()
+	if done+total == 0 {
+		return 0
+	}
+	return float64(done) / float64(done+total)
+}
+
+// Peers 当前这个任务的 peer 概况（给自检用）。
+func (s *Stream) Peers() string {
+	st := s.t.Stats()
+	return fmt.Sprintf("peers=%d seeds=%d half=%d pending=%d",
+		st.ActivePeers, st.ConnectedSeeders, st.HalfOpenPeers, st.PendingPeers)
+}
+
+// Speed 这部片此刻的下载速率（人话）。读流过程中会不断刷新采样，
+// 播放时看门狗和日志都用这个数：卡不卡一眼能看出来，不用猜。
+func (s *Stream) Speed() string {
+	speedMu.Lock()
+	bps := speedBps
+	speedMu.Unlock()
+	return speedText(bps)
+}
+
+// SpeedKBps 当前速率（KB/s，整数）。状态栏要拿它和「需要多少」比，别在 Swift 侧解析字符串。
+func (s *Stream) SpeedKBps() int {
+	speedMu.Lock()
+	bps := speedBps
+	speedMu.Unlock()
+	return int(bps / 1024)
+}
+
+// DiskBytes 这个任务此刻在缓存盘上真占了多少字节（只算它自己那个目录）。
+// 用户要看「这部片下了多少、删了多少、现在占多少」——数字必须是真的，不能按码率估。
+func (s *Stream) DiskBytes() int64 {
+	if s.f == nil || clientDir == "" {
+		return 0
+	}
+	root := filepath.Join(clientDir, filepath.Dir(s.f.Path()))
+	var total int64
+	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info == nil || info.IsDir() {
+			return nil
+		}
+		total += info.Size()
+		return nil
+	})
+	return total
+}
+
+// Got 已经下到本地的字节数。起播前用它判断「到底有没有数据进来」：
+// 真机日志里 peers=1 卡了 20 秒、一个字节没进，用户只看到「报错 loading failed」。
+func (s *Stream) Got() int64 {
+	return s.t.BytesCompleted()
+}
+
+// Focus 把「正在读的位置」告诉引擎：读窗口挪到 off，优先级随之抬起来。
+// 播放器每次按 Range 来要数据时都先调一次，保证要的那段是全网优先在下的一段。
+func (s *Stream) Focus(off int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.r == nil {
+		return
+	}
+	_, _ = s.r.Seek(off, io.SeekStart)
+}
+
+// Available 从 off 开始、本地已经完整、可连续读出来的字节数（最多 max）。
+// 起播前用它判断「第一段到底下到了没有」，别让播放器等满 20 秒才判死。
+func (s *Stream) Available(off int64, max int64) int64 {
+	if s.f == nil || s.t == nil {
+		return 0
+	}
+	ti := s.t.Info()
+	if ti == nil {
+		return 0
+	}
+	pl := ti.PieceLength
+	if pl <= 0 {
+		return 0
+	}
+	flen := s.f.Length()
+	end := off + max
+	if end > flen {
+		end = flen
+	}
+	base := s.f.Offset()
+	pos := off
+	for pos < end {
+		abs := base + pos
+		pi := int(abs / pl)
+		st := s.t.Piece(pi).State()
+		if st.Complete && !st.Partial {
+			// 这一片完整：跳到本片末尾（相对文件）
+			pieceEnd := (abs/pl+1)*pl - base
+			if pieceEnd > end {
+				pieceEnd = end
+			}
+			if pieceEnd <= pos {
+				break
+			}
+			pos = pieceEnd
+			continue
+		}
+		break
+	}
+	return pos - off
+}
+
+// Prime 起播前预取：盯着 [off, off+want) 这段，最多等 timeout，返回本地已有的连续字节数。
+// 等待期间反复 Focus，保证引擎一直在抢这一段；不抢的话它可能先去下别的片。
+func (s *Stream) Prime(off int64, want int64, timeoutMs int64) int64 {
+	if timeoutMs <= 0 || timeoutMs > 60000 {
+		timeoutMs = 8000
+	}
+	deadline := time.Now().Add(time.Duration(timeoutMs) * time.Millisecond)
+	for {
+		s.Focus(off)
+		have := s.Available(off, want)
+		if have >= want {
+			return have
+		}
+		if time.Now().After(deadline) {
+			return have
+		}
+		time.Sleep(120 * time.Millisecond)
+	}
+}
+
+// Read 从文件偏移 off 读 n 字节（最多 4MiB），边下边读。
+// 出错时返回已读到的部分（可能为空），原因记在 LastError。
+func (s *Stream) Read(off int64, n int) []byte {
+	if n <= 0 {
+		return []byte{}
+	}
+	if int64(n) > 4<<20 {
+		n = 4 << 20
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		s.lastErr = "closed"
+		return []byte{}
+	}
+	if _, err := s.r.Seek(off, io.SeekStart); err != nil {
+		s.lastErr = err.Error()
+		return []byte{}
+	}
+	buf := make([]byte, n)
+	// **有多少给多少**：以前这里是 io.ReadFull，非要凑满 256/512KB 才返回。
+	// 真机 10:23 那次就是卡在这里：整条磁力在 4MB/s 地下，但这一块迟迟凑不齐，
+	// 中继一个字节都发不出去，播放器 20 秒后判「读响应超时」。
+	// 现在读到多少就交多少，流一直往前走，播放器不会干等。
+	got, err := s.r.Read(buf)
+	// 读的过程中顺手刷一次速率采样：播放时没有 Stat 轮询，靠这里保持数字新鲜。
+	sampleSpeed(s.t.BytesCompleted())
+	// 「torrent data downloading disabled」= 库因为一次写盘失败把整个任务标成禁止下载。
+	// 以前遇到这个就一路死到底（真机日志 07:37:28 就是这句），用户看到的是永远转圈。
+	// 现在打开下载许可、把首尾片重新提优先级，原地再读一次。
+	if err != nil && strings.Contains(err.Error(), "downloading disabled") {
+		s.t.AllowDataDownload()
+		primePieces(s.t)
+		if _, e2 := s.r.Seek(off, io.SeekStart); e2 == nil {
+			got, err = s.r.Read(buf)
+			s.recovered = true
+			s.lastErr = "写盘失败后已自动恢复下载"
+		}
+	}
+	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
+		s.lastErr = err.Error()
+	} else if !s.recovered {
+		s.lastErr = ""
+	}
+	return buf[:got]
+}
+
+func (s *Stream) LastError() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastErr
+}
+
+func (s *Stream) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.closed = true
+	if s.r != nil {
+		s.r.Close()
+	}
+	if s.t != nil {
+		clearLast(s.t)
+		rel := ""
+		if s.f != nil {
+			rel = s.f.Path()
+		}
+		s.t.Drop()
+		// 切走的片立刻删掉数据。以前 Drop 只停任务、文件全留在缓存里，
+		// 4K 一部 7GB，看两三部就把 iPad 塞满，塞满之后所有磁力片都变成
+		// 「torrent data downloading disabled」——一个字节都读不出来。
+		if rel != "" && clientDir != "" {
+			p := filepath.Join(clientDir, rel)
+			_ = os.Remove(p + ".part")
+			_ = os.Remove(p)
+			// 顺带收掉空的种子目录（file 存储是按种子名分目录的）
+			_ = os.Remove(filepath.Dir(p))
+		}
+	}
+}

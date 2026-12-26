@@ -691,6 +691,16 @@ final class PlaylistRelay {
             reply(fd, 404, "text/plain", Data("empty".utf8))
             return
         }
+        // **一条连接一个独立读游标（1.10.47 / 98）**：
+        // 以前所有连接共用一个 Reader。mpv 起播会同时开两路 Range（文件头 + 尾部 moov），
+        // 重连时旧连接也还没断气 —— 几路各自 Seek 同一个 Reader，readahead 谁铺开谁被打断，
+        // 用户看到的就是「磁力实时 4MB/s、画面却停住」，内核那头还报
+        // `Invalid NAL unit size` / `Packet corrupt`（97 版日志 10:50:12、10:50:50 两处）。
+        guard let cur = s.newCursor() else {
+            reply(fd, 404, "text/plain", Data("no cursor".utf8))
+            return
+        }
+        defer { cur.close() }
         var start: Int64 = 0
         var end: Int64 = total - 1
         var code = 200
@@ -736,7 +746,7 @@ final class PlaylistRelay {
         // 播放器一开就能拿到字节，边播边下这段缓冲由后面的读流接力。
         let wantHead: Int64 = 768 << 10
         let tp = Date()
-        let primed = s.prime(start, want: wantHead, timeoutMs: 8000)
+        let primed = cur.prime(start, want: wantHead, timeoutMs: 8000)
         Diag.shared.addThrottled("磁力请求 \(ih.prefix(8)) · Range \(start)-\(end) · 预取 \(primed / 1024)KB / 用了 \(String(format: "%.1f", Date().timeIntervalSince(tp))) 秒 · \(MagnetEngine.shared.speedText(ih))",
                                  key: "relay.bt.req.\(ih)", seconds: 6)
 
@@ -759,9 +769,12 @@ final class PlaylistRelay {
                 let idle = Date().timeIntervalSince(lastMove)
                 guard_.unlock()
                 if done { break }
-                if idle > 30 {
-                    Diag.shared.add("磁力读流 30 秒没有新数据 · 断开让播放器重连 \(ih.prefix(8)) · \(MagnetEngine.shared.speedText(ih)) · \(MagnetEngine.shared.peersText(ih))")
-                    MagnetEngine.shared.stop(ih)
+                if idle > 60 {
+                    // **只断这条连接，不杀任务（1.10.47 / 98）**。
+                    // 以前这里 30 秒没字节就 `MagnetEngine.shared.stop(ih)` —— 停了任务就删缓存，
+                    // 播放器重连回来得从 0 重下，于是「断 → 重下 → 更慢 → 再断」死循环。
+                    // 现在任务和已下的字节全部留着，重连接着用；真没人给数据时上层会按速率说清。
+                    Diag.shared.add("磁力读流 60 秒没有新数据 · 只断这条连接、任务留着（缓存不清，重连不从头下） \(ih.prefix(8)) · \(MagnetEngine.shared.speedText(ih)) · \(MagnetEngine.shared.peersText(ih))")
                     break
                 } else if idle < 5 {
                     // 播放中每 5 秒报一次真实速率：卡不卡不用猜，日志里直接有数。
@@ -773,9 +786,19 @@ final class PlaylistRelay {
         stall.start()
         while off <= end {
             let n = Int(min(chunk, end - off + 1))
-            guard let d = s.read(off, n: n), !d.isEmpty else {
-                Diag.shared.add("磁力读流出错 \(ih.prefix(8)) off=\(off)：\(s.lastError())")
-                break
+            guard let d = cur.read(off, n: n), !d.isEmpty else {
+                // **空读 ≠ 流出错（1.10.47 / 98 的真因之一）**。
+                // 磁力点播里某一块还没下到是常态。以前这里直接 break 断连接，
+                // 播放器只能从头 Range 0 重下 —— 97 版 10:50:30 那次重连，
+                // 预取 768KB 花了 17.4 秒、只有 175KB/s，越重连越慢就是这么滚起来的。
+                // 现在原地等 300 毫秒再读同一段；确实 45 秒一个字节都不进来才放弃。
+                guard_.lock(); let idleNow = Date().timeIntervalSince(lastMove); guard_.unlock()
+                if idleNow > 45 {
+                    Diag.shared.add("磁力读流 45 秒一个字节没进来 · 断开让内核重连 \(ih.prefix(8)) · \(cur.lastError()) · \(MagnetEngine.shared.speedText(ih))")
+                    break
+                }
+                Thread.sleep(forTimeInterval: 0.3)
+                continue
             }
             guard_.lock(); lastMove = Date(); guard_.unlock()
             if !Self.sendAllBytes(fd, d) { break }

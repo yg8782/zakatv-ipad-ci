@@ -559,6 +559,16 @@ final class MPVEngine: ObservableObject {
 
     func load(url: String) {
         uiURL = url
+        // **磁力点播单独给内核更长的等字节时间（1.10.47 / 98）**。
+        // 本地 /bt/ 流是边下边读：某一块还没下到时中继会原地重试（不再断连接），
+        // 这段时间 socket 上可能十几秒没有新字节。直播用的 20 秒超时会把它判成死连接，
+        // 播放器于是丢掉连接、从头 Range 0 重下 —— 97 版 10:50:30 那次重连
+        // 预取 768KB 花了 17.4 秒，就是这么滚起来的。
+        // 点播允许慢：磁力流给 120 秒；直播流照旧 20 秒，不让死源拖住换台。
+        if let h = mpv {
+            let isBT = url.contains("/bt/")
+            _ = mpv_set_property_string(h, "network-timeout", isBT ? "120" : "20")
+        }
         failed = ""
         videoWidth = 0
         videoHeight = 0

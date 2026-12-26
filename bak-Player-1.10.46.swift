@@ -1,0 +1,1253 @@
+import SwiftUI
+import UIKit
+import AVFoundation
+
+#if canImport(Libmpv)
+import Libmpv
+#elseif canImport(MPVKit)
+import MPVKit
+#endif
+
+// MARK: - 画面承载层
+
+/// MoltenVK 偶尔把 drawableSize 写成 1x1 来结束一帧，那一下会闪黑，这里挡掉。
+final class ZKMetalLayer: CAMetalLayer {
+    override var drawableSize: CGSize {
+        get { super.drawableSize }
+        set {
+            if Int(newValue.width) > 1 && Int(newValue.height) > 1 {
+                super.drawableSize = newValue
+            }
+        }
+    }
+
+    override var wantsExtendedDynamicRangeContent: Bool {
+        get { super.wantsExtendedDynamicRangeContent }
+        set {
+            if Thread.isMainThread {
+                super.wantsExtendedDynamicRangeContent = newValue
+            } else {
+                DispatchQueue.main.sync { super.wantsExtendedDynamicRangeContent = newValue }
+            }
+        }
+    }
+}
+
+final class MPVHostView: UIView {
+    override class var layerClass: AnyClass { ZKMetalLayer.self }
+    var metal: ZKMetalLayer { layer as! ZKMetalLayer }
+
+    /// 视图真正拿到尺寸时回调：内核必须等到这一刻再起（见下面 attach 的注释）
+    var onSized: ((CGSize) -> Void)?
+    private var told = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        metal.backgroundColor = UIColor.black.cgColor
+        metal.isOpaque = true
+        // 视频层不接手势：它一旦接住触摸，盖在上面的 SwiftUI 按钮/列表就可能点不到。
+        // 画面本身不需要任何手势，关掉最省事。
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("不支持") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = bounds.size
+        guard size.width >= 2, size.height >= 2 else { return }
+
+        // 这一行就是「画面缩在中间一小块、四周全是黑」的病根：
+        // mpv 经 MoltenVK 出画，交换链按 layer 的 drawableSize 建。
+        // 以前从来没人给 drawableSize 赋过值（只设过 frame），
+        // 内核就用它启动那一刻的默认尺寸一直画，画完再由 CoreAnimation 贴到 layer 上 —— 永远是那个小块。
+        // 现在渲染分辨率跟视图尺寸绑死：多大视图就画多大，改尺寸时同步换交换链。
+        let scale = UIScreen.main.nativeScale
+        metal.contentsScale = scale
+        // 「铺满」时这一层等比放大到比屏幕还大（多出来的边靠裁切），
+        // 渲染分辨率不能跟着涨到上亿像素，按屏幕像素封顶、长宽同比例缩，画面比例不变。
+        let screen = UIScreen.main.bounds.size
+        var k = scale
+        if screen.width > 1, screen.height > 1 {
+            k = min(k, screen.width * scale / size.width, screen.height * scale / size.height)
+        }
+        let want = CGSize(width: max(2, size.width * k), height: max(2, size.height * k))
+        let now = metal.drawableSize
+        if abs(now.width - want.width) > 0.5 || abs(now.height - want.height) > 0.5 {
+            metal.drawableSize = want
+        }
+
+        if !told {
+            told = true
+            onSized?(size)
+        }
+    }
+}
+
+// MARK: - 内核
+
+/// libmpv 内核（和安卓那版 libvlc 同一个解码底子）：FLV 直链、裸 TS、m3u8 都能吃。
+final class MPVEngine: ObservableObject {
+
+    @Published var videoWidth: Int = 0
+    @Published var videoHeight: Int = 0
+    @Published var failed: String = ""
+    /// 出画面了但解码一直在报坏帧 —— 用户看到的就是「一片马赛克/绿块」。按这个换源。
+    @Published var badQuality: Bool = false
+    @Published var ready: Bool = false
+    /// 内核实际解出来的帧率（estimated-vf-fps）。
+    ///
+    /// 为什么要这个：有的源「有画面、有声音、播放位置也在走」，但码流本身只给
+    /// 2 帧/秒（本轮自检实测到 8 秒只解出 10~16 帧、画面 8 秒完全不动的那种残流）。
+    /// 以前只判「尺寸为 0」和「解码报坏帧」，这种源一条都识别不出来 ——
+    /// 用户看到的就是「画面像张照片、声音在走」，或者「反复播同一个画面」。
+    @Published var vfFps: Double = 0
+    /// 播放位置往回退了 1 秒以上的次数。
+    /// 直播里「播十秒又倒回刚才那段」= 源给的清单窗口不动 / 内核原地重连，
+    /// 光看帧率看不出来（帧是满的），只能靠位置回退次数判。
+    @Published var rewinds: Int = 0
+    @Published var paused: Bool = false
+
+    private var mpv: OpaquePointer?
+    private let events = DispatchQueue(label: "zakatv.mpv.events", qos: .userInitiated)
+    /// 所有 mpv 调用都排到这条串行队列上。
+    /// **绝不可以在主线程同步调 mpv**：mpv_get_property / mpv_command 都要抢内核的 core lock，
+    /// 而开流、换源、死源超时的时候内核正抱着这把锁做网络 IO（network-timeout 10 秒）。
+    /// 主线程一等，整个 App 就冻住 —— 用户看到的就是「点了台没反应，自检日志也不往下走」。
+    private let core = DispatchQueue(label: "zakatv.mpv.core", qos: .userInitiated)
+    /// 轮询背压：上一次读内核还没回来，这一拍就跳过
+    private let pollLock = NSLock()
+    private var pollInFlight = false
+    private var tick: Timer?
+    private var layer: CAMetalLayer?
+    private var starting = false
+    private var pendingURL: String?
+    private var failSeq = 0
+    private var uiURL = ""
+    /// 现在真正加载的地址（给「换源」算「下一条是哪条」用）
+    var currentURL: String { uiURL }
+    /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
+    private var loadAt = Date.distantPast
+    private var lastEnd = Date.distantPast
+    private var endedSeq = 0
+    /// 直播流自己结束（EOF）时的原地续播：Xtream 面板的 `/live/u/p/123.ts` 一次只给一段
+    /// 缓冲（实测 15~60 秒），给完就 EOF。以前这里只记一行日志，画面就定在最后一帧，
+    /// 要等 20 秒「没有进展」才判卡死→换源→从头再播，用户看到的就是「播一会儿卡住」。
+    private var lastEOFReload = Date.distantPast
+    private var eofReloads = 0
+    /// 这台已经出过画面（True 之后断流按「原地重连」处理，不再整台重开）
+    private var hadPicture = false
+    /// 这台是否已经量过「源画面自带的黑边」（每台只量一次）
+    private var edgeChecked = false
+    /// 上一次画面真的在推进的时刻（monitor 靠它判「卡死」，不靠尺寸清零）
+    var lastProgress = Date()
+    private var lastPos: Double = -1
+    /// **本代 loadfile 之后内核是否真的重建过视频输出。**
+    ///
+    /// 这是「点开显示已出画面、其实黑屏几秒后才换台」的根：
+    /// `loadfile` 是异步命令，返回时内核还没处理；而轮询那 250ms 一拍读到的
+    /// `dwidth/dheight` 仍是**上一条流**的尺寸 —— 于是 videoWidth 立刻 > 0，
+    /// 外层把这一条记成「出画面 ✔」，实际上画面是黑的。等上一条流的资源真被释放，
+    /// 尺寸清零 → 外层判断流 → 换源。用户看到的就是「点台黑一下、过几秒又自己换台」。
+    ///
+    /// mpv 打开新视频轨一定会发 VIDEO_RECONFIG；只认这个事件之后的尺寸。
+    private var frameReady = false
+    /// 内核发过 VIDEO_RECONFIG 但还没核对过「是哪一代的」。
+    /// `loadfile` 是异步的，切换途中旧流也可能重建视频输出 —— 那种 reconfig 不能算新台出画。
+    /// 先记下来，等 poll 拿 mpv 自己报的 path 核对过再认。
+    private var reconfigPending = false
+    /// 出过画面之后静默重连了几次
+    private var softReconnects = 0
+    private var lastSoftAt = Date.distantPast
+    /// 内核直连时在面板上真占的那条 TCP 的 host key（见 `noteDirectPlayback`）。
+    /// 只在主线程读写（`load` / `stop` 都在主线程）。
+    private var directHoldKey: String?
+    /// 上次给直连名额续租约的时刻（见 `Net.HostConn.touchLive`）。
+    /// 只在主线程读写。
+    private var lastDirectTouch = Date.distantPast
+    /// 硬解在这一台源站上崩过的记录（host → 已降级）。
+    ///
+    /// 为什么按源站记而不是按台记：`Amazing 彩虹台` 和 `Penthouse Gold` 是两台不同的台，
+    /// 但它们的流都来自同一种 restream 拼接（坏 GOP、参考帧序号越界），
+    /// VideoToolbox 解不了就整条崩 —— 记源站，同一台机器上下一台直接软解，不用再崩一次。
+    private var hwFallback: Set<String> = []
+    private let hwLock = NSLock()
+    /// 本代里硬解失败的次数（出画之后才算）
+    private var hwFailHits = 0
+    /// 本代是否已经因为硬解崩而降级重载过（每台只做一次，避免反复重载撞面板配额）
+    private var hwDowngraded = false
+    /// 这一代到底是不是硬解在跑（降级之后置 false）
+    private var hwActive = false
+    /// 最近一次硬解报错的时刻。`noteAvJump` 见到失步时靠它分辨
+    /// 「是 VideoToolbox 被坏 GOP 撞崩了」还是「源本身时间轴乱」——
+    /// 前者该降软解，后者才该重开。
+    private var lastHwFailAt = Date.distantPast
+    /// 解码坏帧计数：libavcodec 遇到 corrupt packet / slice header 错误会走 warn 级日志，
+    /// 一条流 3 秒里报十几条就是花屏，正常流一条都没有。这是「花屏」唯一可靠的量化指标。
+    private var decodeErr = 0
+    private var qualityFrom = Date.distantPast
+    private var qualityJudged = true
+    /// 内核「Will reconnect」计数：有的源回 200 但只给几十字节（CCTV-12 那条回 78 字节），
+    /// mpv 会一直重连、永远出不了画面，必须靠这个把它认出来
+    private var reconnectSeq = 0
+    /// 清单过期 / 跳片计数：薄清单（只剩 2~3 片）播十几秒就整段过期，内核跳过旧片后
+    /// 音视频时间戳会跳（日志 `Reset playback due to audio timestamp reset`），表现就是一顿一顿。
+    private var staleListHits = 0
+    private var lastStaleAt = Date.distantPast
+    /// 音轨时间戳跳变 / 音画失步计数（2026-12-23）。
+    ///
+    /// 用户日志里那段致命的链条：
+    /// ```
+    /// Segment 5 ... failed too many times, skipping      ← 丢了一整片
+    /// mpegts: Packet corrupt (dts = 8231351302)          ← 时间轴不连续
+    /// ad: Invalid audio PTS: 24.992000 -> 29.960000      ← 音轨被硬接到 4.968 秒后
+    /// Audio/Video desynchronisation detected!            ← 从此音画错位
+    /// ```
+    /// 一旦音轨被硬接过去，内核只会自己反复「重置」，画面和声音永远差那几秒。
+    /// 这时候**继续播是没救的**，只能把这条流整台重开、重新对齐时间轴。
+    private var avJumpHits = 0
+    private var lastAvJumpAt = Date.distantPast
+    /// 最近一次「时间戳真的跳了」的时刻。失步消息要挂在它后面才算数。
+    private var lastHardJumpAt = Date.distantPast
+    private var avRealigns = 0
+    /// 内核是否正在为缓冲停机（`paused-for-cache`）。
+    ///
+    /// 缓冲时播放位置本来就不往前走 —— 以前 monitor 只认「10 秒没进展=断流」，
+    /// 于是一片 5.4MB 的源一下载跟不上就被判死、原地重连同一条，
+    /// 而重连又正好退回到 10 秒前的画面：用户看到的就是「播十秒卡一下、反复播同一段」。
+    /// 这个标记让上层能区分「在等数据」和「真冻住」。
+    private(set) var buffering = false
+    /// 缓存填充度 0~100（`cache-buffering-state`）。给自检页看，用来分辨慢源。
+    private(set) var bufferPercent = 0
+
+    /// ——「播一播顿一下就好」的量化（2026-12-24 补）——
+    /// 上一代 monitor 只认「帧率塌到 4 以下」和「连续缓冲 25 秒」，中间那档
+    /// （25fps 掉到 10~14fps、或每十几秒缓冲一两次）一条都判不出来，用户看到的就是
+    /// 「播着播着顿一下，然后自己好了」——所有区所有台都这样，根因在跨境/丢包链路，
+    /// 但能不能自动跳开烂链路的源，得先把「顿挫」量出来。
+    /// 本代累计「进入缓冲」的次数（paused-for-cache 0→1 的跳变）
+    private(set) var cacheStalls = 0
+    /// 本代累计缓冲时长（秒）——缓冲期间的墙钟时间，不含正常播放
+    private(set) var cacheWaitSec: Double = 0
+    /// 本代出画后观测到的最高解码帧率，当作这条流的目标基准（25/30）。判「掉一半」靠它。
+    private(set) var baseFps: Double = 0
+    /// 上一拍的缓冲态，用来数跳变
+    private var wasBuffering = false
+    /// 上一拍的墙钟时刻（数缓冲时长用）
+    private var lastPollAt = Date()
+
+    var failToken: Int { failSeq }
+
+    deinit { tick?.invalidate() }
+
+    /// 视图挂上来。**注意：这里尺寸往往是 0**（SwiftUI 刚创建，还没布局）。
+    /// 以前就在这里初始化内核 → mpv 拿 0 尺寸当窗口，画面永远是默认那一小块。
+    /// 现在等视图真拿到尺寸（surfaceSized）再起，另有 1.5 秒兜底，别让用户干等。
+    func attach(_ layer: CAMetalLayer) {
+        self.layer = layer
+        if layer.bounds.width >= 2, layer.bounds.height >= 2 {
+            beginSetup()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                // 兜底：极少数情况下 layout 回调没来，也别一直不起内核
+                self?.beginSetup()
+            }
+        }
+    }
+
+    /// 视图拿到真实尺寸了：还没起内核就现在起
+    func surfaceSized(_ size: CGSize) {
+        guard size.width >= 2, size.height >= 2 else { return }
+        beginSetup()
+    }
+
+    private func beginSetup() {
+        guard !starting, mpv == nil else { return }
+        starting = true
+        DispatchQueue.main.async { [weak self] in self?.setup() }
+    }
+
+    func setup() {
+        guard mpv == nil, let layer = layer else { return }
+        guard let h = mpv_create() else {
+            Diag.shared.add("内核创建失败：mpv_create 返回空")
+            DispatchQueue.main.async { self.failed = "播放内核没起来" }
+            return
+        }
+        mpv = h
+        Diag.shared.add("内核创建：libmpv")
+
+        mpv_set_option_string(h, "config", "no")
+        mpv_set_option_string(h, "terminal", "no")
+        mpv_set_option_string(h, "idle", "yes")
+
+        // 渲染：Metal（经 MoltenVK）
+        mpv_set_option_string(h, "vo", "gpu-next")
+        mpv_set_option_string(h, "gpu-api", "vulkan")
+        mpv_set_option_string(h, "gpu-context", "moltenvk")
+
+        // 解码：默认走 VideoToolbox 硬解。裸流（辽宁那批组播转单播）在 load() 里会切成软解 ——
+        // VideoToolbox 遇到丢包造成的坏帧不会自愈，会一直花到下一个关键帧（这就是「打开就花屏」）。
+        mpv_set_option_string(h, "hwdec", "videotoolbox")
+        mpv_set_option_string(h, "hwdec-codecs", "h264,hevc,prores")
+
+        // 直播缓存：以前给了 8 秒。实测央视联通单播那条一片就是 5.4MB / 5 秒，
+        // 8 秒才等于一片半 —— 播到片尾时下一片还在路上，每片边界都顿一下，
+        // 看着就是「播十秒卡一下」。现在给 15 秒（两到三片），
+        // 并且起播先攒够 2 秒再开声，而不是边下边播。
+        mpv_set_option_string(h, "cache", "yes")
+        // 15 → 30 秒（**2026-12-24**）：台湾/欧美那两片区分片 10 秒、2~3MB，
+        // 15 秒只等于一片半，跨境单流一抖就欠载 → `paused-for-cache` → 用户说的
+        // 「播一播卡住、过会儿又自己好」。给到 30 秒（三片）才有抗抖的余量。
+        mpv_set_option_string(h, "cache-secs", "30")
+        // 缓冲掉下去之后**恢复的门槛**要低，否则攒回 15 秒才继续播 = 一停十几秒。
+        // 4 秒：抖完立刻接着走，观感是「顿一下」，不是「卡住半天」。
+        mpv_set_option_string(h, "min-cache-secs", "4")
+        mpv_set_option_string(h, "demuxer-max-bytes", "192MiB")
+        mpv_set_option_string(h, "demuxer-max-back-bytes", "24MiB")
+        mpv_set_option_string(h, "demuxer-readahead-secs", "30")
+        mpv_set_option_string(h, "demuxer-seekable-cache", "yes")
+        mpv_set_option_string(h, "cache-pause-initial", "yes")
+        // 缓冲掉下去时内核会先停一下等数据。**等多久很要命**：以前给 2 秒，
+        // 网络抖一下它就停 2 秒再走 —— 用户体感就是「播着卡顿一下、然后自己好了」，
+        // 而且所有区所有台都一样（这是播放器通用路径，跟源无关）。
+        // 压到 0.5 秒：够它攒回一点缓冲，又不会明显停顿。
+        mpv_set_option_string(h, "cache-pause-wait", "0.3")
+
+        // **这条是「播十秒重播同一段」的根治**。
+        // ffmpeg 的 hls 解复用默认从「清单倒数第 3 片」起播（live_start_index=-3）。
+        // 我们中继给的窗口是滚动累加的连续窗口，倒数第 3 片往往就是 10~15 秒之前的画面；
+        // 于是每次重连（内核自己重连、或上层原地重连）都会退回去把那 10 秒再播一遍 ——
+        // 用户看到的就是「播十秒→回到刚才那段→再播十秒」无限循环。
+        // 但设成 1 又走到另一个极端：从最后一片起播 = 手上一片缓冲都没有，
+        // 播完这一片就只能干等源站生成下一片。实测（同一条台湾源、中继挂上去连播 120 秒）：
+        //   live-edge=1 → 播放速度 0.973~1.03 倍，贴着 1.0 卡边，抖动一下就积压 → 卡顿
+        //   live-edge=2 → 1.03~1.08 倍，稳定有余量
+        // 取 2：手里始终握着「下一片」，不会在片边界空等，也不像 3 那样退回到 15 秒前重播。
+        mpv_set_option_string(h, "hls-live-edge", "2")
+
+        mpv_set_option_string(h, "framedrop", "decoder+vo")
+        // 直播流的音频时间戳本来就抖（尤其组播转单播）。video-sync=audio 会不停等音频、追音频，
+        // 看着就是一顿一顿。desync 让画面跟着解码走，不追音频 —— 音画最多差几十毫秒，感觉不到。
+        mpv_set_option_string(h, "video-sync", "desync")
+        mpv_set_option_string(h, "interpolation", "no")
+        // 2MiB 对「一片 5.4MB」的央视源太小：一次 read 就要跨好几个缓冲块，
+        // 片边界那一下的拷贝和等待全算在起播/续播的延迟里。给 8MiB，够一整片。
+        mpv_set_option_string(h, "stream-buffer-size", "8MiB")
+
+        mpv_set_option_string(h, "hls-bitrate", "max")
+        // 20 秒：央视那批一片 5.4MB（≈8.6 Mbps），手机链路上拉一片接近 8 秒是常态。
+        // 原来 10 秒，一抖就判超时 —— 而超时之后 ffmpeg 的 hls 会对**整片**放弃（skipping），
+        // 丢掉的正好是 4.968 秒，音轨 PTS 随即从 24.992 跳到 29.960，从此音画错位、花屏。
+        // 用户日志里那一串 non-existing PPS / Missing reference picture 全是这一跳的下游后果。
+        mpv_set_option_string(h, "network-timeout", "20")
+        mpv_set_option_string(h, "stream-lavf-o",
+                              "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
+
+        // 台湾/成人区那批网关源是 302 跳到 https，但证书名跟域名对不上（CDN 前置），
+        // mpv 默认 tls-verify=yes 会直接拒绝 → 台全黑。这类转发站证书普遍不规范，关掉校验才能解。
+        mpv_set_option_string(h, "tls-verify", "no")
+        mpv_set_option_string(h, "http-header-fields", "User-Agent: ZakaTV-iPad/1.0")
+
+        // 这些源是 http 明文 + 裸流，别让字幕/音轨自动挑走
+        mpv_set_option_string(h, "subs-fallback", "no")
+        mpv_set_option_string(h, "sub-auto", "no")
+        mpv_set_option_string(h, "audio-file-auto", "no")
+
+        var wid = Int64(bitPattern: UInt64(UInt(bitPattern: Unmanaged.passUnretained(layer).toOpaque())))
+        mpv_set_option(h, "wid", MPV_FORMAT_INT64, &wid)
+
+        let st = mpv_initialize(h)
+        guard st >= 0 else {
+            Diag.shared.add("mpv_initialize 失败：\(st)")
+            DispatchQueue.main.async { self.failed = "播放内核没起来（初始化 \(st)）" }
+            mpv_terminate_destroy(h)
+            mpv = nil
+            return
+        }
+        Diag.shared.add("内核就绪：mpv_initialize 成功")
+
+        mpv_request_log_messages(h, "warn")
+        mpv_set_wakeup_callback(h, { ctx in
+            guard let ctx else { return }
+            let me = Unmanaged<MPVEngine>.fromOpaque(ctx).takeUnretainedValue()
+            me.readEvents()
+        }, Unmanaged.passUnretained(self).toOpaque())
+
+        setVolume(Prefs.volume)
+        DispatchQueue.main.async {
+            self.ready = true
+            self.startTicker()
+            if let p = self.pendingURL {
+                self.pendingURL = nil
+                self.load(url: p)
+            }
+        }
+    }
+
+    private func startTicker() {
+        tick?.invalidate()
+        tick = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            self?.poll()
+        }
+    }
+
+    private func poll() {
+        guard let h = mpv, let l = layer else { return }
+
+        // 兜底：layoutSubviews 在少数情况下不会再触发（SwiftUI 复用视图、切后台回来重建 surface），
+        // 每 250ms 顺手把渲染分辨率和视图尺寸对一次 —— 只要对不上就重设，
+        // 免得又回到「画面缩在中间一小块」那个老毛病上。
+        // （这一段是纯 UIKit 属性，留在主线程没问题）
+        if l.bounds.width >= 2, l.bounds.height >= 2 {
+            let s = l.contentsScale > 0 ? l.contentsScale : UIScreen.main.nativeScale
+            // 「铺满」时这一层会比屏幕大（等比放大、四周溢出被裁掉），
+            // 渲染分辨率不能跟着一起涨到几千万像素（Metal 交换链受不了），
+            // 这里按屏幕像素数封顶：长宽同比例缩，画面比例不变，只是后端渲染得小一点。
+            let screen = UIScreen.main.bounds.size
+            var k = s
+            if screen.width > 0, screen.height > 0 {
+                k = min(k, screen.width * s / l.bounds.width, screen.height * s / l.bounds.height)
+            }
+            let want = CGSize(width: max(2, l.bounds.width * k), height: max(2, l.bounds.height * k))
+            if abs(l.drawableSize.width - want.width) > 0.5
+                || abs(l.drawableSize.height - want.height) > 0.5 {
+                l.drawableSize = want
+            }
+        }
+
+        // 读内核状态放到 core 队列，别在主线程同步读（见 core 的注释）
+        // 背压：上一次还没回来就跳过这一拍。内核卡在死源上时 mpv_get_property 会等好几秒，
+        // 不跳过的话 core 队列会被 4 次/秒的轮询塞满，后面真正的 loadfile 排在这堆轮询后面 —— 起播白白变慢。
+        pollLock.lock()
+        if pollInFlight {
+            pollLock.unlock()
+            return
+        }
+        pollInFlight = true
+        pollLock.unlock()
+
+        core.async { [weak self] in
+            guard let self else { return }
+            // 优先取「显示尺寸」：dwidth/dheight 已经把 anamorphic 像素比和旋转算进去了，
+            // 拿它算比例才不会把 4:3 的裸流铺成一条。老内核没有这两个属性时退回 width/height。
+            var w = Int(self.getInt(h, "dwidth"))
+            var hh = Int(self.getInt(h, "dheight"))
+            if w <= 0 { w = Int(self.getInt(h, "width")) }
+            if hh <= 0 { hh = Int(self.getInt(h, "height")) }
+            // 直播流的播放位置一直在往前走；它停住 = 真卡死。
+            // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
+            let pos = self.getDouble(h, "time-pos")
+            // 缓冲态：paused-for-cache=1 表示内核自己停了在等数据（不是卡死）；
+            // cache-buffering-state 是百分数，给自检页看「这条源下不动」还是「真冻住」。
+            let bufPct = Int(self.getInt(h, "cache-buffering-state"))
+            let waiting = self.getInt(h, "paused-for-cache") != 0
+            // 实际解码帧率：直播正常 25/30。残流（8 秒只 10~16 帧）会掉到 2 以下，
+            // 画面看着就是冻住的。老内核没这个属性时读 0，上层按「不知道」处理。
+            let fps = self.getDouble(h, "estimated-vf-fps")
+            // 内核自己报的「当前装载的文件」。`loadfile` 是异步的：下发之后到真正切流之间，
+            // time-pos / dwidth 读到的**全是上一条流的**。不核对这一点，
+            // 换台瞬间就会拿上一台的分辨率和进度当这一台用 ——
+            // 表现就是「刚点开就显示已出画」其实黑屏、以及「上一台还在跑，
+            // 这一台永远等不到断流」。这一代起播一律以 path 对上为准。
+            let cur = self.getString(h, "path") ?? ""
+            DispatchQueue.main.async {
+                self.bufferPercent = max(0, min(100, bufPct))
+                // 顿挫量化：进来一次缓冲算「停一次」，缓冲时长按实际拍间隔累加。
+                // 轮询有背压（上拍没回来这拍跳过），所以间隔不能按固定 0.25 算，取真实墙钟差。
+                let now = Date()
+                let dt = max(0, min(1.0, now.timeIntervalSince(self.lastPollAt)))
+                self.lastPollAt = now
+                if waiting {
+                    self.cacheWaitSec += dt
+                    if !self.wasBuffering { self.cacheStalls += 1 }
+                }
+                self.wasBuffering = waiting
+                self.buffering = waiting
+                // 播放还在跑：直连名额续租（4 秒一次够了，租约是 30 秒）。
+                // 不续的话租约到期会把「正在播的台」当成已经停播，
+                // 探活和清单刷新就会去打一台已经被播放占满的面板 → 403。
+                if self.frameReady, let k = self.directHoldKey,
+                   now.timeIntervalSince(self.lastDirectTouch) > 4 {
+                    self.lastDirectTouch = now
+                    Net.HostConn.shared.touchLive(k)
+                }
+                self.vfFps = fps
+                // 目标帧率基准：出画后取观测峰值（25/30），用来判「掉了一半」
+                if self.frameReady, fps > self.baseFps, fps < 121 { self.baseFps = fps }
+                // path 对不上 = 内核还没切到这一代（或者根本没有 path 属性，老内核按可用处理）
+                // 注意：内核报的 path 是我们真正下发的地址 —— 需要中继改写的源
+                // （台湾那批相对地址）下发的是 `http://127.0.0.1:port/pl/<id>`，不是原始地址。
+                // 所以拿 wrap(uiURL) 再算一次（同源同 id，幂等）来比。
+                let expect = PlaylistRelay.shared.wrap(self.uiURL)
+                let sameFile = cur.isEmpty || cur == self.uiURL || cur == expect
+                // 播放位置真的在往前走 —— 这一条**不受 path 影响**。
+                // path 只用来判断「这是不是这一代」，绝不能拿它挡进度计时：
+                // 源站 302 到 CDN、或内核对地址做了归一化时 path 永远对不上，
+                // 那样 lastProgress 会永远冻住 → 10 秒后被判断流 → 原地重连 → 退回重播。
+                if pos > 0 {
+                    // 位置后退 = 又开始重播前面那段，计一次
+                    if self.lastPos > 0, pos < self.lastPos - 1.0 {
+                        self.rewinds += 1
+                    }
+                    if self.lastPos < 0
+                        || pos > self.lastPos + 0.04
+                        || pos < self.lastPos - 1.0 {
+                        self.lastPos = pos
+                        self.lastProgress = Date()
+                    }
+                }
+                if sameFile {
+                    if self.reconfigPending { self.frameReady = true; self.reconfigPending = false }
+                    // 兜底：极少数情况下 VIDEO_RECONFIG 没投递到（内核刚起、事件被合并），
+                    // load 过去 1.5 秒且位置在走、且内核报的确实已经是这一代，就认它出画。
+                    if !self.frameReady, pos > 0,
+                       Date().timeIntervalSince(self.loadAt) > 1.5 {
+                        self.frameReady = true
+                    }
+                } else if !self.frameReady, pos > 0,
+                          Date().timeIntervalSince(self.loadAt) > 2.5 {
+                    // 兜底：path 一直对不上（个别内核对地址做了归一化）但位置确实在走。
+                    // 宁可放行也不能让画面永远黑着 —— 这一条只在上面那条走不通时才生效。
+                    self.frameReady = true
+                }
+                // 尺寸照旧交给 applyResolution —— 它自己被 frameReady 挡着，
+                // 上一条流的尺寸进不来（frameReady 在这一代出画前一直是 false）。
+                self.applyResolution(w, hh)
+                self.pollLock.lock()
+                self.pollInFlight = false
+                self.pollLock.unlock()
+            }
+        }
+    }
+
+    /// 把内核报的分辨率贴到 UI 上，顺便判花屏
+    private func applyResolution(_ w: Int, _ hh: Int) {
+        // 自动裁边已经彻底摘掉（见 autoCropOnce 的说明）：它对直播流根本判不准，
+        // 会把画面顶部整段当黑边裁掉，用户看到的就是「只剩腿和脚、上半身没了」。
+        //
+        // 本代还没重建视频输出时，读到的尺寸属于上一条流 —— 必须当作「还没出画」。
+        guard frameReady else { return }
+        if w > 0 { hadPicture = true }
+        // 比例抖动会让 SwiftUI 的 aspectRatio 反复重排 —— 看上去就是画面一直在闪。
+        // 只有比例真的变了（>1.5%）才更新，出画那一下就按真实比例定住。
+        if w > 0, hh > 0 {
+            let oldR = videoHeight > 0 ? Double(videoWidth) / Double(videoHeight) : 0
+            let newR = Double(w) / Double(hh)
+            if oldR == 0 || abs(newR - oldR) / newR > 0.015 {
+                videoWidth = w
+                videoHeight = hh
+            }
+        }
+
+        // 花屏判定：出画面起算 3.5 秒，坏帧 ≥6 条就是这条源的花屏。
+        // 阈值定在 6：干净源（HLS/flv）实测 0 条，残源实测 3 秒 15~60 条，隔着一条街。
+        if w > 0 {
+            if qualityJudged {
+                qualityJudged = false
+                qualityFrom = Date()
+                decodeErr = 0
+            } else if !badQuality, Date().timeIntervalSince(qualityFrom) > 3.5, decodeErr >= 6 {
+                badQuality = true
+                Diag.shared.add("这条流花屏（3.5 秒 \(decodeErr) 个坏帧），准备换源")
+            }
+        }
+    }
+
+    // MARK: 控制
+
+    func load(url: String) {
+        uiURL = url
+        failed = ""
+        videoWidth = 0
+        videoHeight = 0
+        loadAt = Date()
+        endedSeq = 0
+        reconnectSeq = 0
+        hadPicture = false
+        frameReady = false
+        reconfigPending = false
+        edgeChecked = false
+        lastProgress = Date()
+        lastPos = -1
+        rewinds = 0
+        softReconnects = 0
+        staleListHits = 0
+        avJumpHits = 0
+        avRealigns = 0
+        eofReloads = 0
+        lastEOFReload = Date.distantPast
+
+        // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数，这是「打开就花屏卡顿」的两条根：
+        //
+        // ① 软解。VideoToolbox 碰到 TCP 丢包造成的坏帧不会自愈，会一直花到下一个关键帧 ——
+        //    家宽转发的裸流丢包本来就常见，所以一打开就花。软解遇到坏帧丢掉接着解，画面很快自己回来。
+        //    iPad 软解 1080p 毫无压力，代价只是耗电。
+        // ② 明确按 mpegts 解。`/rtp/232.0.0.154:1234` 没有扩展名，以前全靠 lavf 自己 probe，
+        //    猜偏了就是花屏或时长错乱。
+        let raw = Net.isRaw(url)
+        // 硬解降级：这台源站以前把 VideoToolbox 撞崩过（restream 拼出来的坏 GOP、
+        // 参考帧序号越界），这一代直接软解，不用再崩一次。
+        // 记源站而不记台：同一台机器上下一台大概率是同样的拼接流。
+        let softOnly = raw || softOnlySource(url)
+        hwActive = !softOnly
+        decodeErr = 0
+        hwFailHits = 0
+        hwDowngraded = false
+        lastHwFailAt = Date.distantPast
+        qualityJudged = true
+        qualityFrom = Date.distantPast
+        badQuality = false
+        vfFps = 0
+        cacheStalls = 0
+        cacheWaitSec = 0
+        baseFps = 0
+        wasBuffering = false
+        lastPollAt = Date()
+
+        guard mpv != nil else {
+            // 内核还在起：以前这里直接 return，loadfile 就丢了，
+            // 用户看到的是「正在找线路」直到超时换源（第一台几乎必踩）。
+            pendingURL = url
+            Diag.shared.add("内核还没就绪，先记下这台，起来立刻开：\(url)")
+            return
+        }
+        // 这条地址要是由内核自己去连上游（不进中继），面板上就真有一条我们的 TCP ——
+        // 账上必须占着，否则探活/清单以为没人用照打，面板 max_connections=1 一打就 403。
+        noteDirectPlayback(url)
+        Diag.shared.add("起播 \(url)")
+
+        // 全部 mpv 调用排到 core 队列：主线程只负责改 UI 状态
+        core.async { [weak self] in
+            guard let self else { return }
+            // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数
+            self.setProp("hwdec", softOnly ? "no" : "videotoolbox")
+            if raw {
+                self.setProp("demuxer-lavf-format", "mpegts")
+                // **这里曾经挂过 `fflags=+discardcorrupt`，现在删掉**（2026-12-24 实测推翻）：
+                // 同一路辽宁裸流 20 秒对比 —— 不加 239 帧，加了只剩 45 帧。
+                // 原因：discardcorrupt 会把整个坏 GOP 判死丢掉，然后干等下一个关键帧，
+                // 而这条流恰好每个 GOP 都带坏包 —— 于是「每几秒冻 1 秒」变得更狠。
+                // 宁可让解码器带着坏帧往前糊一块，也不要大面积跳秒。
+                // 实测这批组播代理推的流在丢包：8 秒只解出 2~6 帧，满屏
+                // `co located POCs unavailable` / `intra4x4 mode -1` / `bytestream -7`。
+                // 解码器碰到坏宏块会反复重试整帧，越重试越卡 —— 用户看到的就是
+                // 「花屏 + 播两秒顿一下」，换个代理也一样（是回传丢包，不是这一台的事）。
+                // skiploopfilter=all：跳过去块滤波。本来就糊的流看不出差别，
+                //   但省掉大量逐帧运算，卡顿明显减轻。
+                // vd-lavc-fast：允许跳过非关键参考帧直接出画，代价是偶尔糊一小块，
+                //   收益是不再整帧卡住等参考 —— 残流上这是唯一划得来的取舍（软解，不占硬件）。
+                self.setProp("vd-lavc-skiploopfilter", "all")
+                self.setProp("vd-lavc-fast", "yes")
+                // 软解多给几路线程：坏帧不会堵住整条解码队列
+                self.setProp("vd-lavc-threads", "4")
+                // 上一个台若是 HLS，残留的是 hls 专用选项；套到 mpegts 上会报 invalid option。
+                self.setProp("demuxer-lavf-o", "")
+            } else {
+                // 这里**绝对不能**写 "auto"：mpv 只认具体格式名（flv/mpegts/hls…），
+                // "auto" 不是合法格式名，内核会报 `lavf: Unknown lavf format auto`
+                // 紧接着 `Failed to recognize file format` —— 所有台全灭。
+                // 上一台如果是裸流（设了 mpegts），换普通台必须清回空串，否则 mpegts 残留在 flv 上。
+                self.setProp("demuxer-lavf-format", "")
+                // 上一台是组播裸流时设过宽容解码，换到普通台必须清回去 ——
+                // 属性是全局的，不清就会让正常高清台也跳过去块滤波（画面糊一层）。
+                self.setProp("vd-lavc-skiploopfilter", "default")
+                self.setProp("vd-lavc-fast", "no")
+                self.setProp("vd-lavc-threads", "0")
+                // 起播位置默认是 -3（倒数第 3 片 = 45 秒前），那是为了短清单兜底。
+                // 中继现在给 12 片连续窗口，不需要再多留 —— 改 -1（1 片前），延迟直接少 30 秒。
+                // seg_max_retry：ffmpeg 的 hls 解复用器默认**一片失败就直接放弃**
+                // （`seg_max_retry` 默认 0，日志里 `failed too many times, skipping` 就是它）。
+                // 放弃一整片 = 直接丢掉 5 秒画面和这段音轨，时间轴就断了 ——
+                // 这是「音画不同步」真正的起点。给 3 次重试，卡一下自己补回来，
+                // 远好过跳片后整段错位。
+                self.setProp("demuxer-lavf-o", "live_start_index=-1,seg_max_retry=3")
+            }
+            // 画面「铺满 / 适应」现在由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做，
+            // 内核必须 1:1 等比出画（不留黑边也不拉伸）—— 见 PlayerPane 的 displaySize。
+            // 以前靠 panscan=1 让内核自己裁，在 MoltenVK 这条渲染路径上直接把画面横向拉宽，
+            // 用户看到的就是「铺满之后脸是扁的」。panscan 一律关掉，缩放交给我们。
+            self.setProp("keepaspect", "yes")
+            self.setProp("panscan", "0")
+            self.setProp("video-unscaled", "no")
+            // 上一台如果裁过源自带的黑边，这台必须清掉，否则会拿上一台的裁切框切新台
+            self.setProp("video-crop", "")
+
+            // 播放列表里写的是相对地址（台湾 4gtv 那批全是 `/proxy/ts?url=...`）时先过本地改写：
+            // mpv 给 ffmpeg 的是自定义 AVIO，base URL 是空的，相对地址解出来还是相对地址，
+            // 内核直接报 `No protocol handler found to open URL /proxy/ts?url=...`，整区全黑。
+            let real = PlaylistRelay.shared.wrap(url)
+
+            let rc = self.commandAsync(["loadfile", real, "replace"])
+            if rc < 0 {
+                Diag.shared.add("载入被拒 rc=\(rc)，去参数重试")
+                _ = self.commandAsync(["loadfile", real])
+            }
+            _ = self.commandAsync(["set", "pause", "no"])
+        }
+    }
+
+    /// 画面「铺满 / 适应」：缩放和裁切由 PlayerPane 按视频宽高比做（等比放大、裁掉多余边缘），
+    /// 内核这边永远 1:1 等比出画 —— 这样不管屏幕什么比例都不可能变形。
+    func setFill(_ on: Bool) {
+        guard mpv != nil else { return }
+        core.async { [weak self] in
+            self?.setProp("keepaspect", "yes")
+            self?.setProp("panscan", "0")
+        }
+    }
+
+    func stop() {
+        // 内核停下 = 那条直连上游的 TCP 就没了，账上必须立刻还回去；
+        // 不还的话这台源站会被永久当成「有人在播」，探活和清单会一直给它让路。
+        releaseDirectHold()
+        guard mpv != nil else { return }
+        core.async { [weak self] in
+            guard let self else { return }
+            // 异步：停也得立刻回，不能排在某条死源后面
+            _ = self.commandAsync(["stop"])
+        }
+        videoWidth = 0
+        videoHeight = 0
+    }
+
+    @discardableResult
+    func togglePause() -> Bool {
+        guard mpv != nil else { return paused }
+        let next = !paused
+        paused = next
+        core.async { [weak self] in
+            guard let self, let h = self.mpv else { return }
+            var v: Int32 = next ? 1 : 0
+            mpv_set_property(h, "pause", MPV_FORMAT_FLAG, &v)
+        }
+        return next
+    }
+
+    func setVolume(_ v: Double) {
+        guard mpv != nil else { return }
+        let d = max(0, min(100, v))
+        core.async { [weak self] in
+            guard let self, let h = self.mpv else { return }
+            var val = d
+            mpv_set_property(h, "volume", MPV_FORMAT_DOUBLE, &val)
+        }
+    }
+
+    // MARK: 事件
+
+    /// 内核日志噪音表（2026-12-25 加）。
+    ///
+    /// **为什么必须治**：用户 1.10.23 日志里 Sexy Hot 那条源音频是坏的，
+    /// `mp3float: Header missing` + `ad: Error decoding audio` 一次刷了**几千行**；
+    /// Blue Hustler 的 HEVC 起播又刷一片 `Could not find ref with POC`；
+    /// 台湾成人那批每次起播都刷几十条 `non-existing PPS 0 referenced`。
+    /// 这些以前全走**不限流**的 `Diag.shared.add`，900 行缓冲里 95% 是垃圾 ——
+    /// 真正的线索（谁先断的、哪个源停更、续接对不对缝）被挤得找不着。
+    /// 现在同一类 8 秒最多留一条，噪音让位给判断。
+    private static let noiseKeys: [(String, String)] = [
+        ("non-existing PPS", "pps"),
+        ("non-existing SPS", "sps"),
+        ("no frame!", "noframe"),
+        ("Header missing", "mp3hdr"),
+        ("Error decoding audio", "audecc"),
+        ("Could not find ref with POC", "hevcpoch"),
+        ("Error constructing the frame RPS", "hevcrps"),
+        ("Skipping invalid undecodable NALU", "hevcnalu"),
+        ("mmco: unref short failure", "mmco"),
+        ("exceeds max", "refframes"),
+        ("Disabling http_persistent", "persist"),
+        ("Disabling http_multiple", "multi"),
+        ("Could not find codec parameters", "codecpar"),
+        ("Consider increasing the value for", "probesize"),
+        ("Increasing reorder buffer", "reorder"),
+        ("Cannot seek in this stream", "cantseek"),
+        ("force-seekable", "cantseek"),
+        ("Packet corrupt", "pktcorrupt"),
+        ("out of order", "dtsorder"),
+        ("Immediate exit requested", "immexit"),
+    ]
+
+    private func noiseBucket(for s: String) -> String? {
+        for (needle, key) in Self.noiseKeys where s.contains(needle) { return key }
+        return nil
+    }
+
+    private func readEvents() {
+        events.async { [weak self] in
+            guard let self, let h = self.mpv else { return }
+            while let ev = mpv_wait_event(h, 0) {
+                if ev.pointee.event_id == MPV_EVENT_NONE { break }
+                switch ev.pointee.event_id {
+                case MPV_EVENT_VIDEO_RECONFIG:
+                    // 内核重建了视频输出。但这不是「这就是新台」的证据 ——
+                    // 换台的异步窗口里，正在收尾的旧流也会发这个事件。
+                    // 先挂起，交给 poll 用 mpv 报的 path 核对过再认（见 reconfigPending）。
+                    DispatchQueue.main.async { self.reconfigPending = true }
+                case MPV_EVENT_END_FILE:
+                    if let raw = ev.pointee.data {
+                        // 刚 loadfile 就到的结束事件必然是上一条流的收尾（异步投递，比 load 还晚）。
+                        // 这里不挡的话，新地址会被上一条的结束记成「明确不通」——日志里
+                        // 起播后 40 毫秒就判死的那些台全是这么来的。
+                        if Date().timeIntervalSince(self.loadAt) < 0.45 { break }
+                        let end = raw.assumingMemoryBound(to: mpv_event_end_file.self).pointee
+                        if end.error != 0 {
+                            let why = mpv_error_string(end.error).map { String(cString: $0) } ?? "未知"
+                            // 「Immediate exit requested」是我们自己换源把上一条打断，不是源站死了
+                            if why.contains("Immediate exit") || why.contains("exit requested") {
+                                self.ended()
+                            } else {
+                                self.raise(why)
+                            }
+                        } else {
+                            // 正常 EOF：可能是换源收尾，也可能是这条真播不下去，交给 ended() 分辨
+                            self.ended()
+                        }
+                    }
+                case MPV_EVENT_LOG_MESSAGE:
+                    if let raw = ev.pointee.data {
+                        let m = raw.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+                        var line = ""
+                        if let p = m.prefix { line += String(cString: p) + ": " }
+                        if let t = m.text { line += String(cString: t) }
+                        let s = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !s.isEmpty {
+                            // 清单过期 / 跳片：这条源给不出连续窗口（实测 CCTV-1 那条只有 3 片），
+                            // 内核自己跳过旧片后音轨时间戳会跳，接着就是重置和音画不同步。
+                            if s.contains("expired from playlists")
+                                || (s.contains("skipping") && s.contains("segments ahead"))
+                                || s.contains("Reset playback due to audio timestamp reset") {
+                                self.noteStalePlaylist()
+                            }
+                            // 音轨时间戳被硬接（跳片的下游后果）→ 准备重新对齐，见 avJumpHits。
+                            //
+                            // 分清两类，否则永远修不到点子上：
+                            // · hard：时间戳真的跳了（`Invalid audio PTS` / `audio timestamp reset`）。
+                            //   用户日志里只出现 1 次 —— 单靠它计数永远到不了阈值。
+                            // · 症状：`Audio/Video desynchronisation detected` 之后每 2~3 秒刷一条，
+                            //   这才是「已经错位、正在持续错」的直接证据。
+                            // 只有「近期发生过 hard 跳变 + 随后持续失步」才动手重开，
+                            // 免得把单纯的卡顿（CPU 慢也会报失步）也当成时间轴错乱。
+                            if s.contains("Invalid audio PTS")
+                                || s.contains("Reset playback due to audio timestamp reset")
+                                || s.contains("Invalid video timestamp") {
+                                // 这里跑在内核日志的事件队列上；noteAvJump 会读写
+                                // avJumpHits / avRealigns / hadPicture / uiURL 这些主线程也在改的状态。
+                                // 两边并发改 Swift 字符串/计数会出野指针（EXC_BAD_ACCESS 闪退），
+                                // 一律排回主线程再判。
+                                DispatchQueue.main.async { self.noteAvJump(hard: true) }
+                            } else if s.contains("Audio/Video desynchronisation") {
+                                DispatchQueue.main.async { self.noteAvJump(hard: false) }
+                            }
+                            // 「Will reconnect at 78 in 0 second(s)」这类一秒能刷几十条，
+                            // 会把有用日志全挤出缓冲、自检页还一直重绘
+                            // 硬解被坏 GOP 撞崩：restream 拼出来的流参考帧序号越界，
+                            // VideoToolbox 解不了就整帧放弃，紧接着就是时间戳倒退
+                            // → 音画错位 → 整台重开。这几条一定要在这里认出，
+                            // 好走「降软解重载」那条便宜的路（见 noteHardwareFail）。
+                            if s.contains("hardware accelerator failed")
+                                || s.contains("Failed setup for format videotoolbox")
+                                || s.contains("hwaccel initialisation returned error")
+                                || s.contains("Error while decoding frame (hardware decoding)")
+                                || s.contains("Cannot use hardware decoding") {
+                                DispatchQueue.main.async { self.noteHardwareFail(true) }
+                            } else if s.contains("output image buffer is null")
+                                        || s.contains("vt decoder cb") {
+                                DispatchQueue.main.async { self.noteHardwareFail(false) }
+                            }
+                            // 花屏计数：只算解码层的坏帧，别把网络重连也算进去
+                            if s.contains("corrupt") || s.contains("decode_slice_header")
+                                || s.contains("error while decoding") || s.contains("concealing")
+                                || s.contains("Invalid data found") {
+                                self.decodeErr += 1
+                            }
+                            if s.contains("Will reconnect") || s.contains("reconnect") {
+                                // 真流断一下重连是正常的（出过画面就不算死）；
+                                // 一直重连又一直没画面 = 源回的是几十字节的空壳，换下一条。
+                                self.reconnectSeq += 1
+                                if self.reconnectSeq >= 4 && self.videoWidth == 0 {
+                                    self.raise("源一直回空数据（反复重连）")
+                                }
+                                Diag.shared.addThrottled("内核 " + s, key: "reconnect", seconds: 3)
+                            } else if let bucket = self.noiseBucket(for: s) {
+                                // 同一类噪音 8 秒最多一条，别把 900 行缓冲冲干净（见 noiseKeys）
+                                Diag.shared.addThrottled("内核 " + s, key: "noise.\(bucket)", seconds: 8)
+                            } else {
+                                Diag.shared.add("内核 " + s)
+                            }
+                        }
+                    }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    /// 正常 EOF（`end.error == 0`）走这里，不再一律记成「这条死了」。
+    ///
+    /// 两种完全不同的情况以前被混成一个「明确不通」：
+    /// · **换源收尾**：`loadfile replace` 会让上一条流先报结束，事件是异步投递的，
+    ///   到这一步 uiURL 已经换成新地址了 —— 于是把上一条的结束记到**新地址**头上，
+    ///   刚预热命中、明明能播的地址被判死 25 分钟（日志里 40 毫秒就「明确不通」全是这个）。
+    /// · **真播不下去**：HLS 播完一小段就结束，或源回了 78 字节的垃圾页（内核反复「Will reconnect」）。
+    ///   这种会在 2.5 秒里连报几次，且一直没画面 —— 那才算死。
+    private func ended() {
+        let now = Date()
+        // 刚 load 完这 0.45 秒内的结束事件，只能是上一条的收尾
+        if now.timeIntervalSince(loadAt) < 0.45 { return }
+
+        if now.timeIntervalSince(lastEnd) > 2.5 { endedSeq = 0 }
+        lastEnd = now
+        endedSeq += 1
+
+        if endedSeq >= 3 && videoWidth == 0 {
+            raise("反复结束、一直没画面")
+            return
+        }
+        // 出过画面还 EOF：这是「这一段给完了」，不是死源 —— 同一地址立刻续上，
+        // 不换台、不退回窗口起点。上限 40 次（约半小时），防止真死源无限自播。
+        if hadPicture, now.timeIntervalSince(lastEOFReload) > 1.0, eofReloads < 40 {
+            lastEOFReload = now
+            eofReloads += 1
+            loadAt = now
+            lastProgress = now
+            lastPos = -1
+            let real = PlaylistRelay.shared.wrap(uiURL)
+            core.async { [weak self] in
+                guard let self, self.mpv != nil else { return }
+                _ = self.commandAsync(["loadfile", real, "replace"])
+                _ = self.commandAsync(["set", "pause", "no"])
+            }
+            Diag.shared.addThrottled("流给完了，原地续播（第 \(eofReloads) 次） · \(uiURL)",
+                                     key: "eofreload", seconds: 3)
+            return
+        }
+        Diag.shared.addThrottled("流已结束（等重连） · \(uiURL)", key: "eof", seconds: 1.5)
+    }
+
+    // MARK: 连接账 / 解码降级
+
+    /// 这台源站以前把 VideoToolbox 撞崩过 → 直接软解，别再崩一次。
+    private func softOnlySource(_ url: String) -> Bool {
+        guard let h = URL(string: url)?.host?.lowercased(), !h.isEmpty else { return false }
+        hwLock.lock(); defer { hwLock.unlock() }
+        return hwFallback.contains(h)
+    }
+
+    private func markSoftOnly(_ url: String) {
+        guard let h = URL(string: url)?.host?.lowercased(), !h.isEmpty else { return }
+        hwLock.lock(); hwFallback.insert(h); hwLock.unlock()
+    }
+
+    /// **内核自己去连上游时，账上必须如实占一条。**
+    ///
+    /// 1.10.23 那本全局连接账（`Net.HostConn`）只记了中继开的连接，漏了内核直连的那批
+    /// （`.ts` / `.flv` 面板直链）。后果是账上看空着，探活与清单刷新以为没人用、照打；
+    /// 而面板 `max_connections=1`，一打就 403 —— 用户看到的「探 N 条 → 0 条有数据」
+    /// 「切台第一条不通」有一半是这么来的。
+    ///
+    /// 走中继的地址不记：内核连的是本机 127.0.0.1，上游那条在中继手里，那边自己记。
+    /// 同一台机器换台不重复记（内核只有一条 TCP，关旧的换新的）。
+    private func noteDirectPlayback(_ url: String) {
+        guard !PlaylistRelay.shared.routesThroughRelay(url) else {
+            releaseDirectHold()
+            return
+        }
+        let key = Net.hostKey(url)
+        if directHoldKey == key {
+            // 同一条地址换源/重载：名额还是那一个，只续租约，不重复 +1
+            Net.HostConn.shared.touchLive(key)
+            lastDirectTouch = Date()
+            return
+        }
+        releaseDirectHold()
+        Net.HostConn.shared.holdLive(key)
+        directHoldKey = key
+        lastDirectTouch = Date()
+        Diag.shared.addThrottled("内核直连上游，连接账 +1（探活/清单会让路）· \(key)",
+                                 key: "directhold", seconds: 1.5)
+    }
+
+    private func releaseDirectHold() {
+        guard let k = directHoldKey else { return }
+        Net.HostConn.shared.release(k)
+        directHoldKey = nil
+    }
+
+    /// 硬解被这台源撞崩了。
+    ///
+    /// 真机日志（1.10.21 / 1.10.22 两批源同一症状）：
+    /// ```
+    /// ffmpeg/video: h264: vt decoder cb: output image buffer is null: -12909, reconfig 1
+    /// ffmpeg/video: h264: hardware accelerator failed to decode picture
+    /// vd: Error while decoding frame (hardware decoding)!
+    /// cplayer: Invalid video timestamp: 50.917933 -> 50.052089
+    /// → 音画错位 → 整台重开
+    /// ```
+    /// 以前只能整台重开：重新探活、重新起播、候选顺序重排，代价是整个区都慢下来，
+    /// 而且换到同一台机器上的下一个台还会再崩一次。
+    ///
+    /// 真正需要的只是把解码器从 VideoToolbox 换成软解 —— 坏 GOP 在软解上丢掉接着解，
+    /// 画面很快自己回来。iPad 软解 1080p 毫无压力，代价只是耗电。
+    /// 所以这里**只重载同一条地址**，不换源、不重新探活、不动候选顺序；
+    /// 顺便把这台源站记下来，同机器上的台直接软解起播。
+    private func noteHardwareFail(_ severe: Bool) {
+        guard hadPicture, mpv != nil, !hwDowngraded else { return }
+        lastHwFailAt = Date()
+        hwFailHits += 1
+        // 轻症（偶发丢一帧）先忍一次；重症（初始化失败 / 解码器直接报错）一次就降
+        if !severe, hwFailHits < 2 { return }
+        hwDowngraded = true
+        hwActive = false
+        hwFailHits = 0
+        markSoftOnly(uiURL)
+        // 换解码器要重载，但这不是「断流」：把判死计时和音画重开预算都重置，
+        // 免得刚降级就被上一轮的计时器打断，又去走整台重开那条更贵的路。
+        avJumpHits = 0
+        loadAt = Date()
+        lastProgress = Date()
+        lastPos = -1
+        softReconnects = min(softReconnects, 5)
+        let real = PlaylistRelay.shared.wrap(uiURL)
+        core.async { [weak self] in
+            guard let self, self.mpv != nil else { return }
+            self.setProp("hwdec", "no")
+            _ = self.commandAsync(["loadfile", real, "replace"])
+            _ = self.commandAsync(["set", "pause", "no"])
+        }
+        Diag.shared.add("硬解被这台源的坏 GOP 撞崩了，改软解重载（不整台重开）· \(uiURL)")
+    }
+
+    /// 清单过期 / 跳片 / 音频时间戳被重置时调这里。
+    ///
+    /// **这里以前会 `loadfile replace` 重载同一条源 —— 那正是「播十秒重播一遍」的制造者**
+    /// （2026-12-21 实测改掉）。重载会回到 `live_start_index` 指定的窗口位置，
+    /// 也就是把刚才播过的那段重新播一遍，于是「跳片 → 重载 → 重播 → 再跳」无限循环。
+    ///
+    /// 真正的根子在源站只给 2~4 片的短清单（实测 CCTV-14 那条 188 字节 / 3 片 / 15 秒），
+    /// 已经交给 `PlaylistRelay` 的滚动窗口从根上解决：中继把见过的片累加成 12 片连续窗口、
+    /// 序号自己发，内核不会再 `expired from playlists`。
+    ///
+    /// 所以这里只做记录，不再动播放位置。真丢了几秒就让内核自己追 —— 丢几秒远好过重播。
+    private func noteStalePlaylist() {
+        let now = Date()
+        if now.timeIntervalSince(lastStaleAt) > 20 { staleListHits = 0 }
+        lastStaleAt = now
+        staleListHits += 1
+        guard staleListHits >= 4 else { return }
+        staleListHits = 0
+        Diag.shared.addThrottled("清单持续过期（源给不出连续窗口）· \(uiURL)",
+                                 key: "stale4", seconds: 20)
+    }
+
+    /// 音轨/视频时间戳被硬接上时调这里 —— 这是「音画不同步」的唯一入口，见 `avJumpHits`。
+    ///
+    /// 内核自己的处理是 `Reset playback due to audio timestamp reset`：把新到的片子直接
+    /// 接在旧时间轴后面。跳掉一片（4.968 秒）之后这么接，音轨就永久落后那 5 秒，
+    /// 之后每一帧都是 `Audio/Video desynchronisation`，画面还会因为参考帧缺失而花屏。
+    /// 只靠内核自愈只会反复重置，永远回不到对齐状态。
+    ///
+    /// 判据取「30 秒内连跳 3 次」：偶发一次（源抖一下）内核自己扛得住，不动它，
+    /// 免得为了一个小抖动整台重开、画面闪一下。
+    private func noteAvJump(hard: Bool) {
+        let now = Date()
+        if hard {
+            // 记下「真跳过时间戳」的时刻；60 秒内出现的失步才能算到它头上
+            lastHardJumpAt = now
+        } else {
+            // 纯失步消息：只有最近 60 秒真的跳变过才计分，否则是卡顿/CPU 慢，不动
+            guard now.timeIntervalSince(lastHardJumpAt) < 60 else { return }
+        }
+        if now.timeIntervalSince(lastAvJumpAt) > 30 { avJumpHits = 0 }
+        lastAvJumpAt = now
+        avJumpHits += 1
+        guard avJumpHits >= 3 else { return }
+        avJumpHits = 0
+        // 刚报过硬解失败 → 这条链是「坏 GOP 撞崩 VideoToolbox → 时间戳倒退」，
+        // 先降软解（只换解码器、同一条地址重载），比整台重开便宜得多。
+        // 降过一次还错位，那就是源本身时间轴乱，才走下面重开/换源那条路。
+        if !hwDowngraded, hwActive, now.timeIntervalSince(lastHwFailAt) < 12 {
+            noteHardwareFail(true)
+            return
+        }
+        // 已经重新对齐过两次还错位，说明是这条源本身的时间轴就乱，别无限重开
+        guard hadPicture, avRealigns < 2 else {
+            // 重开两次还是错位：这条源的时间轴本身就是乱的，再重开只会再错一次。
+            // 以前这里只记一行日志就停在那儿 —— 用户看到的是「画面和声音一直对不上」。
+            // 现在标 badQuality 交给外层换下一条（有下一条就切，没有就留着播，不按黑屏）。
+            Diag.shared.add("音画时间轴持续错位（已重开 \(avRealigns) 次），换下一条 · \(uiURL)")
+            badQuality = true
+            return
+        }
+        avRealigns += 1
+        loadAt = now
+        lastProgress = now
+        lastPos = -1
+        eofReloads = min(eofReloads, 39)
+        let real = PlaylistRelay.shared.wrap(uiURL)
+        core.async { [weak self] in
+            guard let self, self.mpv != nil else { return }
+            _ = self.commandAsync(["loadfile", real, "replace"])
+            _ = self.commandAsync(["set", "pause", "no"])
+        }
+        Diag.shared.addThrottled("音画时间轴已错位，整台重开重新对齐（第 \(avRealigns) 次）· \(uiURL)",
+                                 key: "avrealign", seconds: 10)
+    }
+
+    private func raise(_ why: String) {        failSeq += 1
+        let u = uiURL
+
+        // 已经出过画面 = 这台是能播的，这一下只是源断了一口气。
+        //
+        // 以前不管出没出过画，一有错就 failed 置上、尺寸清零 → 界面回到黑屏加载态 →
+        // 外层判「断流、这条不通」→ 整台重新起播（日志里每隔三秒一条「N 条候选线路」）——
+        // 用户看到的就是画面一直在闪。现在改成：不清状态、不换台，原地把同一条流重新接上。
+        if hadPicture {
+            let now = Date()
+            // **缓冲中绝不重连。**
+            // 内核 paused-for-cache 说明它只是在等下一片数据，重连不但会把已经下好的缓存扔掉，
+            // 还会让 ffmpeg 从清单起点重新起播 —— 正好退回十几秒前，把刚看过的画面再播一遍。
+            // 用户看到的就是「播十秒卡一下、反复同一段」。
+            if buffering {
+                Diag.shared.addThrottled("缓冲中（等数据），不重连 · \(u)", key: "softbuf", seconds: 5)
+                return
+            }
+            // 重连间隔给到 6 秒：`loadfile replace` 会让内核从清单尾部重新起播，
+            // 3 秒一次的话，源抖两下就变成「重载 → 回退 → 再重载」的循环，
+            // 看着就是画面每隔几秒跳回同一段。慢一点，让内核自己的 reconnect 先试。
+            if now.timeIntervalSince(lastSoftAt) > 6.0, softReconnects < 6 {
+                lastSoftAt = now
+                softReconnects += 1
+                // 重连之后给新一轮判死预算，否则刚连上就被上一轮的计时器判死
+                lastProgress = now
+                Diag.shared.addThrottled("断了一下，原地重连（第 \(softReconnects) 次）· \(u)",
+                                         key: "softdrop", seconds: 3)
+                core.async { [weak self] in
+                    guard let self, self.mpv != nil else { return }
+                    _ = self.commandAsync(["loadfile", self.uiURL, "replace"])
+                }
+                return
+            }
+            if softReconnects < 6 {
+                Diag.shared.addThrottled("断了一下，内核重连中 · \(u)", key: "softdrop2", seconds: 3)
+                return
+            }
+            // 连着断六次，确实是这条源不行了，交给外层换源
+            Diag.shared.add("这条源反复断流（6 次），换下一条 · \(u)")
+        } else {
+            Diag.shared.add("报错 \(why) · \(u)")
+        }
+
+        DispatchQueue.main.async {
+            if self.failed.isEmpty { self.failed = why }
+            self.videoWidth = 0
+            self.videoHeight = 0
+        }
+    }
+
+    /// 量一次「源画面自带的黑边」并裁掉。
+    ///
+    /// 实测证据（本机拉真实流抽帧）：辽宁影视剧 1920×1080 的画面里，
+    /// 左右各有 16.8% 是纯黑 —— 那是 4:3 的原始信号装在 16:9 画布里。
+    /// 自动裁边：**已停用**。
+    ///
+    /// 原来出画 2.5 秒后挂一次 cropdetect，判出「黑边」就设 video-crop 把边框裁掉。
+    /// 实测这条在直播流上就是灾难：
+    /// ① 广告/电视剧/夜景大量区域本来就暗（limit=24 判成黑），判出来的框会把画面顶部或两侧整段切掉 ——
+    ///    用户看到的是「画面被放大了一截、人只剩半截」；
+    /// ② 生效时机在开播 5 秒后，画面会毫无预兆地跳一下，看着像卡了/闪了；
+    /// ③ 每台只测一次、测完就定死，切场景（亮场→暗场）后那个框就彻底错了。
+    /// 直播画面里真正需要裁的源极少，裁错的代价却是整幅画面废掉 —— 这笔买卖不划算，一律不裁。
+    private func autoCropOnce() {
+        // 故意留空：保留函数名，避免别处引用编译不过；逻辑已移除。
+    }
+
+    private func getString(_ h: OpaquePointer, _ name: String) -> String? {
+        var p: UnsafeMutablePointer<CChar>? = nil
+        let rc = mpv_get_property(h, name, MPV_FORMAT_STRING, &p)
+        guard rc >= 0, let c = p else { return nil }
+        defer { mpv_free(UnsafeMutableRawPointer(c)) }
+        return String(cString: c)
+    }
+
+    private func getDouble(_ h: OpaquePointer, _ name: String) -> Double {
+        var d: Double = 0
+        mpv_get_property(h, name, MPV_FORMAT_DOUBLE, &d)
+        return d
+    }
+
+    // MARK: mpv 底层
+
+    /// 运行时改属性（mpv_set_option_* 只能在 initialize 之前用）。
+    /// hwdec / demuxer-lavf-format 都是可写属性，改了对下一次 loadfile 生效。
+    private func setProp(_ name: String, _ value: String) {
+        guard let h = mpv else { return }
+        _ = mpv_set_property_string(h, name, value)
+    }
+
+    @discardableResult
+    private func command(_ args: [String]) -> Int32 {
+        guard let h = mpv else { return -1 }
+        var list: [String?] = args
+        list.append(nil)
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+            guard let s = item, let dup = strdup(s) else { return nil }
+            return UnsafePointer(dup)
+        }
+        defer {
+            for p in cArgs {
+                if let p { free(UnsafeMutablePointer(mutating: p)) }
+            }
+        }
+        var ptr = cArgs
+        return mpv_command(h, &ptr)
+    }
+
+    /// 不阻塞的 mpv_command：**这条是「开了一个死台，后面整片全黑」的根**。
+    ///
+    /// 同步 `mpv_command("loadfile")` 要等这条流真的打开（网络不通就干等 network-timeout，
+    /// 实测 10 秒以上）才返回；命令全排在一条串行队列上，于是一条死源把后面所有
+    /// loadfile / stop 都堵死在队列里。用户换台、换源、点下一台，全都排在那条死源后面，
+    /// 表现就是「点哪台都没反应、整片全黑」，只能杀掉 App 重开。
+    /// 异步版只把命令塞进内核队列立刻返回，队列永远不会被某条流拖住。
+    @discardableResult
+    private func commandAsync(_ args: [String]) -> Int32 {
+        guard let h = mpv else { return -1 }
+        var list: [String?] = args
+        list.append(nil)
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+            guard let s = item, let dup = strdup(s) else { return nil }
+            return UnsafePointer(dup)
+        }
+        defer {
+            for p in cArgs {
+                if let p { free(UnsafeMutablePointer(mutating: p)) }
+            }
+        }
+        var ptr = cArgs
+        return mpv_command_async(h, 0, &ptr)
+    }
+
+    private func getInt(_ h: OpaquePointer, _ name: String) -> Int64 {
+        var data: Int64 = 0
+        mpv_get_property(h, name, MPV_FORMAT_INT64, &data)
+        return data
+    }
+}
+
+// MARK: - SwiftUI 承载
+
+struct MPVSurface: UIViewRepresentable {
+    let engine: MPVEngine
+
+    func makeUIView(context: Context) -> MPVHostView {
+        let v = MPVHostView(frame: .zero)
+        v.onSized = { [weak engine = self.engine] size in engine?.surfaceSized(size) }
+        engine.attach(v.metal)
+        return v
+    }
+
+    func updateUIView(_ uiView: MPVHostView, context: Context) {}
+}

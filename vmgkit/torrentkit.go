@@ -623,6 +623,162 @@ func (s *Stream) Read(off int64, n int) []byte {
 	return buf[:got]
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Cursor：一条播放连接自己的读游标（1.10.47 / 98 的真因修复）
+//
+// 以前所有连接共用 Stream 里那一个 torrent.Reader —— `Read(off,n)` 每次先 Seek 再读。
+// 真机 1.10.46(97) 的日志把两个后果都抖出来了：
+//
+//  1) mpv 起播时会同时开两路 Range（读文件头 + 读尾部 moov），重连时旧连接也还没断气。
+//     两路各自 Seek 同一个 Reader，谁刚把 readahead 铺开就被另一路 Seek 打断 ——
+//     两路都慢，用户看到的就是「磁力实时 4MB/s，画面却停住不动」。
+//
+//  2) Seek 落在 Read 之间，把别人的读取位置打乱，内核收到错位的字节，直接报
+//     `Invalid NAL unit size (51176 > 32730)` / `Packet corrupt` —— 97 版日志里这两行。
+//
+// 现在每条连接一个独立 Reader：各自的位置、各自的 readahead，互不干扰。
+type Cursor struct {
+	st      *Stream
+	r       torrent.Reader
+	mu      sync.Mutex
+	pos     int64 // 已经连续读到的位置；-1 = 下一次必须重新 Seek
+	closed  bool
+	lastErr string
+}
+
+// NewCursor 给一条新连接开一个独立读游标（用完必须 Close，否则一直在抢片）。
+func (s *Stream) NewCursor() *Cursor {
+	if s == nil || s.f == nil || s.t == nil {
+		return nil
+	}
+	r := s.f.NewReader()
+	// 每路自己的预读窗口 8MB ≈ 1080p 十几秒。几路各 8MB 内存完全吃得下，
+	// 却比原来几路共用一个 16MB 强得多：不会互相踩位置。
+	r.SetReadahead(8 << 20)
+	return &Cursor{st: s, r: r, pos: -1}
+}
+
+// Read 从文件偏移 off 读 n 字节（最多 4MiB）。
+//
+// **不再「读不到就返回空」**：磁力点播里某一块还没下到是常态。空返回会让中继误判成
+// 「流出错」直接断连接 → 播放器从头 Range 0 重下 → 越重连越慢。真机 10:50:30 那次重连，
+// 预取 768KB 花了 17.4 秒、只有 175KB/s，就是这么滚起来的。
+// 这里最多等 2 秒，等到多少给多少；真没数据才返回空，让上层按「真卡」处理。
+func (c *Cursor) Read(off int64, n int) []byte {
+	if c == nil || n <= 0 {
+		return []byte{}
+	}
+	if int64(n) > 4<<20 {
+		n = 4 << 20
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		c.lastErr = "closed"
+		return []byte{}
+	}
+	buf := make([]byte, n)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if c.pos != off {
+			if _, err := c.r.Seek(off, io.SeekStart); err != nil {
+				c.lastErr = err.Error()
+				return []byte{}
+			}
+			c.pos = off
+		}
+		got, err := c.r.Read(buf)
+		if got > 0 {
+			c.pos = off + int64(got)
+			sampleSpeed(c.st.t.BytesCompleted())
+			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				c.lastErr = err.Error()
+			} else {
+				c.lastErr = ""
+			}
+			return buf[:got]
+		}
+		// 库因为一次写盘失败把整个任务标成「禁止下载」：重开许可、把首尾片再提优先级，原地重试。
+		if err != nil && strings.Contains(err.Error(), "downloading disabled") {
+			c.st.t.AllowDataDownload()
+			primePieces(c.st.t)
+			c.pos = -1
+			continue
+		}
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+			c.lastErr = err.Error()
+		}
+		if time.Now().After(deadline) {
+			if c.lastErr == "" {
+				c.lastErr = "这一块还没下到（做种的人在给，就是慢）"
+			}
+			return []byte{}
+		}
+		time.Sleep(60 * time.Millisecond)
+	}
+}
+
+// Prime 起播前抢这一段：最多等 timeoutMs，返回本地已有的连续字节数。
+// 盯着 [off, off+want)，等的时候把窗口摆在这一段上，引擎才会优先抢它。
+func (c *Cursor) Prime(off int64, want int64, timeoutMs int64) int64 {
+	if c == nil {
+		return 0
+	}
+	if timeoutMs <= 0 || timeoutMs > 60000 {
+		timeoutMs = 8000
+	}
+	deadline := time.Now().Add(time.Duration(timeoutMs) * time.Millisecond)
+	for {
+		have := c.st.Available(off, want)
+		if have >= want {
+			return have
+		}
+		if time.Now().After(deadline) {
+			return have
+		}
+		c.mu.Lock()
+		if !c.closed && c.pos != off {
+			if _, err := c.r.Seek(off, io.SeekStart); err == nil {
+				c.pos = off
+			}
+		}
+		c.mu.Unlock()
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Available 从 off 开始本地已经完整、能连续读出来的字节数（最多 max）。
+func (c *Cursor) Available(off int64, max int64) int64 {
+	if c == nil {
+		return 0
+	}
+	return c.st.Available(off, max)
+}
+
+// LastError 上一次读没读出数据的真实原因。
+func (c *Cursor) LastError() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastErr
+}
+
+// Close 放掉这条连接的读游标（不动任务本体，别的连接还能继续读）。
+func (c *Cursor) Close() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
+	c.closed = true
+	c.r.Close()
+}
+
 func (s *Stream) LastError() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

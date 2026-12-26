@@ -57,6 +57,17 @@ final class LiveStore: ObservableObject {
     private var switching = false
     /// 现在真正在播的那个地址（换源要从它后面那条开始）
     private var playingURL = ""
+
+    /// 当前播的是不是磁力片；是就返回它的 infohash。
+    /// 磁力流地址是本机中继的 `http://127.0.0.1:<port>/bt/<40 位指纹>`。
+    /// monitor 靠它区分「源站直播流」和「iPad 自己在下的磁力点播」——
+    /// 后者不能用直播那套「上游清单几秒没出新片就判死」，那对本地磁力流永远是 ∞。
+    private var magnetInfohash: String? {
+        guard let r = playingURL.range(of: "/bt/") else { return nil }
+        let rest = playingURL[r.upperBound...]
+        let ih = String(rest.prefix(40)).lowercased()
+        return ih.count == 40 ? ih : nil
+    }
     private var refreshing = false
     /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
     private var gwDropped = false
@@ -1212,6 +1223,25 @@ final class LiveStore: ObservableObject {
                 // 两个条件都成立才加速，单单内核慢不算。
                 let stuck = Date().timeIntervalSince(engine.lastProgress)
                 let rl = PlaylistRelay.shared
+                // **磁力点播流不走直播那套判死（1.10.47 / 98 的真因）**
+                // 磁力流的「上游」是 iPad 自己那个 /bt/<infohash>，PlaylistRelay 的上游统计对它
+                // 永远是空的 —— 97 版日志里就是「中继 ∞ 秒前还在收上游数据 · 上游清单 ∞ 秒没出新片」。
+                // 于是 upstreamGone 恒为 true、dropAt 直接落到 8 秒：
+                // 一条正在 4MB/s 下载的磁力片，播放位置只要缓 8 秒就被判死、断连、从头重下。
+                // 真机 1.10.46(97)：10:49:23 出画面，10:50:12 就死在 8 秒这条判据上，之后一路重连。
+                // 磁力点播只能看「引擎还在不在给数据」：
+                //   在下载（>0）→ 给足 60 秒缓冲时间，绝不判死；
+                //   彻底 0 速   → 45 秒才收，并说清是「数据进得比播放慢」还是「引擎已经不给数据」。
+                if let mih = magnetInfohash {
+                    let kb = MagnetEngine.shared.speedKBps(mih)
+                    let magDropAt: TimeInterval = kb > 0 ? 60 : 45
+                    if stuck > magDropAt {
+                        Diag.shared.add("磁力片 \(Int(stuck)) 秒没出画面 · 引擎 \(MagnetEngine.shared.speedText(mih)) · \(MagnetEngine.shared.peersText(mih)) → 这条片现在播不动"
+                                        + (kb > 0 ? "（数据在进，但进得比播放慢）" : "（引擎已经不给数据了）"))
+                        return .dropped
+                    }
+                    return .alive
+                }
                 let stale = rl.upstreamStaleSeconds()
                 let idleNow = rl.rawIdleSeconds()
                 // 「上游 8 秒没出新片」只有在**我们真去问过**的前提下才算证据。

@@ -86,11 +86,15 @@ final class MagnetEngine {
     /// 这条片实时播放需要多少 KB/s。4K 按 20Mbps 粗算，其余按 1080p 底线。
     /// 自检和起播前的判断都用它 —— 以前自检里「首尾都能读出来」就判「可以边下边播」，
     /// 可实测只有 16KB/s（读 512KB 花了 31.9 秒），这个结论等于骗人。
+    ///
+    /// 1080p 的底线从 600 调到 500（1.10.47）：真机 97 版日志里实测 493KB/s 一直在推进、
+    /// 画面也出来了（10:49:23 出画到 10:50:12 才停），说明 600 这个估算偏高，
+    /// 按 600 报「速度不够」是虚警。真要卡不卡，看的是引擎实时速率和缓冲，不是这个常数。
     static func needKBps(size: Int64, name: String) -> Int {
         let n = name.lowercased()
-        if n.contains("2160") || n.contains("4k") || n.contains("uhd") { return 2500 }
-        if n.contains("1080") { return 600 }
-        return size > (4 << 30) ? 2500 : 600
+        if n.contains("2160") || n.contains("4k") || n.contains("uhd") { return 2000 }
+        if n.contains("1080") { return 500 }
+        return size > (4 << 30) ? 2000 : 500
     }
 
     /// 当前任务的 peer 数（从引擎那行 `peers=N seeds=..` 里取）。
