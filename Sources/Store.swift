@@ -292,7 +292,11 @@ final class LiveStore: ObservableObject {
             if n >= cap { break }
             n += 1
             if Fast.shared.isBad(u) { continue }
-            switch await Net.judge(u, gateWait: 25.0) {
+            // 25 秒太长：一台主机被占住时整个预热就排在这儿干等，日志也跟着停住
+            // （94 版真机日志 08:30:54 → 08:32:01 整 66 秒没有任何输出）。
+            // 探不到就跳过，交给点开时现探 —— 用户点哪台才真打哪台，代价小得多。
+            Diag.shared.mark("预热 \(ch.name)")
+            switch await Net.judge(u, gateWait: 8.0) {
             case .alive:
                 Fast.shared.remember(ch.id, u)
                 Diag.shared.add("预热命中 \(ch.name) · \(u)")
@@ -322,6 +326,7 @@ final class LiveStore: ObservableObject {
     func play(_ ch: ChannelDTO) {
         // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
         Diag.shared.add("点开 \(ch.name)")
+        Diag.shared.mark("起播 \(ch.name)")
         // 用户点开了，预热立刻收手：把源站的连接配额整条让给这一条。
         // 成人区那两台源站一台挂 7 个台、只给 1~2 路；预热还在后台探同一台的话，
         // 中继去拉清单就会被挤成 502 / 分片被掐，用户看到的就是「点开黑等一轮」。
@@ -991,7 +996,13 @@ final class LiveStore: ObservableObject {
         // 以前这里排两轮自动重试：用户停在黑屏上，几十秒后画面突然自己重连一次又失败 ——
         // 看到的就是「没人动它，画面自己在闪」。源站这会儿没给数据，隔几秒再试还是同一条死链。
         // 现在把话说清楚，让用户按「换源」或点别的台，由他决定什么时候再试。
-        status = "这台这会儿源站没给数据 · 点「换源」或换台再试"
+        // 磁力片和直播台是两种完全不同的失败：磁力片不通只可能是「没人做种」，
+        // 跟线路、节点、源站一个都没关系。笼统说「源站没给数据」会把人往错的方向带
+        // （真机日志里接着就打了「上游不通 · 127.0.0.1 · 节点:HTTP 404」）。
+        let isMagnetItem = ch.sources.contains { ($0.url ?? "").hasPrefix("vmg:") }
+        status = isMagnetItem
+            ? "这部片现在没人做种（一个 peer 都没连上）· 换一部刚发布的新片试试"
+            : "这台这会儿源站没给数据 · 点「换源」或换台再试"
         // 停在这里 = 内核这条 TCP 已经没在干活了，账上的直连名额必须还回去。
         // 不还的话这台机器会被永久当成「有人在播」→ 之后每一台的清单刷新都被
         // 「播放优先」跳过（日志里 Dusk 全不通之后还打「面板并发已被播放占满 · c」就是这个），

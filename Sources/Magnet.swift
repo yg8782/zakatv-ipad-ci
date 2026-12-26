@@ -308,15 +308,13 @@ final class MagnetEngine {
         out.append("模式：\(client?.mode() ?? "未知")")
         out.append("peer：\(s.peers())")
         // 首段：内核点开第一件事
-        let a0 = Date()
-        let head = s.read(0, n: 512 << 10) ?? Data()
-        let a1 = max(0.01, Date().timeIntervalSince(a0))
+        // 阻塞读一定放后台线程：真机实测这一读要 31.9 秒（没人做种时更久），
+        // 落在主线程上就是整个界面冻 30 多秒 —— 用户点「自检」直接以为 App 死了。
+        let (head, a1) = await readAsync(s, off: 0, n: 512 << 10)
         out.append(String(format: "读首 512KB：%@ · %.1f 秒", head.isEmpty ? "空（还没下下来）" : "\(head.count) 字节", a1))
         // 尾段：MP4 的 moov 索引常在文件末尾，读不到就起不来
         let tailOff = max(0, total - (512 << 10))
-        let b0 = Date()
-        let tail = s.read(tailOff, n: 512 << 10) ?? Data()
-        let b1 = Date().timeIntervalSince(b0)
+        let (tail, b1) = await readAsync(s, off: tailOff, n: 512 << 10)
         out.append(String(format: "读尾 512KB：%@ · %.1f 秒", tail.isEmpty ? "空（还没下下来）" : "\(tail.count) 字节", b1))
 
         // 「能读出字节」不等于「能播」。真机实测：首尾都读得出来，但读 512KB 花了 31.9 秒
@@ -380,6 +378,18 @@ final class MagnetEngine {
         let name = s.name()
         watched.insert(Watched(name: String(name.prefix(46)), gotMB: got, freedMB: disk), at: 0)
         if watched.count > 6 { watched.removeLast() }
+    }
+
+    /// 把阻塞读挪到后台线程，返回 (数据, 耗时秒)。
+    /// 一定不能在主线程上调 `s.read` —— 它在等 piece 时会一直阻塞（没人做种就是几十秒到无限）。
+    private func readAsync(_ s: TorrentkitStream, off: Int64, n: Int) async -> (Data, Double) {
+        await withCheckedContinuation { (c: CheckedContinuation<(Data, Double), Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let t0 = Date()
+                let d = s.read(off, n: n) ?? Data()
+                c.resume(returning: (d, max(0.01, Date().timeIntervalSince(t0))))
+            }
+        }
     }
 
     /// 自检里那几行账：当前这部 + 本次会话累计 + 最近看过的。

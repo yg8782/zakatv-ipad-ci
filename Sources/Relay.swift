@@ -1066,7 +1066,7 @@ final class PlaylistRelay {
         // 所以：status==0（连不上/超时/被 RST）或 200 但 body 空（被中间设备吞）才升格；
         // 4xx/5xx 一律不升格，交给上面的退避去等它解封。
         if !hardRefused, Self.isConnectFailure(res),
-           let h = u.host, !Tunnel.shared.isForcedHost(h),
+           let h = u.host, !Tunnel.shared.isForcedHost(h), !Self.isLoopback(h),
            Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
             Tunnel.shared.forceHost(h)
             let viaTunnel = fetch(u, using: nil)
@@ -1088,8 +1088,16 @@ final class PlaylistRelay {
         if status == 0 || status >= 400 {
             // 起播那边靠这条记录立刻跳下一条，不用等满首帧预算
             markFailId(id)
-            Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
-                                     key: "relay.fail.\(id)", seconds: 60)
+            if u.path.hasPrefix("/bt/") {
+                // 磁力片走的是本机引擎：这条「上游」不是源站，是 iPad 自己那个 /bt/<infohash>。
+                // 读不出来只有一个原因 —— 没有做种的人给字节。报「上游不通」会把人往
+                // 节点/线路/源站上带，白折腾（真机日志里那句「节点:HTTP 404」就是这么来的）。
+                Diag.shared.addThrottled("磁力片源还没字节 · 这是种子没人做种，不是线路问题 · \(u.lastPathComponent.prefix(8))",
+                                         key: "relay.bt.fail.\(id)", seconds: 20)
+            } else {
+                Diag.shared.addThrottled("上游不通 · \(u.host ?? "") · \(res.error ?? "HTTP \(status)")",
+                                         key: "relay.fail.\(id)", seconds: 60)
+            }
 
             // **2026-12-24 夜 · 这一步是「播一播卡住」的直接解药。**
             //
@@ -2173,6 +2181,17 @@ final class PlaylistRelay {
         if r.status == 0 { return true }
         if r.status == 200, r.body.isEmpty { return true }
         return false
+    }
+
+    /// 是不是本机回环（中继自己的 127.0.0.1 服务）。
+    /// 真机日志（1.10.43/94）：
+    ///   08:32:58 上游不通 · 127.0.0.1 · http:请求超时。 / 节点:HTTP 404
+    /// 这条就是「磁力片还没读到数据」被当成了「源站直连不通」，于是把 127.0.0.1
+    /// 升格成「走你的节点」—— 节点上根本没有用户 iPad 里那个 127.0.0.1:49840，
+    /// 必然 404。绕一圈除了多耗时间，还把「没人做种」这个真实原因盖掉了。
+    private static func isLoopback(_ h: String) -> Bool {
+        let x = h.lowercased()
+        return x == "127.0.0.1" || x == "localhost" || x == "::1" || x == "[::1]"
     }
 
     private struct FetchResult {
