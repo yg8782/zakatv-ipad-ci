@@ -14,6 +14,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/dialer"
+	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 )
 
@@ -335,9 +336,9 @@ func (c *Client) InfoReady() bool {
 
 // Stream 对应一个磁力任务，可以按位置边下边读。
 type Stream struct {
-	t       *torrent.Torrent
-	f       *torrent.File
-	r       torrent.Reader
+	t         *torrent.Torrent
+	f         *torrent.File
+	r         torrent.Reader
 	mu        sync.Mutex
 	closed    bool
 	lastErr   string
@@ -361,17 +362,78 @@ func primePieces(t *torrent.Torrent) {
 	}
 }
 
+// 同一条片的任务复用，绝不超时 Drop 重来（1.10.48/99 真因）。
+//
+// 1.10.47 真机日志：预热到 20 秒超时那部 ed8b574b 是 peers=1 seeds=1 half=44 ——
+// 人已经连上了，只是元数据还没到手。旧代码超时就 t.Drop()，把连着的 peer、已下的
+// 半分片一起扔掉；用户点开同一部片，等于从零重新 announce，又要再等一轮 20~60 秒。
+// 预热做得越多，白扔的越多 —— 这正是「预热过了还是不秒开」的原因。
+// DropOrphans 清掉落单的空白任务（预热失败留下的那些）。
+//
+// 1.10.48 起元数据超时不再 Drop（为了「预热没到位，用户点开能接着等」），
+// 代价是这些任务会留在 client 里继续 announce。它们没有 Stream 引用，
+// 切台 / 停止都关不掉，堆多了白占 socket 和内存。
+// Swift 侧在正式关片时把「真正在用的 infohash」传进来，其余空任务一次清掉。
+// keepCSV 用逗号分隔（gomobile 对 []string 的 Swift 桥接签名不好把握，用字符串最稳）。
+func (c *Client) DropOrphans(keepCSV string) int {
+	if client == nil {
+		return 0
+	}
+	ks := map[string]bool{}
+	for _, k := range strings.Split(keepCSV, ",") {
+		if k = strings.TrimSpace(strings.ToLower(k)); k != "" {
+			ks[k] = true
+		}
+	}
+	n := 0
+	for _, t := range client.Torrents() {
+		if t == nil {
+			continue
+		}
+		if ks[t.InfoHash().HexString()] {
+			continue
+		}
+		// 只清还没拿到元数据的：已经下过数据的任务由 Stream.Close 负责 Drop + 删文件。
+		if t.Info() == nil {
+			t.Drop()
+			n++
+		}
+	}
+	return n
+}
+
 func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 	if client == nil {
 		return nil, fmt.Errorf("torrent client not initialized")
 	}
-	t, err := client.AddMagnet(magnet)
-	if err != nil {
-		return nil, err
+	var t *torrent.Torrent
+	if m, err := metainfo.ParseMagnetUri(magnet); err == nil {
+		if old, ok := client.Torrent(m.InfoHash); ok {
+			t = old
+			// 复用时也要把这条 magnet 自带的 tracker / 直连地址补上去，
+			// 否则「上一次没连上的人」这一次还是连不上。
+			for _, tr := range m.Trackers {
+				if tr != "" {
+					t.AddTrackers([][]string{{tr}})
+				}
+			}
+			for _, pe := range m.Params["x.pe"] {
+				if addr, err := net.ResolveTCPAddr("tcp", pe); err == nil {
+					t.AddPeers([]torrent.PeerInfo{{Addr: addr}})
+				}
+			}
+		}
 	}
-	// 补挂公共 tracker：磁力站给的种子常只带一两条，挂了就只剩 DHT。
-	// 每条各占一个 tier —— BEP12 里同 tier 是「备份」，分 tier 才会全部并发 announce。
-	t.AddTrackers(extraTrackers)
+	if t == nil {
+		var err error
+		t, err = client.AddMagnet(magnet)
+		if err != nil {
+			return nil, err
+		}
+		// 补挂公共 tracker：磁力站给的种子常只带一两条，挂了就只剩 DHT。
+		// 每条各占一个 tier —— BEP12 里同 tier 是「备份」，分 tier 才会全部并发 announce。
+		t.AddTrackers(extraTrackers)
+	}
 	// 速率采样归零：别把上一部片的速率算到这一部头上。
 	speedMu.Lock()
 	speedAt = time.Time{}
@@ -385,8 +447,8 @@ func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 	case <-t.GotInfo():
 	case <-time.After(time.Duration(timeoutSec) * time.Second):
 		st := t.Stats()
-		t.Drop()
-		clearLast(t)
+		// **不 Drop**：任务留着继续连人、继续下已排队的片。
+		// 下一次 Add（用户真点开这一部）直接接着等，不从头 announce。
 		return nil, fmt.Errorf("metadata timeout: peers=%d seeds=%d half=%d 一个做种的人都没连上就把磁力链路封了，或者这个种子本身没人做种",
 			st.ActivePeers, st.ConnectedSeeders, st.HalfOpenPeers)
 	}
@@ -629,11 +691,11 @@ func (s *Stream) Read(off int64, n int) []byte {
 // 以前所有连接共用 Stream 里那一个 torrent.Reader —— `Read(off,n)` 每次先 Seek 再读。
 // 真机 1.10.46(97) 的日志把两个后果都抖出来了：
 //
-//  1) mpv 起播时会同时开两路 Range（读文件头 + 读尾部 moov），重连时旧连接也还没断气。
+//  1. mpv 起播时会同时开两路 Range（读文件头 + 读尾部 moov），重连时旧连接也还没断气。
 //     两路各自 Seek 同一个 Reader，谁刚把 readahead 铺开就被另一路 Seek 打断 ——
 //     两路都慢，用户看到的就是「磁力实时 4MB/s，画面却停住不动」。
 //
-//  2) Seek 落在 Read 之间，把别人的读取位置打乱，内核收到错位的字节，直接报
+//  2. Seek 落在 Read 之间，把别人的读取位置打乱，内核收到错位的字节，直接报
 //     `Invalid NAL unit size (51176 > 32730)` / `Packet corrupt` —— 97 版日志里这两行。
 //
 // 现在每条连接一个独立 Reader：各自的位置、各自的 readahead，互不干扰。

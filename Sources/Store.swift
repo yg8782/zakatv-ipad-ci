@@ -1424,7 +1424,10 @@ final class LiveStore: ObservableObject {
                 // 20 秒太短：4K 种子做种的人少，实测常在 25~40 秒才凑够 peer 拿到元数据。
                 // 等的时候引擎每 1.5 秒往日志里写一行（连了几个 peer / 下了多少），
                 // 失败也能说清是「没人做种」还是「网络封了 BT」。
-                let ok = await MagnetEngine.shared.prepareAsync(ih, wait: 60)
+                // **用户路径**：给足 60 秒，且不受预热失败冷却/预热排队影响（1.10.48）。
+                // 以前这里和预热共用一套预算：预热 20 秒判死，用户 12 秒后点开，
+                // 拿到的就是那句「这轮没连上片源」—— 人已经连上了（peers=1 seeds=1）。
+                let ok = await MagnetEngine.shared.prepareUserAsync(ih, wait: 60)
                 if ok {
                     // 元数据到了 ≠ 有数据。真机日志（1.10.43/94）：peers=0 时播放器干等 20 秒，
                     // 最后只弹一句「报错 loading failed」，用户完全看不出是网络把 BT 掐了。
@@ -1453,7 +1456,10 @@ final class LiveStore: ObservableObject {
                     let svc = Prefs.vmgPlayService
                     guard !svc.isEmpty else {
                         let why = MagnetEngine.shared.lastFailReason
-                        Diag.shared.add("磁力片没起来（元数据没到）：\(ih.prefix(8)) · \(why)")
+                        // 一次失败只留一行（以前 prepare 里打一条、这里一条、外层再一条，
+                        // 同一件事刷三遍，真正的线索反而被淹）。
+                        Diag.shared.addThrottled("磁力片没起来（元数据没到）：\(ih.prefix(8)) · \(why)",
+                                                 key: "mag.fail.\(ih.prefix(8))", seconds: 20)
                         status = why.contains("peers=0")
                             ? "这条片源连不上做种的人 · 换一部试试"
                             : "这部片暂时取不到片源 · 换一部试试"

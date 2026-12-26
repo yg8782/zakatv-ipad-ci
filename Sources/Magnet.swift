@@ -23,6 +23,10 @@ final class MagnetEngine {
     /// 现在最多留 4 部：每部只下首段 2MB + 尾部 moov 512KB，加起来十几 MB，
     /// 换来的是「切来切去都是点开就出画面」。切到直播台仍然整体清空。
     private let poolCap = 6
+    /// 预热失败的片：90 秒内别再拿它去占预热并发。
+    /// 1.10.47 真机日志里 7335b761 20 秒超时后又在 11:57:06 被起了一遍（白占一路并发、
+    /// 还让用户以为「一直在连」）。
+    private var prefetchFailedAt: [String: Date] = [:]
     /// 预热任务是否在跑（同一时间只跑一轮，几个区连着点不用排好几队）
     private var prefetching = false
     /// 预热在跑时进来的新需求，排队等这一轮跑完接着跑（不丢）
@@ -212,14 +216,22 @@ final class MagnetEngine {
 
     /// 起任务并等元数据。true = 可以播了。
     /// 会阻塞当前线程（最多 wait 秒）——只能在后台线程调，别在 MainActor 上调。
-    func prepare(_ ih: String, wait: TimeInterval = 60) -> Bool {
+    /// - Parameter user: true = 用户真的点了这一部（给足预算、也不受预热失败冷却约束）；
+    ///   false = 进区预热（短预算、失败冷却长，别拿它反复占并发）。
+    func prepare(_ ih: String, wait: TimeInterval = 60, user: Bool = false) -> Bool {
         let key = ih.lowercased()
         cond.lock()
-        while starting.contains(key) {
+        // **用户点开的不排在预热后面等**（1.10.48）：引擎那边同一 infohash 从这版起
+        // 是复用一个任务（元数据超时不再 Drop），所以两条线程等的是同一个任务。
+        // 以前这里一律 while 等：用户点的那部如果正好在被预热，就得白等满预热那一轮
+        // 20 秒，然后拿到的是预热失败结论 —— 真机日志 11:56:17 点开、11:56:29 就报
+        // 「这轮没连上片源」，就是这条。
+        while starting.contains(key) && !user {
             cond.wait(until: Date().addingTimeInterval(0.5))
         }
         if streams[key] != nil { cond.unlock(); return true }
-        if let t = failed[key], Date().timeIntervalSince(t) < 5 { cond.unlock(); return false }
+        if !user, let t = failed[key], Date().timeIntervalSince(t) < 5 { cond.unlock(); return false }
+        if !user, let t = prefetchFailedAt[key], Date().timeIntervalSince(t) < 90 { cond.unlock(); return false }
         starting.insert(key)
         cond.unlock()
 
@@ -233,19 +245,24 @@ final class MagnetEngine {
             // 到底是没人做种、还是网络封了 BT，谁都看不出来。
             let gate = NSCondition()
             var alive = true
+            // 预热不打每 1.5 秒的进度：3 路并发一起打，日志会被淹掉，
+            // 真正要看的「预热就绪 / 失败」反而看不见（1.10.47 真机日志就这毛病）。
+            let tick = user ? 1.5 : 6.0
             let ticker = Thread {
                 while true {
                     gate.lock()
                     let stop = !alive
                     gate.unlock()
                     if stop { break }
-                    Thread.sleep(forTimeInterval: 1.5)
+                    Thread.sleep(forTimeInterval: tick)
                     gate.lock()
                     let stop2 = !alive
                     gate.unlock()
                     if stop2 { break }
                     let st = c.stat()
-                    Diag.shared.add("磁力进度 \(key.prefix(8)) · \(st)")
+                    if user {
+                        Diag.shared.add("磁力进度 \(key.prefix(8)) · \(st)")
+                    }
                 }
             }
             ticker.stackSize = 512 << 10
@@ -256,21 +273,27 @@ final class MagnetEngine {
             do {
                 let s = try c.add(magnetURL(key), timeoutSec: Int(wait))
                 cond.lock()
-                streams[key] = s
-                order.removeAll { $0 == key }
-                order.append(key)
-                // 只留最近 poolCap 部：预热过的别一开新片就丢掉，否则切回来又要重新下。
-                while order.count > poolCap {
-                    let old = order.removeFirst()
-                    if old != key, let os = streams.removeValue(forKey: old) {
-                        record(os)
-                        os.close()
+                // 预热和用户点开可能同时在等同一个任务（引擎那边是复用的同一个 torrent）。
+                // 已有 stream 就留先前那个，新的只丢引用 —— **绝不能 Close**：
+                // Close 会把整个任务 Drop 掉，正在播的那一路会当场断。
+                let already = streams[key] != nil
+                if !already {
+                    streams[key] = s
+                    order.removeAll { $0 == key }
+                    order.append(key)
+                    // 只留最近 poolCap 部：预热过的别一开新片就丢掉，否则切回来又要重新下。
+                    while order.count > poolCap {
+                        let old = order.removeFirst()
+                        if old != key, let os = streams.removeValue(forKey: old) {
+                            record(os)
+                            os.close()
+                        }
                     }
                 }
                 cond.unlock()
                 ok = true
                 let secs = String(format: "%.1f", Date().timeIntervalSince(t0))
-                Diag.shared.add("磁力任务就绪 \(key.prefix(8)) · \(s.name()) · \(s.size()) 字节 · 用时 \(secs) 秒")
+                Diag.shared.add("磁力任务就绪 \(key.prefix(8)) · \(s.name()) · \(s.size()) 字节 · 用时 \(secs) 秒\(already ? " · 已在池里" : "")")
             } catch {
                 reason = error.localizedDescription
                 Diag.shared.add("磁力任务没起来 \(key.prefix(8))：\(reason)")
@@ -282,11 +305,25 @@ final class MagnetEngine {
 
         cond.lock()
         starting.remove(key)
-        if !ok { failed[key] = Date() }
+        if !ok {
+            // 用户路径失败：短冷却（他自己可能马上重点一次）。
+            // 预热路径失败：长冷却 —— 这条片现在就是没人做种，再试只是白占一路并发。
+            if user { failed[key] = Date() } else { prefetchFailedAt[key] = Date() }
+        }
         cond.broadcast()
         cond.unlock()
         lastFailReason = ok ? "" : reason
         return ok
+    }
+
+    /// 用户真的点了这部片：给足预算、不受预热失败冷却约束、不排在预热后面。
+    func prepareUserAsync(_ ih: String, wait: TimeInterval = 60) async -> Bool {
+        if stream(ih) != nil { return true }
+        return await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                cont.resume(returning: self.prepare(ih, wait: wait, user: true))
+            }
+        }
     }
 
     /// async 版本：把阻塞等待挪到后台线程，不卡界面。
@@ -329,7 +366,9 @@ final class MagnetEngine {
         DispatchQueue.global(qos: .utility).async {
             // 3 路并发：元数据阶段是等 peer 的 IO，不抢带宽；首段各 3MB 也不多。
             // 串行预热 5 部要 30~60 秒，用户早滚过去了 —— 那等于没预热。
-            let sem = DispatchSemaphore(value: 3)
+            // 并发从 3 降到 2：真机日志里 3 路同时抢时，两路都是 peers=0~1、half=8 顶满，
+            // 谁都没凑够人；降到 2 路把 announce / DHT 的预算集中一点。
+            let sem = DispatchSemaphore(value: 2)
             let grp = DispatchGroup()
             for raw in ihs {
                 let key = raw.lowercased()
@@ -358,17 +397,38 @@ final class MagnetEngine {
     /// 预热一部：起任务 + 抢首段 + 抢尾部 moov。失败就静默（用户没在看这部）。
     private func primeOne(_ key: String) {
         if stream(key) != nil { return }
-        guard prepare(key, wait: 20), let s = stream(key) else { return }
+        cond.lock()
+        let recentFail = prefetchFailedAt[key].map { Date().timeIntervalSince($0) < 90 } ?? false
+        cond.unlock()
+        if recentFail { return }
+        // 元数据预算 20 → 35 秒：真机日志里 b00c61ca 用了 11.8 秒、09c63f29 5.7 秒，
+        // 而 ed8b574b / 7335b761 卡在 20 秒线上被判死（其中 ed8b574b 当时 peers=1 seeds=1，
+        // 人已经连上了，只是没等到）。20 秒对冷种太短。
+        guard prepare(key, wait: 35), let s = stream(key) else { return }
         if let cur = s.newCursor() {
-            _ = cur.prime(0, want: 3 << 20, timeoutMs: 25000)
+            _ = cur.prime(0, want: 1 << 20, timeoutMs: 12000)
             let total = s.size()
             if total > (1 << 20) {
                 _ = cur.prime(max(0, total - (512 << 10)), want: 512 << 10, timeoutMs: 8000)
             }
             cur.close()
         }
-        Diag.shared.addThrottled("磁力预热就绪 \(key.prefix(8)) · 首段 3MB + 尾段 moov 已在本地 · 点开就是秒开",
+        Diag.shared.addThrottled("磁力预热就绪 \(key.prefix(8)) · 首段 1MB + 尾段 moov 已在本地 · 点开就是秒开",
                                  key: "mag.pf.\(key)", seconds: 30)
+    }
+
+    /// 清掉落单的空白任务：1.10.48 起元数据超时不再 Drop（为了「预热没到位，用户点开
+    /// 还能接着等」），代价是失败任务会留在引擎里继续 announce。它们没有 Stream 引用，
+    /// 切台/停止都关不掉，堆多了白占 socket —— 每次正式关片顺手清一次。
+    private func pruneOrphans() {
+        guard let c = client else { return }
+        cond.lock()
+        // 正在起的也要留着（starting 里的还没进 streams）：
+        // 否则用户切台触发 trim 时，会把正在预热的任务当成「落单」清掉，白做一轮。
+        let keys = (Array(streams.keys) + Array(starting)).joined(separator: ",")
+        cond.unlock()
+        let n = c.dropOrphans(keys)
+        if n > 0 { Diag.shared.add("清掉 \(n) 个没拿到片源的预热任务") }
     }
 
     /// 池子收到 n 部（保留最近用的那几部）。切到直播台时用 0 = 全清。
@@ -381,6 +441,7 @@ final class MagnetEngine {
         }
         cond.unlock()
         for s in closing { record(s); s.close() }
+        pruneOrphans()
     }
 
     /// 自检：真起任务、真等元数据、真读首尾两段字节。
@@ -390,7 +451,7 @@ final class MagnetEngine {
         out.append("引擎：\(ensureClient() == nil ? "起不来 · " + TorrentkitLastInitError() : "就绪 · " + cacheDir)")
         if client == nil { return out }
         let t0 = Date()
-        let ok = await prepareAsync(ih, wait: wait)
+        let ok = await prepareUserAsync(ih, wait: wait)
         let secs = String(format: "%.1f", Date().timeIntervalSince(t0))
         out.append("等片源 \(Int(wait)) 秒上限：\(ok ? "拿到元数据（用时 \(secs) 秒）" : "失败（用时 \(secs) 秒）")")
         if !ok {
@@ -460,12 +521,12 @@ final class MagnetEngine {
         streams.removeAll()
         order.removeAll()
         cond.unlock()
-        guard !all.isEmpty else { return }
         for (_, s) in all {
             record(s)
             s.close()
         }
-        Diag.shared.add("磁力缓存已清（停止/切台）")
+        pruneOrphans()
+        if !all.isEmpty { Diag.shared.add("磁力缓存已清（停止/切台）") }
     }
 
     private func mbText(_ mb: Int) -> String {
