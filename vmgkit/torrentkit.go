@@ -66,32 +66,70 @@ var extraTrackers = [][]string{
 // 速率采样：Stat() 每 1.5 秒被 Swift 侧问一次，顺手算出「这一刻的真实下载速率」。
 // 用户最需要的就是这个数——「peers=1 got=12MB」看不出能不能播，
 // 「131 KB/s / 需要 2500 KB/s」一眼就知道播不动。
-var (
-	speedMu   sync.Mutex
-	speedLast int64
-	speedAt   time.Time
-	speedBps  int64
-)
+//
+// **1.10.49 起按任务各算各的**。1.10.48 真机日志里「磁力实时 0 B/s」和
+// 「peers=13 seeds=11 half=21 pending=173」同时出现 —— 不是没下，是速度那三个
+// 全局变量被池子里别的任务（预热）反复覆盖：谁进来调一次就把基准换成它的
+// BytesCompleted，另一个任务再调一次差值是负的 → 直接算成 0。
+// 一部片要说自己多快，只能按自己算。
+type speedSample struct {
+	mu   sync.Mutex
+	last int64
+	at   time.Time
+	bps  int64
+}
 
-func sampleSpeed(bytes int64) int64 {
-	speedMu.Lock()
-	defer speedMu.Unlock()
+func (s *speedSample) sample(bytes int64) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now()
-	if speedAt.IsZero() {
-		speedLast, speedAt = bytes, now
-		return 0
+	if s.at.IsZero() {
+		s.last, s.at = bytes, now
+		return s.bps
 	}
-	dt := now.Sub(speedAt).Seconds()
+	dt := now.Sub(s.at).Seconds()
 	if dt < 0.2 {
-		return speedBps
+		return s.bps
 	}
-	d := bytes - speedLast
+	d := bytes - s.last
 	if d < 0 {
 		d = 0
 	}
-	speedBps = int64(float64(d) / dt)
-	speedLast, speedAt = bytes, now
-	return speedBps
+	s.bps = int64(float64(d) / dt)
+	s.last, s.at = bytes, now
+	return s.bps
+}
+
+func (s *speedSample) reset() {
+	s.mu.Lock()
+	s.last, s.at, s.bps = 0, time.Time{}, 0
+	s.mu.Unlock()
+}
+
+var (
+	spMu  sync.Mutex
+	spMap = map[*torrent.Torrent]*speedSample{}
+)
+
+func spOf(t *torrent.Torrent) *speedSample {
+	if t == nil {
+		return &speedSample{}
+	}
+	spMu.Lock()
+	defer spMu.Unlock()
+	if len(spMap) > 64 { // 防长期运行攒一堆已经 Drop 的指针
+		spMap = map[*torrent.Torrent]*speedSample{}
+	}
+	s, ok := spMap[t]
+	if !ok {
+		s = &speedSample{}
+		spMap[t] = s
+	}
+	return s
+}
+
+func sampleSpeed(t *torrent.Torrent, bytes int64) int64 {
+	return spOf(t).sample(bytes)
 }
 
 // speedText 给人看的速率（131 KB/s / 2.4 MB/s）。
@@ -286,10 +324,9 @@ func Reset() {
 	clientDir = ""
 	clientMode = ""
 	clientSock = ""
-	speedMu.Lock()
-	speedAt = time.Time{}
-	speedLast, speedBps = 0, 0
-	speedMu.Unlock()
+	spMu.Lock()
+	spMap = map[*torrent.Torrent]*speedSample{}
+	spMu.Unlock()
 }
 
 // LastInitError 返回上一次 NewClient 失败的原因。
@@ -310,7 +347,7 @@ func (c *Client) Stat() string {
 	if ti := t.Info(); ti != nil && ti.TotalLength() > 0 {
 		pct = got * 1048576.0 / float64(ti.TotalLength()) * 100.0
 	}
-	bps := sampleSpeed(t.BytesCompleted())
+	bps := sampleSpeed(t, t.BytesCompleted())
 	return fmt.Sprintf("peers=%d seeds=%d half=%d pending=%d got=%.1fMB pct=%.1f%% info=%v spd=%s",
 		st.ActivePeers, st.ConnectedSeeders, st.HalfOpenPeers, st.PendingPeers, got, pct, t.Info() != nil, speedText(bps))
 }
@@ -323,7 +360,7 @@ func (c *Client) Speed() string {
 	if t == nil {
 		return "0 B/s"
 	}
-	return speedText(sampleSpeed(t.BytesCompleted()))
+	return speedText(sampleSpeed(t, t.BytesCompleted()))
 }
 
 // InfoReady 元数据到了没（= 能不能开始播）。
@@ -434,11 +471,8 @@ func (c *Client) Add(magnet string, timeoutSec int) (*Stream, error) {
 		// 每条各占一个 tier —— BEP12 里同 tier 是「备份」，分 tier 才会全部并发 announce。
 		t.AddTrackers(extraTrackers)
 	}
-	// 速率采样归零：别把上一部片的速率算到这一部头上。
-	speedMu.Lock()
-	speedAt = time.Time{}
-	speedLast, speedBps = 0, 0
-	speedMu.Unlock()
+	// 速率采样归零：只归这一部（别的任务各算各的，互不影响）。
+	spOf(t).reset()
 	setLast(t, magnet)
 	if timeoutSec <= 0 || timeoutSec > 180 {
 		timeoutSec = 60
@@ -527,18 +561,22 @@ func (s *Stream) Peers() string {
 // Speed 这部片此刻的下载速率（人话）。读流过程中会不断刷新采样，
 // 播放时看门狗和日志都用这个数：卡不卡一眼能看出来，不用猜。
 func (s *Stream) Speed() string {
-	speedMu.Lock()
-	bps := speedBps
-	speedMu.Unlock()
-	return speedText(bps)
+	return speedText(s.SpeedBps())
 }
 
 // SpeedKBps 当前速率（KB/s，整数）。状态栏要拿它和「需要多少」比，别在 Swift 侧解析字符串。
 func (s *Stream) SpeedKBps() int {
-	speedMu.Lock()
-	bps := speedBps
-	speedMu.Unlock()
-	return int(bps / 1024)
+	return int(s.SpeedBps() / 1024)
+}
+
+// SpeedBps 这一部此刻的下载速率（字节/秒）——**按这部自己的 BytesCompleted 算**。
+// 以前读的是全局变量，池子里几部片一起跑时谁进来调一次就覆盖一次，日志里
+// 「peers=13 seeds=11 却 0 B/s」就是这么来的（真机 1.10.48 日志 12:28:20）。
+func (s *Stream) SpeedBps() int64 {
+	if s == nil || s.t == nil {
+		return 0
+	}
+	return spOf(s.t).sample(s.t.BytesCompleted())
 }
 
 // DiskBytes 这个任务此刻在缓存盘上真占了多少字节（只算它自己那个目录）。
@@ -664,7 +702,7 @@ func (s *Stream) Read(off int64, n int) []byte {
 	// 现在读到多少就交多少，流一直往前走，播放器不会干等。
 	got, err := s.r.Read(buf)
 	// 读的过程中顺手刷一次速率采样：播放时没有 Stat 轮询，靠这里保持数字新鲜。
-	sampleSpeed(s.t.BytesCompleted())
+	sampleSpeed(s.t, s.t.BytesCompleted())
 	// 「torrent data downloading disabled」= 库因为一次写盘失败把整个任务标成禁止下载。
 	// 以前遇到这个就一路死到底（真机日志 07:37:28 就是这句），用户看到的是永远转圈。
 	// 现在打开下载许可、把首尾片重新提优先级，原地再读一次。
@@ -752,7 +790,7 @@ func (c *Cursor) Read(off int64, n int) []byte {
 		got, err := c.r.Read(buf)
 		if got > 0 {
 			c.pos = off + int64(got)
-			sampleSpeed(c.st.t.BytesCompleted())
+			sampleSpeed(c.st.t, c.st.t.BytesCompleted())
 			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 				c.lastErr = err.Error()
 			} else {

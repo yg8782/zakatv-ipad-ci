@@ -1438,6 +1438,9 @@ final class LiveStore: ObservableObject {
                 // **用户路径**：给足 60 秒，且不受预热失败冷却/预热排队影响（1.10.48）。
                 // 以前这里和预热共用一套预算：预热 20 秒判死，用户 12 秒后点开，
                 // 拿到的就是那句「这轮没连上片源」—— 人已经连上了（peers=1 seeds=1）。
+                // **钉住这一部（1.10.49）**：用户点开的这条从这一刻起不参与池子淘汰，
+                // 后面「滚到哪预热哪」起多少部都挤不掉它（1.10.48 日志 12:30:24 torrent closed）。
+                MagnetEngine.shared.setPinned(ih)
                 let ok = await MagnetEngine.shared.prepareUserAsync(ih, wait: 60)
                 if ok {
                     // 元数据到了 ≠ 有数据。真机日志（1.10.43/94）：peers=0 时播放器干等 20 秒，
@@ -1456,9 +1459,14 @@ final class LiveStore: ObservableObject {
                         return
                     }
                     let need = MagnetEngine.shared.needKBps(ih)
-                    Diag.shared.add("磁力起播 \(ih.prefix(8)) · 已下 \(warm.kb)KB · 实测 \(warm.kbps)KB/s · 需要≈\(need)KB/s · peers=\(warm.peers)")
-                    if warm.kbps > 0 && warm.kbps < need / 3 {
-                        Diag.shared.add("磁力速度不够 \(ih.prefix(8)) · 实测 \(warm.kbps)KB/s 只有需要的三分之一，播起来会缓冲")
+                    if MagnetEngine.shared.prewarmed(ih) {
+                        // 预热到位：首段已在本地，起播靠的是本地字节，不拿「此刻速率」判生死。
+                        Diag.shared.add("磁力起播 \(ih.prefix(8)) · 已下 \(warm.kb)KB（预热到位，直接起播）· peers=\(warm.peers)")
+                    } else {
+                        Diag.shared.add("磁力起播 \(ih.prefix(8)) · 已下 \(warm.kb)KB · 实测 \(warm.kbps)KB/s · 需要≈\(need)KB/s · peers=\(warm.peers)")
+                        if warm.kbps > 0 && warm.kbps < need / 3 {
+                            Diag.shared.add("磁力速度不够 \(ih.prefix(8)) · 实测 \(warm.kbps)KB/s 只有需要的三分之一，播起来会缓冲")
+                        }
                     }
                     status = "片源已连上 · 起播中…"
                     u = "http://127.0.0.1:\(PlaylistRelay.shared.port)/bt/\(ih)"

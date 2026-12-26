@@ -23,6 +23,15 @@ final class MagnetEngine {
     /// 现在最多留 4 部：每部只下首段 2MB + 尾部 moov 512KB，加起来十几 MB，
     /// 换来的是「切来切去都是点开就出画面」。切到直播台仍然整体清空。
     private let poolCap = 6
+    /// **正在播的这一部：永不参与淘汰（1.10.49）**。
+    /// 1.10.48 真机日志 12:30:24：`磁力读流 45 秒一个字节没进来 · torrent closed`
+    /// —— 用户正看着的 76dee21f 被后面「滚到哪预热哪」起的一堆任务挤出池子、
+    /// `close()` 把任务 Drop 了，播放器那条连接当场一个字节都拿不到。
+    /// 池子再挤也只淘汰「不是正在看的那一部」。
+    private var pinned: String?
+    /// 预热最多囤几部（不算正在看的那部）。再多就是白抢 peer：真机日志里
+    /// 12:27~12:30 三分钟预热了十几部，每部都去 announce、抢首段，互相分带宽。
+    private let warmCap = 4
     /// 预热失败的片：90 秒内别再拿它去占预热并发。
     /// 1.10.47 真机日志里 7335b761 20 秒超时后又在 11:57:06 被起了一遍（白占一路并发、
     /// 还让用户以为「一直在连」）。
@@ -162,7 +171,10 @@ final class MagnetEngine {
         // **预热过就直接放行（1.10.47「秒切秒播」）**：本地首段已经在手上，
         // 还硬等满那几秒，等于把「本来就能播」的片硬拖成十几秒才出画面。
         if s.got() >= (1 << 20) {
-            return (Int(s.got() / 1024), max(1, speedKBps(ih)), peersCount(ih))
+            // 本地首段已经在了 → 直接放行。速率就报真实值（常态是 0，因为正在等的
+            // 这段时间没人读它）。以前这里写 max(1, …) 报「1KB/s」，日志里就多出一句
+            // 虚警「磁力速度不够 实测 1KB/s 只有需要的三分之一」（1.10.48 日志 12:28:14）。
+            return (Int(s.got() / 1024), speedKBps(ih), peersCount(ih))
         }
         let t0 = Date()
         var last = s.got()
@@ -183,6 +195,12 @@ final class MagnetEngine {
             if g >= (1536 << 10) { break }   // 本地够 1.5MB 就能起播
         }
         return (Int(s.got() / 1024), kbps, peersCount(ih))
+    }
+
+    /// 这部片本地已经攒够首段（预热到位）→ 点开就能播，不再拿「此刻速率」说事。
+    func prewarmed(_ ih: String) -> Bool {
+        guard let s = stream(ih) else { return false }
+        return s.got() >= (1 << 20)
     }
 
     func stream(_ ih: String) -> TorrentkitStream? {
@@ -282,8 +300,12 @@ final class MagnetEngine {
                     order.removeAll { $0 == key }
                     order.append(key)
                     // 只留最近 poolCap 部：预热过的别一开新片就丢掉，否则切回来又要重新下。
+                    // **正在播的那部永远不动**（1.10.49）：否则预热一起来就把用户
+                    // 正看着的那条连接 Close 掉（torrent closed → 0 B/s）。
                     while order.count > poolCap {
-                        let old = order.removeFirst()
+                        var idx = 0
+                        if let p = pinned, order[0] == p, order.count > 1 { idx = 1 }
+                        let old = order.remove(at: idx)
                         if old != key, let os = streams.removeValue(forKey: old) {
                             record(os)
                             os.close()
@@ -397,6 +419,10 @@ final class MagnetEngine {
     /// 预热一部：起任务 + 抢首段 + 抢尾部 moov。失败就静默（用户没在看这部）。
     private func primeOne(_ key: String) {
         if stream(key) != nil { return }
+        // 池子里已经囤够预热片就不再往里塞：1.10.48 真机日志 12:27~12:30 三分钟预热了
+        // 十几部，每部都 announce + 抢首段，互相分带宽，还把用户正在看的那部挤出池子
+        // （12:30:24 torrent closed 就是这么来的）。
+        if warmCount() >= warmCap { return }
         cond.lock()
         let recentFail = prefetchFailedAt[key].map { Date().timeIntervalSince($0) < 90 } ?? false
         cond.unlock()
@@ -435,13 +461,40 @@ final class MagnetEngine {
     func trim(to n: Int) {
         cond.lock()
         var closing: [TorrentkitStream] = []
-        while order.count > max(0, n) {
-            let old = order.removeFirst()
-            if let os = streams.removeValue(forKey: old) { closing.append(os) }
+        if n <= 0 {
+            // 全清（切直播台 / 停止）
+            for k in order { if let s = streams.removeValue(forKey: k) { closing.append(s) } }
+            order.removeAll()
+        } else {
+            // 从最久没用的开始淘汰，跳过正在播的那一部
+            var i = 0
+            while order.count > n && i < order.count {
+                if order[i] == pinned { i += 1; continue }
+                let old = order.remove(at: i)
+                if let s = streams.removeValue(forKey: old) { closing.append(s) }
+            }
         }
         cond.unlock()
         for s in closing { record(s); s.close() }
         pruneOrphans()
+    }
+
+    /// 正在播的这一部（用户点开的那条）。设了之后它就不会被预热任务挤出池子。
+    func setPinned(_ ih: String?) {
+        cond.lock()
+        pinned = ih?.lowercased()
+        if let p = pinned, let i = order.firstIndex(of: p) {
+            order.remove(at: i)
+            order.append(p)     // 挪到「最近用」的末尾
+        }
+        cond.unlock()
+    }
+
+    /// 池子里现在囤着几部「不是正在看」的预热片。
+    private func warmCount() -> Int {
+        cond.lock()
+        defer { cond.unlock() }
+        return streams.keys.filter { $0 != pinned }.count
     }
 
     /// 自检：真起任务、真等元数据、真读首尾两段字节。
@@ -520,6 +573,7 @@ final class MagnetEngine {
         let all = streams
         streams.removeAll()
         order.removeAll()
+        pinned = nil
         cond.unlock()
         for (_, s) in all {
             record(s)
