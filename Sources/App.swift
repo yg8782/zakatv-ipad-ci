@@ -1068,6 +1068,7 @@ struct SelfCheckSheet: View {
     @State private var stat = ""
     @State private var free = ""
     @State private var used = ""
+    @State private var report: [String] = []
 
     private func firstMagnetHash() -> String? {
         for g in store.playlist.groups {
@@ -1086,6 +1087,7 @@ struct SelfCheckSheet: View {
         stat = MagnetEngine.shared.engineStat()
         free = MagnetEngine.shared.diskFreeText()
         used = MagnetEngine.shared.cacheUsed()
+        report = MagnetEngine.shared.storageReport()
         log = Diag.shared.dump()
     }
 
@@ -1102,6 +1104,11 @@ struct SelfCheckSheet: View {
                     Text("缓存盘可用：\(free.isEmpty ? "…" : free)  ·  4K 一部约 7GB，空间不够会读不出字节")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(.secondary)
+                    ForEach(Array(report.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
                 }
 
                 HStack(spacing: 8) {

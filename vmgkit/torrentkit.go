@@ -471,6 +471,24 @@ func (s *Stream) SpeedKBps() int {
 	return int(bps / 1024)
 }
 
+// DiskBytes 这个任务此刻在缓存盘上真占了多少字节（只算它自己那个目录）。
+// 用户要看「这部片下了多少、删了多少、现在占多少」——数字必须是真的，不能按码率估。
+func (s *Stream) DiskBytes() int64 {
+	if s.f == nil || clientDir == "" {
+		return 0
+	}
+	root := filepath.Join(clientDir, filepath.Dir(s.f.Path()))
+	var total int64
+	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info == nil || info.IsDir() {
+			return nil
+		}
+		total += info.Size()
+		return nil
+	})
+	return total
+}
+
 // Got 已经下到本地的字节数。起播前用它判断「到底有没有数据进来」：
 // 真机日志里 peers=1 卡了 20 秒、一个字节没进，用户只看到「报错 loading failed」。
 func (s *Stream) Got() int64 {

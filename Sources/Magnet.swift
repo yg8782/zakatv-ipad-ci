@@ -17,6 +17,16 @@ final class MagnetEngine {
     private var starting: Set<String> = []
     private var order: [String] = []
 
+    /// 一次会话里看过的片：下了多少、删了多少。用户要看得见的账。
+    struct Watched {
+        var name: String
+        var gotMB: Int
+        var freedMB: Int
+    }
+    private(set) var watched: [Watched] = []
+    private(set) var totalGotMB = 0
+    private(set) var totalFreedMB = 0
+
     /// 磁力片缓存目录（App 沙盒里的 Caches/torrents，系统空间紧张时会自动清）。
     private lazy var cacheDir: String = {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?.path ?? NSTemporaryDirectory()
@@ -231,7 +241,10 @@ final class MagnetEngine {
                 // 只留最近 2 部 4K：每次开新片把最老的收掉，别让 4K 一直堆着占空间和带宽。
                 while order.count > 1 {
                     let old = order.removeFirst()
-                    if old != key, let os = streams.removeValue(forKey: old) { os.close() }
+                    if old != key, let os = streams.removeValue(forKey: old) {
+                        record(os)
+                        os.close()
+                    }
                 }
                 cond.unlock()
                 ok = true
@@ -330,6 +343,9 @@ final class MagnetEngine {
         if !tail.isEmpty && b1 < 1.0 {
             out.append("备注：尾段瞬间读完，是因为首尾几片被提了最高优先级，已在本地缓存里")
         }
+        // 附上账目：这部片下了多少、删了多少、现在占多少（用户要求写明白）
+        out.append("————")
+        out.append(contentsOf: storageReport())
         return out
     }
 
@@ -343,8 +359,53 @@ final class MagnetEngine {
         order.removeAll()
         cond.unlock()
         guard !all.isEmpty else { return }
-        for (_, s) in all { s.close() }
+        for (_, s) in all {
+            record(s)
+            s.close()
+        }
         Diag.shared.add("磁力缓存已清（停止/切台）")
+    }
+
+    private func mbText(_ mb: Int) -> String {
+        mb >= 1024 ? String(format: "%.1f GB", Double(mb) / 1024.0) : "\(mb) MB"
+    }
+
+    /// 关掉一个任务之前先把账记上：这一部下到多少、删掉多少。
+    private func record(_ s: TorrentkitStream) {
+        let got = Int(s.got() / (1 << 20))
+        let disk = Int(s.diskBytes() / (1 << 20))
+        guard got > 0 || disk > 0 else { return }
+        totalGotMB += got
+        totalFreedMB += disk
+        let name = s.name()
+        watched.insert(Watched(name: String(name.prefix(46)), gotMB: got, freedMB: disk), at: 0)
+        if watched.count > 6 { watched.removeLast() }
+    }
+
+    /// 自检里那几行账：当前这部 + 本次会话累计 + 最近看过的。
+    /// 用户的原话：「看了什么片、下了多少 G、删掉多少 G、不占空间，这个得写明白」。
+    func storageReport() -> [String] {
+        var out: [String] = []
+        cond.lock()
+        let active = streams.values.first
+        cond.unlock()
+        if let s = active {
+            let got = Int(s.got() / (1 << 20))
+            let disk = Int(s.diskBytes() / (1 << 20))
+            out.append("当前在看：\(s.name())")
+            out.append("  已下 \(mbText(got)) · 缓存占用 \(mbText(disk))（播到哪写到哪，不是整部下完）")
+        } else {
+            out.append("当前在看：无 · 磁力缓存已清空，不占空间")
+        }
+        out.append("本次会话：累计下载 \(mbText(totalGotMB)) · 已删 \(mbText(totalFreedMB)) · 现在占用 \(cacheUsed())")
+        if watched.isEmpty {
+            out.append("  还没看过磁力片")
+        } else {
+            for w in watched.prefix(5) {
+                out.append("  \(w.name) · 下 \(mbText(w.gotMB)) · 删 \(mbText(w.freedMB))")
+            }
+        }
+        return out
     }
 
     /// 缓存目录现在占多少（人话）。自检页显示用，用户随时能确认没被占满。
@@ -367,8 +428,15 @@ final class MagnetEngine {
         let key = ih.lowercased()
         cond.lock()
         let s = streams.removeValue(forKey: key)
+        let others = streams
+        streams.removeAll()
         cond.unlock()
-        s?.close()
+        if let s = s { record(s); s.close() }
+        // 读流看门狗掐任务时，顺带把别的残留也清掉：用户要的是「不看的立刻腾空间」
+        for (_, o) in others {
+            record(o)
+            o.close()
+        }
     }
 
 }
