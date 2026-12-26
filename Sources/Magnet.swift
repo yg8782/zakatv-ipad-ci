@@ -333,6 +333,35 @@ final class MagnetEngine {
         return out
     }
 
+    /// 停掉所有任务，并把磁盘上那部片的缓存一起删掉。
+    /// 用户的要求是「只留正在看的这一部，看别的/停了立刻腾空间」——
+    /// 以前按「停止」只停了解码，磁力任务和几个 GB 的缓存还躺在 iPad 上。
+    func stopAll() {
+        cond.lock()
+        let all = streams
+        streams.removeAll()
+        order.removeAll()
+        cond.unlock()
+        guard !all.isEmpty else { return }
+        for (_, s) in all { s.close() }
+        Diag.shared.add("磁力缓存已清（停止/切台）")
+    }
+
+    /// 缓存目录现在占多少（人话）。自检页显示用，用户随时能确认没被占满。
+    func cacheUsed() -> String {
+        let fm = FileManager.default
+        guard let en = fm.enumerator(atPath: cacheDir) else { return "0 B" }
+        var total: Int64 = 0
+        for case let f as String in en {
+            let p = cacheDir + "/" + f
+            if let att = try? fm.attributesOfItem(atPath: p), let sz = att[.size] as? NSNumber {
+                total += sz.int64Value
+            }
+        }
+        if total >= (1 << 30) { return String(format: "%.1f GB", Double(total) / Double(1 << 30)) }
+        return String(format: "%.0f MB", Double(total) / Double(1 << 20))
+    }
+
     /// 停掉一个任务（用户切走台 / 播完）。
     func stop(_ ih: String) {
         let key = ih.lowercased()

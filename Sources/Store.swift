@@ -328,6 +328,8 @@ final class LiveStore: ObservableObject {
         heatTask?.cancel()
         heatTask = nil
         stopMagnetWatch()
+        // 换台立刻删上一部的磁力缓存，别两部片子叠在 iPad 上
+        MagnetEngine.shared.stopAll()
         current = ch
         Prefs.lastChannel = ch.id
         retryRound = 0
@@ -415,6 +417,9 @@ final class LiveStore: ObservableObject {
 
     func stop() {
         stopMagnetWatch()
+        // 停止播放就把磁力缓存清掉：用户要的是「不看的立刻腾空间」，
+        // 不能等他切台或重开 App 才删（4K 一部几 GB，iPad 装不下）。
+        MagnetEngine.shared.stopAll()
         playGen += 1
         playTask?.cancel()
         engine.stop()
