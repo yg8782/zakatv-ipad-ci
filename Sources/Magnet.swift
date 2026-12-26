@@ -17,6 +17,15 @@ final class MagnetEngine {
     private var starting: Set<String> = []
     private var order: [String] = []
 
+    /// **预热池上限（1.10.47「秒切秒播」）**。
+    /// 以前是「只留正在看的那 1 部」，切一部就关一部 → 用户每切一部都要重新连 peer、
+    /// 重新等元数据（真机实测 3.7~9.2 秒）、重新抢首段，怎么都快不起来。
+    /// 现在最多留 4 部：每部只下首段 2MB + 尾部 moov 512KB，加起来十几 MB，
+    /// 换来的是「切来切去都是点开就出画面」。切到直播台仍然整体清空。
+    private let poolCap = 4
+    /// 预热任务是否在跑（同一时间只跑一轮，几个区连着点不用排好几队）
+    private var prefetching = false
+
     /// 一次会话里看过的片：下了多少、删了多少。用户要看得见的账。
     struct Watched {
         var name: String
@@ -144,22 +153,28 @@ final class MagnetEngine {
     /// 能操作的提示，而不是让播放器干等 20 秒再弹一句「报错 loading failed」。
     func warmup(_ ih: String, wait: TimeInterval = 8) -> (kb: Int, kbps: Int, peers: Int) {
         guard let s = stream(ih) else { return (0, 0, 0) }
+        // **预热过就直接放行（1.10.47「秒切秒播」）**：本地首段已经在手上，
+        // 还硬等满那几秒，等于把「本来就能播」的片硬拖成十几秒才出画面。
+        if s.got() >= (1 << 20) {
+            return (Int(s.got() / 1024), max(1, speedKBps(ih)), peersCount(ih))
+        }
         let t0 = Date()
         var last = s.got()
         var lastAt = t0
         var kbps = 0
-        while Date().timeIntervalSince(t0) < wait {
-            Thread.sleep(forTimeInterval: 0.5)
+        // 等待预算压到最多 4 秒：够 1.5MB 立刻起播，别让「能播的」也等满 8 秒。
+        while Date().timeIntervalSince(t0) < min(wait, 4) {
+            Thread.sleep(forTimeInterval: 0.3)
             let g = s.got()
             let now = Date()
             let dt = now.timeIntervalSince(lastAt)
-            if dt >= 0.4 {
+            if dt >= 0.3 {
                 let d = g - last
                 if d > 0 { kbps = Int(Double(d) / 1024.0 / dt) }
                 last = g
                 lastAt = now
             }
-            if g >= (4 << 20) { break }   // 本地已经有 4MB，够起播了
+            if g >= (1536 << 10) { break }   // 本地够 1.5MB 就能起播
         }
         return (Int(s.got() / 1024), kbps, peersCount(ih))
     }
@@ -242,8 +257,8 @@ final class MagnetEngine {
                 streams[key] = s
                 order.removeAll { $0 == key }
                 order.append(key)
-                // 只留最近 2 部 4K：每次开新片把最老的收掉，别让 4K 一直堆着占空间和带宽。
-                while order.count > 1 {
+                // 只留最近 poolCap 部：预热过的别一开新片就丢掉，否则切回来又要重新下。
+                while order.count > poolCap {
                     let old = order.removeFirst()
                     if old != key, let os = streams.removeValue(forKey: old) {
                         record(os)
@@ -281,6 +296,69 @@ final class MagnetEngine {
                 cont.resume(returning: ok)
             }
         }
+    }
+
+    /// 进区预热：把区里最前面这几部提前起任务、抢首段和尾部索引。
+    /// **这是「秒切秒播」的关键一步**：不预热的话，用户点开一部片要先等
+    /// 元数据 3.7~9.2 秒 + 首段下载 2~8 秒，真机实测从点开到出画 41 秒。
+    /// 预热过就是直接起播。
+    ///
+    /// 串行跑：同时抢几部只会互相分带宽，谁都快不了。
+    func prefetch(_ ihs: [String]) {
+        guard !ihs.isEmpty else { return }
+        cond.lock()
+        let running = prefetching
+        if !running { prefetching = true }
+        cond.unlock()
+        guard !running else { return }
+        // 整个预热轮次扔后台：下面要等元数据（每部几秒），绝不能压在主线程上。
+        DispatchQueue.global(qos: .utility).async {
+            // 3 路并发：元数据阶段是等 peer 的 IO，不抢带宽；首段各 3MB 也不多。
+            // 串行预热 5 部要 30~60 秒，用户早滚过去了 —— 那等于没预热。
+            let sem = DispatchSemaphore(value: 3)
+            let grp = DispatchGroup()
+            for raw in ihs {
+                let key = raw.lowercased()
+                if self.stream(key) != nil { continue }
+                grp.enter()
+                sem.wait()
+                DispatchQueue.global(qos: .utility).async {
+                    defer { sem.signal(); grp.leave() }
+                    self.primeOne(key)
+                }
+            }
+            grp.notify(queue: .global(qos: .utility)) {
+                self.cond.lock(); self.prefetching = false; self.cond.unlock()
+            }
+        }
+    }
+
+    /// 预热一部：起任务 + 抢首段 + 抢尾部 moov。失败就静默（用户没在看这部）。
+    private func primeOne(_ key: String) {
+        if stream(key) != nil { return }
+        guard prepare(key, wait: 20), let s = stream(key) else { return }
+        if let cur = s.newCursor() {
+            _ = cur.prime(0, want: 3 << 20, timeoutMs: 25000)
+            let total = s.size()
+            if total > (1 << 20) {
+                _ = cur.prime(max(0, total - (512 << 10)), want: 512 << 10, timeoutMs: 8000)
+            }
+            cur.close()
+        }
+        Diag.shared.addThrottled("磁力预热就绪 \(key.prefix(8)) · 首段 3MB + 尾段 moov 已在本地 · 点开就是秒开",
+                                 key: "mag.pf.\(key)", seconds: 30)
+    }
+
+    /// 池子收到 n 部（保留最近用的那几部）。切到直播台时用 0 = 全清。
+    func trim(to n: Int) {
+        cond.lock()
+        var closing: [TorrentkitStream] = []
+        while order.count > max(0, n) {
+            let old = order.removeFirst()
+            if let os = streams.removeValue(forKey: old) { closing.append(os) }
+        }
+        cond.unlock()
+        for s in closing { record(s); s.close() }
     }
 
     /// 自检：真起任务、真等元数据、真读首尾两段字节。

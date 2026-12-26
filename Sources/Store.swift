@@ -200,8 +200,22 @@ final class LiveStore: ObservableObject {
 
     func preheat(_ g: GroupDTO) {
         heatTask?.cancel()
-        // 4K 新片区每台都要现拉磁力，预热等于把 1600 多个种子全点上，机器和网都扛不住。
-        if g.id.hasPrefix("vmg_") { return }
+        // 磁力区（8 大系列 / 女优专区）：**不能整区预热**（1600 多部种子，机器和网都扛不住），
+        // 但完全不预热就是用户现在体感的「点开等几十秒」。
+        // 折中（1.10.47「秒切秒播」）：只把区里最前面 3 部提前起任务、抢首段 2MB + 尾索引，
+        // 每部占地几 MB。用户进区第一屏看到、先点的就是这几部 —— 点下去直接出画面。
+        if g.id.hasPrefix("vmg_") {
+            let ihs: [String] = g.channels.compactMap { ch -> String? in
+                guard let u = ch.sources.compactMap({ $0.url }).first(where: { $0.hasPrefix("vmg:") }),
+                      u.count >= 44 else { return nil }
+                return String(u.dropFirst(4).prefix(40)).lowercased()
+            }
+            if !ihs.isEmpty {
+                Diag.shared.add("进磁力区 · 预热前 \(min(5, ihs.count)) 部首段（点开就是秒开）")
+                MagnetEngine.shared.prefetch(Array(ihs.prefix(5)))
+            }
+            return
+        }
         let chans = g.channels
         guard !chans.isEmpty else { return }
         // 裸流区（辽宁那批）用端口快探，0.6 秒一条、不打源站，整区开 4 路也快；
@@ -348,8 +362,15 @@ final class LiveStore: ObservableObject {
         heatTask?.cancel()
         heatTask = nil
         stopMagnetWatch()
-        // 换台立刻删上一部的磁力缓存，别两部片子叠在 iPad 上
-        MagnetEngine.shared.stopAll()
+        // **磁力片之间切换不再清空缓存（1.10.47「秒切秒播」）**：
+        // 以前每切一部就 stopAll()，等于每部都重新连 peer、重新等元数据、重新抢首段，
+        // 怎么都快不起来。现在池子最多留 4 部（各只下首段 2MB + 尾索引，占地十几 MB），
+        // 切回来还是秒开；切到直播台仍然整体清掉，不会把片子堆在 iPad 上。
+        if ch.sources.contains(where: { ($0.url ?? "").hasPrefix("vmg:") }) {
+            MagnetEngine.shared.trim(to: 4)
+        } else {
+            MagnetEngine.shared.stopAll()
+        }
         current = ch
         Prefs.lastChannel = ch.id
         retryRound = 0
