@@ -33,6 +33,38 @@ enum C115 {
         url.contains("115.com") || url.contains("115cdn.net")
     }
 
+    /// 向 115 要这个 pickcode 的播放信息：原档直链（4K，能拖进度）优先，
+    /// 没有原档才退它自己的转码清单（1080P，起播快但不吃 4K）。
+    /// 这个接口只要 Cookie + user_id，不用签名，客户端直接调得通。
+    static func playURLs(pickcode: String, seconds: TimeInterval = 10) async -> [String] {
+        let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard pc.count >= 8 else { return [] }
+        var out: [String] = []
+        let uidPart = uid.components(separatedBy: "_").first ?? uid
+        if let u = URL(string: "https://webapi.115.com/files/video?pickcode=\(pc)&user_id=\(uidPart)") {
+            var req = URLRequest(url: u)
+            req.timeoutInterval = seconds
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
+            req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+            req.setValue(cookie, forHTTPHeaderField: "Cookie")
+            if let (data, _) = try? await URLSession.shared.data(for: req),
+               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let origin = (root["origin_file_url"] as? String) ?? ""
+                let video = (root["video_url"] as? String) ?? ""
+                let status = (root["file_status"] as? Int) ?? 0
+                if !origin.isEmpty { out.append(origin) }
+                if !video.isEmpty {
+                    out.append(video)
+                } else if out.isEmpty, status == 1 {
+                    // 还在转码：转码清单这个地址是固定的，先把清单给它，转好就能播
+                    if let h = hlsURL(pc) { out.append(h) }
+                }
+            }
+        }
+        if out.isEmpty, let h = hlsURL(pc) { out.append(h) }
+        return out
+    }
+
     /// 自检：真去取一次清单，把 HTTP 码和档位带回来。用户点一下就知道这条链通不通。
     static func probe(pickcode: String, seconds: TimeInterval = 12) async -> String {
         let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)

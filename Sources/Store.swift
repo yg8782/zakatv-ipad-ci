@@ -1534,14 +1534,28 @@ final class LiveStore: ObservableObject {
 
         // 2 清单直链：已验/实测优先，标「待测」的垫后（那是没验证过的，先别拿它当第一条）
         var ranked: [(url: String, rank: Int, idx: Int)] = []
+        // 115 云盘：先把 `c115:<pickcode>` 换成能播的地址（原档 4K 优先，退转码 1080P）。
+        // 一次网络请求，放循环外，别每条源重复解。
+        var cloudList: [String] = []
+        for s in ch.sources {
+            guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  raw.hasPrefix("c115:") else { continue }
+            status = "正在取云盘片源 …"
+            cloudList = await C115.playURLs(pickcode: String(raw.dropFirst(5)))
+            if cloudList.isEmpty {
+                Diag.shared.add("115 云盘这条没取到片源 · 退回磁力/直链")
+            } else {
+                Diag.shared.add("115 云盘片源待播 · \(String(raw.dropFirst(5)).prefix(8)) · \(cloudList.count) 条候选（原档优先）")
+            }
+            break
+        }
         for (i, s) in ch.sources.enumerated() {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
-            // 115 云盘：清单里只写 `c115:<pickcode>`。登录态内置在包里，
-            // 拼成 115 自己的 HLS 清单地址就能播（不用等 BT、不用等网关，也不占本机空间）。
-            // 排在最前：这条最快；不通就往下走磁力/直链那几条。
+            // 115 云盘：排在最前 —— 原档(4K)比转码清单再前一条靠前，原档不通会自动落到转码那条，
+            // 都不通才继续往下走磁力/直链（那几条照旧在）。
             if raw.hasPrefix("c115:") {
-                if let h = C115.hlsURL(String(raw.dropFirst(5))) {
-                    ranked.append((h, -1, i))
+                for (k, c) in cloudList.enumerated() {
+                    ranked.append((c, -2 + k, i))
                 }
                 continue
             }
