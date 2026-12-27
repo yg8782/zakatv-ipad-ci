@@ -1,5 +1,56 @@
 # ZakaTV iPad 端 · 维护进度档
 
+## 1.10.64(115) · 成人A片区与 MissAV 区改「封面墙」+ 两个排序 + MissAV 全内置
+
+**用户要的三件事**：① 成人A片区和 MissAV 区做成夜匣那种分区形式（封面墙）② MissAV 的封面全写本地、不用等加载 ③ 字幕也内置（后经实测拿不到，见下）。
+
+### 这轮做的
+
+1. **封面墙（`PosterWall` / `PosterCard` / `PosterCover`）**
+   - `LiveStore.isPosterZone`：成人A片区（section）或八成以上条目带封面的区 → `LazyVGrid` 自适应 4~6 列；直播区保持原来的行式列表。
+   - 封面比例按区区分：成人A片区官方海报是竖版（0.75），MissAV 是横版（1.62）—— `postersArePortrait`。
+   - 角标（4K / 中文字幕 / 無碼）、右上收藏星、片名两行 + 一行小字（日期·画质·时长）。
+   - 封面读包：`PosterCover.bundleDirs = covers_a / covers_cn / covers_mav`，同步读磁盘，不走网络。
+
+2. **两个排序（`ChannelSort` + `SortBar`）**
+   - 清单下发两个键：`added`（收录序号，0 = 最新）/ `released`（发行日期 yyyy-MM-dd）。
+   - 排序全在本地 `visibleChannels` 里做，点一下立刻换序，不联网；进区默认「最近更新」。
+
+3. **MissAV 無碼流出新区（`missav_unc`，挂在成人A片区下）**
+   - 抓了分类 `dm817/uncensored-leak` 前 200 页共 **2399 部**：每部拿到发行日期与 1080P/720P 真地址。
+   - **流地址格式是这轮最大的坑**：页面 eval 里解出来的是 `<uuid>/video/1080p/playlist.m3u8`，
+     实测**播不了**（video 元素 error 4）；真能用的是 `<uuid>/1080p/video.m3u8`（1920×1080 加载成功）。
+     批量抓取其后再按 window.source1280 的格式重写成 `1080p|720p/video.m3u8`。
+   - 中继：`AppConfig.isMissavCDN`（surrit.com + missav 各域）；`decorate` 对这类主机带
+     `Referer: https://missav.ws/` + 浏览器 UA（少一样 403，实测三组对照）；
+     master 由中继挑最高档、自己代取子清单（`serveMissavPlaylist`），媒体清单走 `finishCloudPlaylist`
+     **整表保留**（不能走直播滑动窗口，否则从片尾起播、拖进度没片）；
+     分片走 `/sgc/` → `servePlainSegment`，403 自动 `forceHost` 借用户节点换出口。
+   - `preheat` 对 missav 区**不整区探活**（几百部同一个 CDN，整区探活会自己把自己打成限流）。
+
+4. **播放器包内字幕通路（`Player.subName` + `attachBundledSubtitle`）**
+   - `ChannelDTO.sub` → `engine.setSubtitle` → loadfile 之后 `sub-add <包内路径> select`，
+     一条网络请求都不发。**本版没有字幕文件可用**，见下。
+
+### 实测结论（写在前面，免得下一轮重复踩）
+
+- MissAV 页面上的 `<track src=.../chinese-subtitle.vtt>` 是**模板占位**：
+  2399 部逐个探 `d.surrit.com/<slug>/chinese-subtitle.vtt`，**全部 404**，没有可内置的字幕文件。
+- `c.surrit.com`（片源 CDN）对机房出口一律 403，起播验证只能真机做；带 Referer 的浏览器请求 200、video 元素 1920×1080 加载成功，说明链路本身没问题。
+- 本机给浏览器配的出口能过站，curl 不能 —— 抓数据走浏览器（CDP），抓封面/字幕走 curl。
+- 用户机场节点域名（`*.network-cdn-gw-yd.net`）在公网 DNS 只回 CNAME、没有 A 记录，沙箱里借不到这些节点。
+
+### 清单
+
+- 线上 **v181**：28 区 · 5335 条 · MissAV 2399 部（封面 2399 全内置）。
+- 封面入库 `Resources/covers_mav`（2399 张 / 79MB，压到 400 宽 q74）。
+
+### 下一版（116）候选
+
+- 在线字幕面板：Javzimu `/api/search?name=番号` + `/api/download`（实测要过一次人机验证 → 内置浏览器过验证再调）；
+  本地字幕外挂（选 .srt/.ass/.vtt、sub-delay 微调、按片记忆）。
+- 夜匣那套全屏按钮（铺满 / 拉伸 / 还原 / 非等比）。
+
 ## 1.10.23(74) · 把「我们自己把面板打爆」这条根从净层拔掉
 
 **用户点的三件事**（上一轮结论，本轮照这个开工）：① 给 2k 面板与台湾那台加并发闸（1~2 条）
