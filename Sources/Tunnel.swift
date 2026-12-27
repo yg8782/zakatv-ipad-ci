@@ -1042,7 +1042,12 @@ final class Tunnel {
             let westPenal = AppConfig.isWestHost(host) && !(n.label.contains("美国") || n.label.contains("日本")) ? 1.2 : 0.0
             // 体检选出来的本区最优节点：别的节点一律 +1.5 秒罚分，保证它排第一
             let bestPenal = (bestLabel != nil && n.label != bestLabel) ? 1.5 : 0.0
-            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + westPenal + bestPenal
+            // **MissAV 片源（c.surrit.com）：只认住宅出口。**
+            // 118 真机日志 04:39:57「隧道 · 台湾-Basic-BGP-01 · c.surrit.com」→ 04:40:08 超时：
+            // 这批 CDN 在 Cloudflare 后面按出口 IP 段拦，Basic/BGP 那类机房节点打过去被挡，
+            // 只有 Pro家宽 那种住宅出口能过。非「家宽」节点一律罚 2 秒，排到家宽后面。
+            let mavPenal = AppConfig.isMissavCDN(host) && !n.label.contains("家宽") ? 2.0 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + westPenal + bestPenal + mavPenal
         }
         let ranked = pref.enumerated().sorted { a, b in
             let sa = score(a.element), sb = score(b.element)
@@ -1102,7 +1107,8 @@ final class Tunnel {
             // 欧美源：非美国/日本出口加 1.2 秒罚分（亚洲出口对这批面板直接 403）
             let westPenal = AppConfig.isWestHost(host) && !(n.label.contains("美国") || n.label.contains("日本")) ? 1.2 : 0.0
             let bestPenal = (bestLabel != nil && n.label != bestLabel) ? 1.5 : 0.0
-            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + twPenal + westPenal + bestPenal
+            let mavPenal = AppConfig.isMissavCDN(host) && !n.label.contains("家宽") ? 2.0 : 0.0
+            return (lat[n.label] ?? 0.6) + Double(idx) * 0.06 + twPenal + westPenal + bestPenal + mavPenal
         }
         let ranked = pref.sorted { score($0) < score($1) }
         return ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }

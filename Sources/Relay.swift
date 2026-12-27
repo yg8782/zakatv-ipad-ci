@@ -1048,6 +1048,10 @@ final class PlaylistRelay {
         // 国内运营商对 80 干扰极重，CF 边缘直接回 502（用户日志里整区 502 就是它）；
         // 同一条地址换 443 走 TLS 就 302 正常。记下来之后该主机所有台直接 443 起播。
         var res: FetchResult
+        // MissAV 片源走自己的取数口（直连优先 → 走节点），**不再进下面那套欧美源阶梯**：
+        // 118 真机日志 04:39:18 起播 → 04:39:42 内核才报超时（24 秒）：fetchMissav 3+8 秒失败后
+        // 又接着走 换协议 / 换端口 / 换 CF 入口 / 再走节点 四轮，每轮 8 秒超时，把首帧预算耗光。
+        var missavFast = false
         if let h = u.host, AppConfig.isMissavCDN(h) {
             // **MissAV 片源有自己一套取数，不走下面那套欧美源阶梯（1.10.66 / 117）。**
             //
@@ -1058,6 +1062,7 @@ final class PlaylistRelay {
             // 内核 4~5 秒早就判死跳线了。真机 21:12 那两条「1080p 5 秒 / 720p 15 秒」就是它。
             // 现在：直连只等 2 秒，不通立刻换节点并记住这台主机，后面一律走节点。
             res = fetchMissav(u)
+            missavFast = true
         } else if let token = Self.memoGet(u), let mem = Self.memoParse(token),
            let preferred = Self.variant(u, scheme: mem.scheme, port: mem.port) {
             res = fetch(preferred, using: nil)
@@ -1097,7 +1102,7 @@ final class PlaylistRelay {
         // 所以这里**退避重试两次（0.8 / 2.5 秒），同一条地址，绝不换源**：
         // 换源 = 再开一条新连接，配额只会更紧，越换越黑 ——
         // 用户日志里「切台后第一条不通、来回在第一第二条之间走」就是这么来的。
-        if hardRefused {
+        if hardRefused, !missavFast {
             let clashKey = Net.hostKey(res.finalURL.absoluteString)
             let selfClash = Net.HostConn.shared.selfClash(clashKey)
             if selfClash { Net.HostConn.shared.shrink(clashKey) }
@@ -1141,7 +1146,7 @@ final class PlaylistRelay {
         // 才管用；status==0 是这批 IP 根本连不上（运营商掐的），换什么都白搭 —— 台湾龙华那 7 台
         // （cdn.qd.je / 8.fast.hidns.vip）就是这一种，用户端 6 秒连接超时、我这边 5.7MB/s。
         // 先走节点，别把起播拖成 8 秒 × 3 轮。
-        if !hardRefused, res.status == 0,
+        if !hardRefused, !missavFast, res.status == 0,
            let h = u.host, !Tunnel.shared.isForcedHost(h),
            Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
             Tunnel.shared.forceHost(h)
@@ -1160,7 +1165,7 @@ final class PlaylistRelay {
         // 为什么必须这样：欧美那批源站的域名挂在 Cloudflare 后面，
         // 实测同一台机器 http 走 80 会被边缘回 502（国内尤其常见），而 https 443 直接 302 正常。
         // 以前只认原地址、一次失败就当源坏了，整区点开全是 502。
-        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
+        if !hardRefused, !missavFast, (!(200..<400).contains(res.status) || res.body.isEmpty) {
             if let alt = Self.otherScheme(u) {
                 let altRes = fetch(alt, using: nil)
                 if (200..<400).contains(altRes.status) && !altRes.body.isEmpty {
@@ -1181,7 +1186,7 @@ final class PlaylistRelay {
         // 就出在这两条上。CF 官方支持 HTTP 走 2082，而 2082 基本没人干扰。
         // 实测 2k.tstvs.com:2082 连打三次：清单 200 / 520 字节，分片直连源站 4.37MB / 1.75 秒，
         // 再换 4 个频道也全部有清单。同段其他端口(8080/8880/2052/2086/2095)回 521，不收录。
-        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
+        if !hardRefused, !missavFast, (!(200..<400).contains(res.status) || res.body.isEmpty) {
             if let (alt, usedPort) = fetchViaAltPort(u) {
                 Self.memoSet(u, Self.memoToken(scheme: "http", port: usedPort))
                 Diag.shared.addThrottled("换端口才通 · \(u.host ?? "") → :\(usedPort)（该主机以后直接走它）",
@@ -1194,7 +1199,7 @@ final class PlaylistRelay {
         // CF 是 Anycast 网络：同一个域名换成池里任意一个入口 IP、Host 头仍带原域名，
         // 命中的就是另一台 CF 边缘节点。国内最常见的正是「某一个节点抽风，边缘直接回 502」，
         // 而源站本身是好的（实测同一条地址换 IP 就 302 正常、分片 200）。
-        if !hardRefused, (!(200..<400).contains(res.status) || res.body.isEmpty) {
+        if !hardRefused, !missavFast, (!(200..<400).contains(res.status) || res.body.isEmpty) {
             if let alt = fetchViaCFEntry(u) {
                 Diag.shared.addThrottled("换 CF 入口才通 · \(u.host ?? "") → \(alt.finalURL.host ?? "")",
                                          key: "relay.cf.\(id)", seconds: 120)
@@ -1218,7 +1223,7 @@ final class PlaylistRelay {
         // 而且 forceHost 是永久的：一次误判，这台以后一直绕节点，越绕越黑。
         // 所以：status==0（连不上/超时/被 RST）或 200 但 body 空（被中间设备吞）才升格；
         // 4xx/5xx 一律不升格，交给上面的退避去等它解封。
-        if !hardRefused, Self.isConnectFailure(res),
+        if !hardRefused, !missavFast, Self.isConnectFailure(res),
            let h = u.host, !Tunnel.shared.isForcedHost(h), !Self.isLoopback(h),
            Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
             Tunnel.shared.forceHost(h)
@@ -2047,8 +2052,23 @@ final class PlaylistRelay {
     /// · 不通（超时 / 403）→ 才换节点重取一次，并把这台主机记成走节点
     /// · 进区预热时 `retryDirect: true`：哪怕上次记成走节点，也再试一次直连
     ///   （换了 Wi-Fi、开了/关了别的东西，结论可能变；不钉死一辈子）
+    /// MissAV 的取数结果算不算「拿到了」。
+    ///
+    /// **1.10.68 / 119 收紧**：118 只判 `200 + body 非空`，于是
+    /// ① 运营商劫持页 / Cloudflare 的 200 提示页也算「通过」→ 日志打出
+    ///    「MissAV 片源预检通过 · 直连」，点开却一个字节都取不到；
+    /// ② 清单必须是 `#EXTM3U` 打头的东西，拿到别的一律当失败。
+    /// 分片是二进制 TS，不能按这个判（playlist: false）。
+    private func missavAccept(_ r: FetchResult, playlist: Bool = true) -> Bool {
+        guard (200..<400).contains(r.status), !r.body.isEmpty else { return false }
+        if !playlist { return true }
+        let t = Self.decodeText(r.body) ?? ""
+        return t.contains("#EXTM3U") || t.contains("#EXTINF")
+    }
+
     private func fetchMissav(_ u: URL, direct: Double = 3.0, viaTunnel: Double = 8.0,
-                             range: String? = nil, retryDirect: Bool = false) -> FetchResult {
+                             range: String? = nil, retryDirect: Bool = false,
+                             playlist: Bool = true) -> FetchResult {
         func build(_ secs: Double) -> URLRequest {
             var r = URLRequest(url: u)
             r.timeoutInterval = secs
@@ -2062,10 +2082,13 @@ final class PlaylistRelay {
         let tunnelUp = Tunnel.shared.port != 0 && Tunnel.shared.proxiedSession != nil
         let forced = !host.isEmpty && Tunnel.shared.isForcedHost(host)
         if forced, tunnelUp, !retryDirect {
-            return fetch(u, using: build(viaTunnel))
+            let via = fetch(u, using: build(viaTunnel))
+            if missavAccept(via, playlist: playlist) { return via }
+            // 走节点也没拿到：别把这条钉在「走节点」上，退回直连再试一次
+            Tunnel.shared.releaseHost(host)
         }
         let directRes = fetch(u, using: build(direct))
-        if (200..<400).contains(directRes.status), !directRes.body.isEmpty {
+        if missavAccept(directRes, playlist: playlist) {
             if forced {
                 Tunnel.shared.releaseHost(host)
                 Diag.shared.addThrottled("MissAV 片源直连通了 → 改回直连 · \(host)",
@@ -2076,12 +2099,14 @@ final class PlaylistRelay {
         guard !host.isEmpty, tunnelUp else { return directRes }
         if !forced { Tunnel.shared.forceHost(host) }
         let viaRes = fetch(u, using: build(viaTunnel))
-        if (200..<400).contains(viaRes.status), !viaRes.body.isEmpty {
+        if missavAccept(viaRes, playlist: playlist) {
             Diag.shared.addThrottled("MissAV 片源直连不通（\(directRes.error ?? "HTTP \(directRes.status)")）→ 走节点取到 · \(host)",
                                      key: "mav.node.\(host)", seconds: 300)
             return viaRes
         }
         if !forced { Tunnel.shared.releaseHost(host) }
+        Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(directRes.error ?? "HTTP \(directRes.status)") / 节点 \(viaRes.error ?? "HTTP \(viaRes.status)")）· \(host)",
+                                 key: "mav.bothfail.\(host)", seconds: 60)
         return directRes
     }
 
@@ -2092,9 +2117,13 @@ final class PlaylistRelay {
     func prewarmMissav(_ urlString: String) {
         guard let u = URL(string: urlString) else { return }
         let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0, retryDirect: true)
-        guard (200..<400).contains(got.status), !got.body.isEmpty else { return }
+        guard missavAccept(got) else {
+            Diag.shared.addThrottled("MissAV 片源预检没通过（\(got.error ?? "HTTP \(got.status)") / \(got.body.count) 字节）· \(u.host ?? "")",
+                                     key: "mav.prewarm.fail", seconds: 300)
+            return
+        }
         let via = (u.host.map { Tunnel.shared.isForcedHost($0) } ?? false) ? "走节点" : "直连"
-        Diag.shared.addThrottled("MissAV 片源预检通过 · \(u.host ?? "") · \(via)",
+        Diag.shared.addThrottled("MissAV 片源预检通过 · \(u.host ?? "") · \(via) · \(got.body.count) 字节",
                                  key: "mav.prewarm", seconds: 300)
     }
 
@@ -2103,7 +2132,7 @@ final class PlaylistRelay {
     /// 内核自己连 c.surrit.com 会被 403（少 Referer），而它又改不了请求头，
     /// 所以这一小段字节必须由中继替它取。
     private func servePlainSegment(_ fd: Int32, url: URL) {
-        let res = fetchMissav(url, direct: 2.0, viaTunnel: 10.0)
+        let res = fetchMissav(url, direct: 2.0, viaTunnel: 10.0, playlist: false)
         guard (200..<400).contains(res.status), !res.body.isEmpty else {
             Diag.shared.addThrottled("MissAV 分片取不到（\(res.error ?? "HTTP \(res.status)")）· \(url.lastPathComponent)",
                                      key: "seg.mav.fail.\(url.lastPathComponent)", seconds: 20)

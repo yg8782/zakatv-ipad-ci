@@ -1159,7 +1159,10 @@ final class LiveStore: ObservableObject {
                     //
                     // 给 14 秒并不意味着要干等 14 秒：中继判这条不通时会 markFailId()，
                     // waitFirstFrame 据此立刻跳下一条（20 秒内有效），所以死源照样 1 秒跳走。
-                    budget = attempt == 1 ? 14.0 : 10.0
+                    //
+                    // **1.10.68 / 119 提到 18 秒**：119 的 fetchMissav 是「直连 3 秒 → 不通立刻走节点 8 秒」
+                    // 才拿到清单，11 秒过去了，14 秒只剩 3 秒给内核建连接 + 解第一片 TS，太紧。
+                    budget = attempt == 1 ? 18.0 : 12.0
                 } else if Net.isDynamic(url) {
                     // 网关转发源（live.php?id=&s=）实测首帧 3.5~21 秒，普遍 5~9 秒才出画面。
                     // 以前给 10 秒，边界上那些 9.6~10.4 秒的台每回都被判超时跳走 ——
