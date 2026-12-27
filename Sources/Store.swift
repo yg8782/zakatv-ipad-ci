@@ -244,16 +244,31 @@ final class LiveStore: ObservableObject {
                 return x < y
             }
         case .release:
-            // 发行日期新的在前；没有日期的沉到后面，彼此保持收录顺序
+            // 发行日期新的在前；没有日期的沉到后面。
+            //
+            // **同一天的那些必须再排一次（1.10.66 / 117）。**
+            // 用户反馈「最近更新 / 发行日期 两个键点了没作用」——查下来是数据本身：
+            // MissAV「無碼流出」这个区的清单就是按发行日抓的（2399 部逐条比过，
+            // 两种排法位置差 0），站点也只给发行日期这一个日期字段，没有「上架/更新」时间。
+            // 所以两键排出来必然一模一样，等于白摆两个键。
+            // 现在同一天的按「番号」再排一次（一天平均二三十部，第一屏立刻能看出换了顺序），
+            // 同时「最近更新」保留源站列表顺序 —— 往后每天上新补片，两者会自然拉开。
             let idx = positionMap(list)
             return list.sorted { a, b in
                 switch (a.released, b.released) {
                 case let (x?, y?):
-                    if x == y { return (idx[a.id] ?? 0) < (idx[b.id] ?? 0) }
+                    if x == y {
+                        let c = a.name.localizedStandardCompare(b.name)
+                        if c == .orderedSame { return (idx[a.id] ?? 0) < (idx[b.id] ?? 0) }
+                        return c == .orderedAscending
+                    }
                     return x > y
                 case (_?, nil): return true
                 case (nil, _?): return false
-                default: return (idx[a.id] ?? 0) < (idx[b.id] ?? 0)
+                default:
+                    let c = a.name.localizedStandardCompare(b.name)
+                    if c == .orderedSame { return (idx[a.id] ?? 0) < (idx[b.id] ?? 0) }
+                    return c == .orderedAscending
                 }
             }
         case .name:
