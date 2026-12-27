@@ -78,7 +78,7 @@ enum AppConfig {
     /// 那条是给「上游周期性掐断」的 kstv 那批用的；台湾这批地址不需要特殊请求头，
     /// 放内核直连（它自己从 PAT/PMT 起读、音轨信息全）声音就回来了。
     /// `Tunnel.forceHost` 对这批主机一律不生效，`isForcedHost` 也恒为 false。
-    private(set) static let kernelDirectHosts: Set<String> = ["15.204.105.50"]
+    static let kernelDirectHosts: Set<String> = ["15.204.105.50"]
 
     static func isKernelDirectHost(_ host: String?) -> Bool {
         guard let h = host?.lowercased(), !h.isEmpty else { return false }

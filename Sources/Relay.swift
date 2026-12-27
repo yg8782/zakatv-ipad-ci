@@ -2178,7 +2178,7 @@ final class PlaylistRelay {
                                      key: "mav.prewarm.fail", seconds: 300)
             return
         }
-        let via = (Tunnel.shared.lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
+        let via = (lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
         Diag.shared.addThrottled("MissAV 片源预检通过 · \(host) · \(via) · \(missavBrief(got))（只作提示，不改判出口）",
                                  key: "mav.prewarm", seconds: 300)
     }
