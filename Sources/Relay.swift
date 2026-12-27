@@ -2014,7 +2014,7 @@ final class PlaylistRelay {
             }
             guard !t.hasPrefix("#") else { continue }
             guard let u = absolute(t, base: base) else { continue }
-            out.append((pendingBand, u, pendingLabel.isEmpty ? "\(u.lastPathComponent)" : pendingLabel))
+            out.append((pendingBand, u, pendingLabel.isEmpty ? (URL(string: u)?.lastPathComponent ?? u) : pendingLabel))
             pendingBand = 0
             pendingLabel = ""
         }
