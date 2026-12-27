@@ -22,6 +22,25 @@ enum C115 {
         "User-Agent: \(ua),Referer: https://115.com/,Cookie: \(cookie)"
     }
 
+    /// 把 115 清单的换行统一成 `\n`。
+    ///
+    /// **2026-12-27 真机 113 日志的铁证**：同一份双档 master，本机实测 596 字节（CRLF），
+    /// 真机中继取回 591 字节 —— 差的正好是 5 个字节，而这份 master 恰好 5 行
+    /// （`#EXTM3U` / 两条 `#EXT-X-STREAM-INF` / 两条地址）。
+    /// 也就是说 115 有时用 **CR(0x0D)** 单独换行，`\r\n` 少了一个 `\n` 就是 5 字节。
+    ///
+    /// 而 Swift 的 `split(separator: "\n")` 遇到纯 CR 只得到**一整行**，
+    /// `#EXT-X-STREAM-INF` 不在行首 → 解析不出档位 → 整份好 master 被判成
+    /// 「只有 #EXTM3U 的空壳」，两条候选连着重取也没用（112/113 两版都是这么死的）。
+    ///
+    /// 所有 115 清单（master / 子清单）在解析前都必须先过这里。
+    static func normalize(_ text: String) -> String {
+        guard text.contains("\r") else { return text }
+        return text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+    }
+
     /// 清单里写 `c115:<pickcode>`，这里换成 115 的 HLS 清单地址。
     static func hlsURL(_ pickcode: String) -> String? {
         let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -46,9 +65,10 @@ enum C115 {
     /// 只对主清单（带 `#EXT-X-STREAM-INF`）动手；普通媒体清单原样返回。
     /// 裁完一条都不剩（源站只给了一档、或者格式怪）就原样返回，绝不把清单弄空。
     static func pickVariant(_ text: String, want4K: Bool) -> String {
-        guard !want4K else { return text }
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard lines.contains(where: { $0.hasPrefix("#EXT-X-STREAM-INF") }) else { return text }
+        let t0 = normalize(text)
+        guard !want4K else { return t0 }
+        let lines = t0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard lines.contains(where: { $0.hasPrefix("#EXT-X-STREAM-INF") }) else { return t0 }
 
         struct Variant { let tagIndex: Int; let urlIndex: Int; let height: Int; let bandwidth: Int }
         var variants: [Variant] = []
@@ -70,14 +90,14 @@ enum C115 {
             }
             i += 1
         }
-        guard variants.count > 1 else { return text }
+        guard variants.count > 1 else { return t0 }
 
         // 低的那档：先比竖屏像素（1080 就是 1080），再比带宽兜底
         let keep = variants.min { a, b in
             if a.height != b.height { return a.height < b.height }
             return a.bandwidth < b.bandwidth
         }
-        guard let keep else { return text }
+        guard let keep else { return t0 }
 
         var out: [String] = []
         for (idx, line) in lines.enumerated() {
@@ -107,7 +127,8 @@ enum C115 {
     /// 内核直连一律 `HTTP error 403 Forbidden`，那条候选就等于被主动送去失败。
     /// master 与子清单必须全程在中继里带登录态走完，内核只该看到一份普通媒体清单。
     static func bestVariant(_ text: String, want4K: Bool) -> String? {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let t0 = normalize(text)
+        let lines = t0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         struct V { let url: String; let height: Int; let bandwidth: Int }
         var vs: [V] = []
         var i = 0
@@ -129,12 +150,36 @@ enum C115 {
             }
             i += 1
         }
-        guard !vs.isEmpty else { return nil }
+        // 换行彻底认不出来时（整份挤成一行 / CR 被上游吃掉）——直接从全文里捞地址，别再判空壳。
+        guard !vs.isEmpty else { return scanVariants(t0, want4K: want4K) }
         // 高的是 3840x2160(BD)、低的是 1920x1080(UD)；高度一样就比带宽
         let pick = want4K
             ? vs.max { a, b in a.height != b.height ? a.height < b.height : a.bandwidth < b.bandwidth }
             : vs.min { a, b in a.height != b.height ? a.height < b.height : a.bandwidth < b.bandwidth }
         return pick?.url
+    }
+
+    /// 兜底：换行不标准时，从全文里直接捞 `https://....m3u8` 地址挑一档。
+    ///
+    /// 115 的 master 就那两条地址（`..._3840.m3u8` / `..._1920.m3u8`，都带签名），
+    /// 换行再怪，这两个地址本身是完整的 —— 与其把好清单判成空壳去重取，不如就地认出来。
+    private static func scanVariants(_ text: String, want4K: Bool) -> String? {
+        let pat = "https?://[^\\s\"'<>]+?\\.m3u8[^\\s\"'<>]*"
+        guard let re = try? NSRegularExpression(pattern: pat) else { return nil }
+        let ns = text as NSString
+        let hits = re.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .map { ns.substring(with: $0.range) }
+        var seen = Set<String>()
+        var uniq: [String] = []
+        for u in hits where !seen.contains(u) {
+            seen.insert(u)
+            uniq.append(u)
+        }
+        guard !uniq.isEmpty else { return nil }
+        if uniq.count == 1 { return uniq[0] }
+        let tall = uniq.filter { $0.contains("_3840") || $0.contains("_2160") }
+        let low = uniq.filter { $0.contains("_1920") || $0.contains("_1080") }
+        return want4K ? (tall.first ?? uniq.first) : (low.first ?? uniq.first)
     }
 
     /// 从 `RESOLUTION=1920x1080` 里取高度；没有就给一个很大的数（排到最后）
@@ -172,7 +217,6 @@ enum C115 {
             req.setValue(cookie, forHTTPHeaderField: "Cookie")
             if let (data, _) = try? await URLSession.shared.data(for: req),
                let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                let origin = (root["origin_file_url"] as? String) ?? ""
                 let video = (root["video_url"] as? String) ?? ""
                 let status = (root["file_status"] as? Int) ?? 0
                 // **顺序：转码清单在前，原档 CDN 直链退到最后（2026-12-26 实测）。**
@@ -191,9 +235,10 @@ enum C115 {
                 if !video.isEmpty {
                     out.append(video)
                 }
-                if !origin.isEmpty {
-                    out.append(origin)
-                }
+                // **原档候选已摘除（2026-12-27 真机 113 实测）**：连中继带 Cookie 代取都回
+                // `115 整片转发中断 · HTTP 403 · 已送 0 字节`，这条线路 115 侧就是不放行；
+                // 留着它每次点开都要白等一轮 403 再跳下一条（真机日志里约 1.4 秒）。
+                // 要 4K 就切设置里的 4K 档走转码那条（master 里的 3840x2160 档）。
                 if out.isEmpty, status == 1 {
                     // 还在转码：转码清单这个地址是固定的，先把清单给它，转好就能播
                     if let h = hlsURL(pc) { out.append(h) }

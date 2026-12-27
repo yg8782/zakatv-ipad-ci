@@ -4,3 +4,5 @@ build/
 Resources/sources.json
 Resources/app-config.json
 dl-*/
+*.ipa
+bak-*.swift

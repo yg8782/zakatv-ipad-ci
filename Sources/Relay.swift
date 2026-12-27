@@ -1804,7 +1804,10 @@ final class PlaylistRelay {
     /// 115 的清单：master 由中继自己挑档、自己把子清单取回来，
     /// 内核永远只看到一份普通媒体清单。取不到就明确判这条不通 —— **绝不 302 给内核**：
     /// 内核手里没有 Cookie，任何一条 115 地址 302 过去都是 403（112 真机日志就是这么死的）。
-    private func serveCloudPlaylist(_ fd: Int32, text: String, base: URL, id: String, depth: Int = 0) {
+    private func serveCloudPlaylist(_ fd: Int32, text rawText: String, base: URL, id: String, depth: Int = 0) {
+        // 115 的 master 可能用 CR(0x0D) 单独换行（591 vs 596 字节差的就是 5 行换行），
+        // 按 "\n" 切会整份当一行、双档好清单被判成空壳 —— 所有解析前先统一成 LF。
+        let text = C115.normalize(rawText)
         let want4K = Prefs.cloud4K
 
         // ① master：挑目标档 → 中继代取子清单 → 有分片就交给内核
@@ -1851,7 +1854,7 @@ final class PlaylistRelay {
             return
         }
         markFailId(id)
-        Diag.shared.addThrottled("115 清单是空壳（\(text.count) 字节，无档位无分片）· 判这条不通",
+        Diag.shared.addThrottled("115 清单是空壳（\(text.count) 字节 / \(Self.m3uPreview(text))）· 判这条不通",
                                  key: "relay.c115empty2.\(id)", seconds: 15)
         reply(fd, 502, "text/plain", Data("cloud empty playlist".utf8))
     }
@@ -1863,7 +1866,8 @@ final class PlaylistRelay {
     /// 点开就从片尾开始播，想拖进度也没片（115 的转码清单是完整点播表，不是直播）。
     /// 这里整份原样保留（分片表、时长、ENDLIST 一个不动），只把每条地址换成本机的
     /// `/sgc/<清单id>/<片号>`，片号 → 真实地址存在 segURL 里，由中继带登录态代取。
-    private func finishCloudPlaylist(_ fd: Int32, text: String, base: URL, id: String) -> Bool {
+    private func finishCloudPlaylist(_ fd: Int32, text rawText: String, base: URL, id: String) -> Bool {
+        let text = C115.normalize(rawText)
         var out: [String] = []
         var map: [Int: String] = [:]
         var n = 0
@@ -1914,9 +1918,25 @@ final class PlaylistRelay {
         return got.body.count
     }
 
+    /// 清单诊断预览：长地址折成 `<url>`，换行显形成 `⏎`（CR 会标 `⏎CR`）。
+    /// 下次再出「空壳」，一眼就能看出是换行不认、还是源站真的只回了 `#EXTM3U`。
+    private static func m3uPreview(_ text: String, limit: Int = 180) -> String {
+        var s = text.replacingOccurrences(of: "\r\n", with: "⏎")
+        s = s.replacingOccurrences(of: "\r", with: "⏎CR")
+        s = s.replacingOccurrences(of: "\n", with: "⏎")
+        if let re = try? NSRegularExpression(pattern: "https?://[^\\s⏎]+") {
+            let ns = s as NSString
+            s = re.stringByReplacingMatches(in: s,
+                                            range: NSRange(location: 0, length: ns.length),
+                                            withTemplate: "<url>")
+        }
+        return String(s.prefix(limit))
+    }
+
     /// 清单里第一条真正的地址行（不是 # 开头那种属性行）
     private static func firstMediaLine(_ text: String) -> String? {
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        let t0 = C115.normalize(text)
+        for raw in t0.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if t.isEmpty || t.hasPrefix("#") { continue }
             return t
@@ -2823,7 +2843,8 @@ final class PlaylistRelay {
 
     // MARK: - 改写
 
-    private func rewrite(_ text: String, base: URL, id: String) -> String {
+    private func rewrite(_ text rawText: String, base: URL, id: String) -> String {
+        let text = C115.normalize(rawText)
         var header: [String] = []
         var segs: [String] = []
         var durs: [String] = []
