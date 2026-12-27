@@ -629,6 +629,11 @@ final class PlaylistRelay {
         // 解析接口（YouTube 那条 JSON 查询地址）不是清单也不是流：进中继只会白绕一圈，
         // 中继还会把非清单响应 302 回原地址，内核跟着去拉 JSON。
         if GwResolver.isGatewayEndpoint(url) { return false }
+        // **115 云盘一律走中继（1.10.62 / 113）**：master / 子清单 / 分片 / 原档整片，
+        // 115 全都要 Cookie + 它自己的 UA，内核手里没有登录态，直连恒定 403。
+        // 以前 mp4 原档按「带扩展名的裸流」被判成不用中继 → 302 给内核 → 真机日志里那条
+        // `HTTP error 403 Forbidden · cdnfhnfile.115.com` 就是它。
+        if C115.isCloudHost(url) { return true }
         // 走隧道的主机（站点配置 `tunnel_hosts` 下发的，见 AppConfig）：
         // 这批地址直连是被运营商/源站掐死的，裸流尤其不能交回内核 ——
         // 内核是直连的，隧道只挂在 App 自己身上，所以必须进中继由我们转。
@@ -908,6 +913,15 @@ final class PlaylistRelay {
             Diag.shared.addThrottled("清单层收到磁力流 · 已按字节流直出 · \(ih.prefix(8))",
                                      key: "relay.bt.passthru.\(ih)", seconds: 60)
             serveBT(fd, ih: ih, req: req)
+            return
+        }
+
+        // **115 云盘的原档整片（mp4）：内核直连必 403，由中继带 Cookie 流式转发。**
+        // 这条以前走「不是列表 → 302 交回内核」，真机 15:58:12.847 那条
+        // `内核 ffmpeg: https: HTTP error 403 Forbidden`（cdnfhnfile.115.com）就是它。
+        // 现在按 Range 原样透传、边收边发，拖进度照样能用；失败也只断这条，不动别的候选。
+        if C115.isCloudHost(u.absoluteString), !u.absoluteString.contains(".m3u8") {
+            serveCloudFile(fd, url: u, req: req)
             return
         }
 
@@ -1249,6 +1263,14 @@ final class PlaylistRelay {
         // 有些源站回 gzip / deflate，URLSession 不一定会替我们解
         let text = Self.decodeText(body) ?? ""
         let looksPlaylist = text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U")
+
+        // **115 云盘：master → 子清单 → 分片，全程由中继带登录态走完（1.10.62 / 113）。**
+        // 这一段的意义是把「115 的东西不能交给内核」落到代码里：
+        // 内核没有 Cookie，任何一条 115 地址被 302 过去都是 403，等于主动把候选送去死。
+        if looksPlaylist, C115.isCloudHost(finalURL.absoluteString) {
+            serveCloudPlaylist(fd, text: text, base: finalURL, id: id)
+            return
+        }
 
         if !looksPlaylist {
             // 解析接口回的是 JSON —— 绝不能 302 回原地址让内核去拉：
@@ -1743,6 +1765,245 @@ final class PlaylistRelay {
         return comp.url
     }
 
+    // MARK: - 115 云盘（1.10.62 / 113）：登录态只在这里面走
+
+    /// 带 115 登录态取一条地址。返回 nil = 连都没连上（不是 403，是没响应）。
+    /// 只用于清单 / 首片实检这类小东西；整片走 `serveCloudFile` 的流式转发，绝不整包读进内存。
+    private func cloudGet(_ url: String, range: String? = nil,
+                          seconds: TimeInterval = 8) -> (status: Int, body: Data)? {
+        guard let u = URL(string: url) else { return nil }
+        var r = URLRequest(url: u)
+        r.timeoutInterval = seconds
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        PlaylistRelay.decorate(&r)
+        if let range = range { r.setValue(range, forHTTPHeaderField: "Range") }
+        r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let res = fetch(u, using: r)
+        if res.status == 0 { return nil }
+        return (res.status, res.body)
+    }
+
+    /// 115 的清单：master 由中继自己挑档、自己把子清单取回来，
+    /// 内核永远只看到一份普通媒体清单。取不到就明确判这条不通 —— **绝不 302 给内核**：
+    /// 内核手里没有 Cookie，任何一条 115 地址 302 过去都是 403（112 真机日志就是这么死的）。
+    private func serveCloudPlaylist(_ fd: Int32, text: String, base: URL, id: String, depth: Int = 0) {
+        let want4K = Prefs.cloud4K
+
+        // ① master：挑目标档 → 中继代取子清单 → 有分片就交给内核
+        if let v = C115.bestVariant(text, want4K: want4K) {
+            let vurl = absolute(v, base: base) ?? v
+            let tier = vurl.contains("_3840") ? "3840x2160(4K)" : vurl.contains("_1920") ? "1920x1080(1080P)" : "单档"
+            for attempt in 0..<2 {
+                guard let got = cloudGet(vurl) else { continue }
+                Diag.shared.addThrottled(
+                    "115 子清单\(attempt == 0 ? "取回" : "重取") HTTP \(got.status) · \(got.body.count) 字节 · \(tier)",
+                    key: "relay.c115var.\(id)", seconds: 20)
+                guard (200..<400).contains(got.status) else { continue }
+                let vt = Self.decodeText(got.body) ?? ""
+                if vt.contains("#EXTINF") {
+                    if finishCloudPlaylist(fd, text: vt, base: URL(string: vurl) ?? base, id: id) { return }
+                } else if let segLine = Self.firstMediaLine(vt),
+                          let seg = absolute(segLine, base: URL(string: vurl) ?? base),
+                          let bytes = cloudProbe(seg), bytes > 0 {
+                    // 子清单还没出分片，但首片能取到字节 —— 说明链路是好的，只是这一下清单没长齐，再要一次
+                    Diag.shared.addThrottled("115 子清单没分片、首片实检 \(bytes) 字节 → 再取一次",
+                                             key: "relay.c115probe.\(id)", seconds: 20)
+                    continue
+                }
+            }
+            markFailId(id)
+            Diag.shared.addThrottled("115 子清单这轮取不到分片 · 判这条不通（内核没登录态，不交它）",
+                                     key: "relay.c115dead.\(id)", seconds: 15)
+            reply(fd, 502, "text/plain", Data("cloud playlist unavailable".utf8))
+            return
+        }
+
+        // ② 本来就是媒体清单（子清单被单独请求）
+        if text.contains("#EXTINF") {
+            if finishCloudPlaylist(fd, text: text, base: base, id: id) { return }
+        }
+
+        // ③ 真空壳（只有 #EXTM3U、没有档位没有分片）：原地址再取一次
+        if depth < 1, let got = cloudGet(base.absoluteString), (200..<400).contains(got.status),
+           let t2 = Self.decodeText(got.body),
+           t2.contains("#EXTINF") || C115.bestVariant(t2, want4K: want4K) != nil {
+            Diag.shared.addThrottled("115 空壳重取拿到了（\(got.body.count) 字节）· 再走一遍",
+                                     key: "relay.c115shell.\(id)", seconds: 15)
+            serveCloudPlaylist(fd, text: t2, base: base, id: id, depth: depth + 1)
+            return
+        }
+        markFailId(id)
+        Diag.shared.addThrottled("115 清单是空壳（\(text.count) 字节，无档位无分片）· 判这条不通",
+                                 key: "relay.c115empty2.\(id)", seconds: 15)
+        reply(fd, 502, "text/plain", Data("cloud empty playlist".utf8))
+    }
+
+    /// 把一份 115 媒体清单重写后交给内核；重写后一条地址都没有就原样交（地址仍套中继），
+    /// 绝不把空清单塞给内核（那就是黑屏）。
+    @discardableResult
+    private func finishCloudPlaylist(_ fd: Int32, text: String, base: URL, id: String) -> Bool {
+        let fixed = rewrite(text, base: base, id: id)
+        var payloadText = fixed
+        var n = Self.mediaLineCount(fixed)
+        if n == 0 {
+            let relay = self
+            payloadText = Self.rewrapPlain(text, base: base) { relay.wrap($0) }
+            n = Self.mediaLineCount(payloadText)
+            Diag.shared.addThrottled("115 媒体清单重写后是空的 · 原样交内核（\(text.count) 字节 / \(n) 条地址）",
+                                     key: "relay.c115raw.\(id)", seconds: 20)
+        }
+        guard n > 0 else {
+            markFailId(id)
+            Diag.shared.addThrottled("115 媒体清单一条地址都没有 · 判这条不通", key: "relay.c115none.\(id)", seconds: 15)
+            reply(fd, 502, "text/plain", Data("cloud playlist rewrite empty".utf8))
+            return true
+        }
+        let payload = Data(payloadText.utf8)
+        lock.lock()
+        cache[id] = CacheEntry(at: Date(), body: payload,
+                               type: "application/vnd.apple.mpegurl", status: 200, redirect: nil)
+        lock.unlock()
+        clearFailId(id)
+        Diag.shared.addThrottled("115 清单就绪 · \(payload.count) 字节 · \(n) 条地址 · \(Prefs.cloud4K ? "4K" : "1080P")",
+                                 key: "relay.c115ok2.\(id)", seconds: 20)
+        reply(fd, 200, "application/vnd.apple.mpegurl", payload)
+        return true
+    }
+
+    /// 首片 64KB 实检：115 的「空 master」不能只看清单行数就判死，得真取一次字节。
+    private func cloudProbe(_ url: String) -> Int? {
+        guard let got = cloudGet(url, range: "bytes=0-65535", seconds: 10) else { return nil }
+        guard got.status == 200 || got.status == 206 else { return nil }
+        return got.body.count
+    }
+
+    /// 清单里第一条真正的地址行（不是 # 开头那种属性行）
+    private static func firstMediaLine(_ text: String) -> String? {
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.isEmpty || t.hasPrefix("#") { continue }
+            return t
+        }
+        return nil
+    }
+
+    private static func mediaLineCount(_ text: String) -> Int {
+        text.components(separatedBy: "\n").reduce(0) { acc, line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
+        }
+    }
+
+    /// 逐行把地址套上中继（# 行原样），用于「重写失败兜底」那一条
+    private static func rewrapPlain(_ text: String, base: URL, wrap: (String) -> String) -> String {
+        var out: [String] = []
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = String(raw)
+            if line.hasSuffix("\r") { line.removeLast() }
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty || t.hasPrefix("#") { out.append(line); continue }
+            if let abs = URL(string: t, relativeTo: base)?.absoluteURL.absoluteString {
+                out.append(wrap(abs))
+            } else {
+                out.append(line)
+            }
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// 115 原档整片：带登录态、按 Range 边收边发。内核看到的是一条本机 http 流，拖进度照 Range 走。
+    private func serveCloudFile(_ fd: Int32, url: URL, req: String) {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 30
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        PlaylistRelay.decorate(&r)
+        if let rg = Self.headerValue(req, name: "range") {
+            r.setValue(rg, forHTTPHeaderField: "Range")
+        }
+        r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 30
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        let pump = CloudFilePump(fd: fd)
+        let session = URLSession(configuration: cfg, delegate: pump, delegateQueue: nil)
+        let task = session.dataTask(with: r)
+        task.resume()
+        _ = pump.done.wait(timeout: .now() + 600)
+        session.invalidateAndCancel()
+        if pump.failed {
+            Diag.shared.addThrottled("115 整片转发中断 · HTTP \(pump.status) · 已送 \(pump.sent) 字节",
+                                     key: "cloudfile.f.\(url.lastPathComponent)", seconds: 30)
+        } else {
+            Diag.shared.addThrottled("115 整片转发完成 · HTTP \(pump.status) · 已送 \(pump.sent) 字节",
+                                     key: "cloudfile.ok.\(url.lastPathComponent)", seconds: 30)
+        }
+    }
+
+    /// 115 整片（mp4）的流式转发泵：响应头一到就先写给内核，之后每来一块转一块。
+    private final class CloudFilePump: NSObject, URLSessionDataDelegate {
+        let fd: Int32
+        private let mtx = NSLock()
+        private var _failed = false
+        private var _sent = 0
+        var failed: Bool { mtx.lock(); defer { mtx.unlock() }; return _failed }
+        var sent: Int { mtx.lock(); defer { mtx.unlock() }; return _sent }
+        private(set) var status = 0
+        let done = DispatchSemaphore(value: 0)
+
+        init(fd: Int32) { self.fd = fd }
+
+        func urlSession(_ s: URLSession, dataTask: URLSessionDataTask,
+                        didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard let h = response as? HTTPURLResponse, (200..<300).contains(h.statusCode) else {
+                mtx.lock(); _failed = true; mtx.unlock()
+                completionHandler(.cancel)
+                return
+            }
+            status = h.statusCode
+            var head = "HTTP/1.1 \(h.statusCode) \(h.statusCode == 206 ? "Partial Content" : "OK")\r\n"
+            let ct = h.value(forHTTPHeaderField: "Content-Type") ?? "video/mp4"
+            head += "Content-Type: \(ct)\r\n"
+            if let cr = h.value(forHTTPHeaderField: "Content-Range") { head += "Content-Range: \(cr)\r\n" }
+            if h.expectedContentLength > 0 { head += "Content-Length: \(h.expectedContentLength)\r\n" }
+            head += "Accept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+            if PlaylistRelay.sendAllBytes(fd, Data(head.utf8)) {
+                completionHandler(.allow)
+            } else {
+                mtx.lock(); _failed = true; mtx.unlock()
+                completionHandler(.cancel)
+            }
+        }
+
+        func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            if failed { return }
+            if PlaylistRelay.sendAllBytes(fd, data) {
+                mtx.lock(); _sent += data.count; mtx.unlock()
+            } else {
+                // 内核换台/关连接了，别再往这条死连接上灌
+                mtx.lock(); _failed = true; mtx.unlock()
+                dataTask.cancel()
+            }
+        }
+
+        func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if error != nil { mtx.lock(); _failed = true; mtx.unlock() }
+            done.signal()
+        }
+    }
+
+    /// 从原始请求头里取一个字段（Range 要用）
+    private static func headerValue(_ req: String, name: String) -> String? {
+        for line in req.split(separator: "\r\n").dropFirst() {
+            guard let i = line.firstIndex(of: ":") else { continue }
+            if line[..<i].trimmingCharacters(in: .whitespaces).lowercased() == name {
+                return String(line[line.index(after: i)...]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
+    }
+
     // MARK: - 分片代理（治「跳片 → 音画失步」）
 
     /// 内核来要一片。命中内存缓存直接回；没有就去上游取，取不到退回 302。
@@ -2072,6 +2333,14 @@ final class PlaylistRelay {
         }
 
         guard (200..<400).contains(res.status), !res.body.isEmpty else {
+            // 115 的分片绝不 302 交回内核：内核没有 Cookie / 不带 115 的 UA，去了就是 403。
+            // 直接 502 让内核重试同一条，中继下一轮再代取（这片的连接有时只是抖一下）。
+            if C115.isCloudHost(u.absoluteString) {
+                Diag.shared.addThrottled("115 分片这轮没取到 · 让内核重试（不交内核直连） · \(res.error ?? "HTTP \(res.status)")",
+                                         key: "seg.c115fail.\(id).\(seqNo)", seconds: 20)
+                reply(fd, 502, "text/plain", Data("cloud segment retry".utf8))
+                return
+            }
             // 退回老行为：302 让内核自己去试。**绝不会比不代理更差。**
             Diag.shared.addThrottled("分片取不到，退回直连 · \(u.host ?? "") · \(res.error ?? "HTTP \(res.status)")",
                                      key: "seg.fail.\(id).\(seqNo)", seconds: 20)

@@ -97,6 +97,46 @@ enum C115 {
         return out.joined(separator: "\n") + "\n"
     }
 
+    /// 从 115 的 master 里挑出「这一版要播的那一档」的子清单地址。
+    ///
+    /// 返回 nil = 这份东西不是 master（里面没有 `#EXT-X-STREAM-INF`）。
+    ///
+    /// **为什么由中继自己挑、自己再去取（1.10.62 / 113）**：
+    /// 112 的真机日志里，中继把内核要的 master 判成「空」之后 `302` 交回内核直连，
+    /// 而内核手里只有 `http-header-fields` 那点东西 —— 115 的 CDN 认 Cookie + 115 UA，
+    /// 内核直连一律 `HTTP error 403 Forbidden`，那条候选就等于被主动送去失败。
+    /// master 与子清单必须全程在中继里带登录态走完，内核只该看到一份普通媒体清单。
+    static func bestVariant(_ text: String, want4K: Bool) -> String? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        struct V { let url: String; let height: Int; let bandwidth: Int }
+        var vs: [V] = []
+        var i = 0
+        while i < lines.count {
+            let tag = lines[i].trimmingCharacters(in: .whitespacesAndNewlines)
+            if tag.hasPrefix("#EXT-X-STREAM-INF") {
+                var j = i + 1
+                while j < lines.count,
+                      lines[j].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { j += 1 }
+                if j < lines.count {
+                    let cand = lines[j].trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !cand.isEmpty, !cand.hasPrefix("#") {
+                        vs.append(V(url: cand,
+                                    height: resolutionHeight(tag),
+                                    bandwidth: attributeInt(tag, "BANDWIDTH")))
+                        i = j
+                    }
+                }
+            }
+            i += 1
+        }
+        guard !vs.isEmpty else { return nil }
+        // 高的是 3840x2160(BD)、低的是 1920x1080(UD)；高度一样就比带宽
+        let pick = want4K
+            ? vs.max { a, b in a.height != b.height ? a.height < b.height : a.bandwidth < b.bandwidth }
+            : vs.min { a, b in a.height != b.height ? a.height < b.height : a.bandwidth < b.bandwidth }
+        return pick?.url
+    }
+
     /// 从 `RESOLUTION=1920x1080` 里取高度；没有就给一个很大的数（排到最后）
     private static func resolutionHeight(_ tag: String) -> Int {
         guard let r = tag.range(of: "RESOLUTION=") else { return Int.max }
