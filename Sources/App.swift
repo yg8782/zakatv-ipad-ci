@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K）")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面与中文字幕全内置进包·两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -340,40 +340,283 @@ struct ChannelList: View {
             .cornerRadius(8)
             .padding(10)
 
+            // **点播片区顶上一排排序（1.10.64 / 115）**：最近更新 / 发行日期 / 名称。
+            // 纯本地重排，点一下立刻换序，不联网、不转圈。
+            if store.isPosterZone {
+                SortBar(store: store)
+            }
+
             ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(store.visibleChannels) { ch in
-                        ChannelRow(
-                            channel: ch,
-                            active: store.current?.id == ch.id,
-                            fav: store.favorites.contains(ch.id),
-                            onTap: { store.play(ch) },
-                            onFav: { store.toggleFav(ch) }
-                        )
-                        // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
-                        // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
-                        // 现在每行露出来就把这部排进预热队列（队列自己限流、已在池里的直接跳过），
-                        // 手指停在哪儿，那一屏就是热的。
-                        .onAppear { store.sawRow(ch) }
+                if store.isPosterZone {
+                    PosterWall(store: store)
+                } else {
+                    LazyVStack(spacing: 2) {
+                        ForEach(store.visibleChannels) { ch in
+                            ChannelRow(
+                                channel: ch,
+                                active: store.current?.id == ch.id,
+                                fav: store.favorites.contains(ch.id),
+                                onTap: { store.play(ch) },
+                                onFav: { store.toggleFav(ch) }
+                            )
+                            // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
+                            // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
+                            // 现在每行露出来就把这部排进预热队列（队列自己限流、已在池里的直接跳过），
+                            // 手指停在哪儿，那一屏就是热的。
+                            .onAppear { store.sawRow(ch) }
+                        }
+                        if store.visibleChannels.isEmpty {
+                            Text(store.groupId == "__fav"
+                                 ? "还没有收藏的台"
+                                 : (store.hiddenEmptyCount > 0
+                                    ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
+                                    : "这个分组是空的"))
+                                .multilineTextAlignment(.center)
+                                .font(.system(size: 12))
+                                .foregroundColor(.gray)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 30)
+                        }
                     }
-                    if store.visibleChannels.isEmpty {
-                        Text(store.groupId == "__fav"
-                             ? "还没有收藏的台"
-                             : (store.hiddenEmptyCount > 0
-                                ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
-                                : "这个分组是空的"))
-                            .multilineTextAlignment(.center)
-                            .font(.system(size: 12))
-                            .foregroundColor(.gray)
-                            .padding(.horizontal, 20)
-                            .padding(.top, 30)
-                    }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 16)
                 }
-                .padding(.horizontal, 6)
-                .padding(.bottom, 16)
             }
         }
         .background(Color(red: 0.10, green: 0.10, blue: 0.12))
+    }
+}
+
+// MARK: - 封面墙（夜匣分区那种摆法，1.10.64 / 115）
+
+/// 点播片区的排序条：最近更新 / 发行日期 / 名称。
+/// 只在本地重排数组，点下去立刻换序 —— 不重新联网、不重取清单。
+struct SortBar: View {
+    @ObservedObject var store: LiveStore
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(ChannelSort.allCases) { m in
+                // 这个区没有发行日期就不摆那个键，免得点了没反应
+                if m != .release || store.hasReleaseDates {
+                    Button {
+                        store.channelSort = m
+                    } label: {
+                        Text(m.label)
+                            .font(.system(size: 12, weight: store.channelSort == m ? .semibold : .regular))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(store.channelSort == m
+                                        ? Color(red: 0.62, green: 0.15, blue: 0.24)
+                                        : Color(white: 0.16))
+                            .foregroundColor(store.channelSort == m ? .white : Color(white: 0.72))
+                            .cornerRadius(7)
+                            .overlay(RoundedRectangle(cornerRadius: 7)
+                                .stroke(store.channelSort == m ? Color(red: 0.85, green: 0.30, blue: 0.38)
+                                                               : Color(white: 0.24), lineWidth: 0.6))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer(minLength: 0)
+            Text("\(store.visibleChannels.count) 部")
+                .font(.system(size: 10))
+                .foregroundColor(Color(white: 0.50))
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+    }
+}
+
+/// 封面墙本体：一格一部的封面卡片（iPad 宽屏自适应 4~6 列）
+struct PosterWall: View {
+    @ObservedObject var store: LiveStore
+
+    private var cols: [GridItem] {
+        [GridItem(.adaptive(minimum: 148, maximum: 208), spacing: 12, alignment: .top)]
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LazyVGrid(columns: cols, alignment: .leading, spacing: 14) {
+                ForEach(store.visibleChannels) { ch in
+                    PosterCard(
+                        channel: ch,
+                        active: store.current?.id == ch.id,
+                        fav: store.favorites.contains(ch.id),
+                        portrait: store.postersArePortrait,
+                        onTap: { store.play(ch) },
+                        onFav: { store.toggleFav(ch) }
+                    )
+                    // 滚到哪预热哪：封面一露出来就把这部排进预热队列
+                    .onAppear { store.sawRow(ch) }
+                }
+            }
+            .padding(.horizontal, 10)
+
+            if store.visibleChannels.isEmpty {
+                Text(store.groupId == "__fav"
+                     ? "还没有收藏的片"
+                     : (store.hiddenEmptyCount > 0
+                        ? "这个区暂时没有可播的片（\(store.hiddenEmptyCount) 部暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看片名"
+                        : "这个分组是空的"))
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 30)
+            }
+        }
+        .padding(.bottom, 20)
+    }
+}
+
+/// 一格封面卡：封面 + 角标（4K / 中文字幕）+ 收藏星 + 片名 + 一行小字
+struct PosterCard: View {
+    let channel: ChannelDTO
+    let active: Bool
+    let fav: Bool
+    let portrait: Bool
+    let onTap: () -> Void
+    let onFav: () -> Void
+
+    /// 角标：从清单的 note 里取（4K / 中文字幕 / 無碼），取不到就不摆
+    private var tags: [String] {
+        let n = channel.note ?? ""
+        var t: [String] = []
+        if n.uppercased().contains("4K") { t.append("4K") }
+        if n.contains("中文") || channel.sub != nil { t.append("中文字幕") }
+        if n.contains("無碼") || n.contains("无码") { t.append("無碼") }
+        return Array(t.prefix(2))
+    }
+
+    /// 片名下面那行小字：日期 · 画质 · 时长（note 里已经带了，直接显示）
+    private var subline: String? {
+        guard let n = channel.note, !n.isEmpty else { return nil }
+        return n
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            VStack(alignment: .leading, spacing: 6) {
+                Button(action: onTap) {
+                    PosterCover(raw: channel.cover, portrait: portrait, active: active)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(channel.name)
+                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                        .foregroundColor(active ? .white : Color(white: 0.88))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let s = subline {
+                        Text(s)
+                            .font(.system(size: 9.5))
+                            .foregroundColor(Color(white: 0.50))
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            HStack(alignment: .top, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(tags, id: \.self) { t in
+                        Text(t)
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.black.opacity(0.62))
+                            .foregroundColor(Color(white: 0.95))
+                            .cornerRadius(3)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button(action: onFav) {
+                    Image(systemName: fav ? "star.fill" : "star")
+                        .font(.system(size: 12))
+                        .foregroundColor(fav ? .yellow : Color(white: 0.75))
+                        .padding(4)
+                        .background(Color.black.opacity(0.45))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(6)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// 卡片封面：包里内置的图直接同步读（不走网络），远程的才异步拉
+struct PosterCover: View {
+    let raw: String?
+    let portrait: Bool
+    let active: Bool
+    @State private var local: UIImage?
+
+    /// 内置封面的三个目录：成人A片区官方原图 / 欧美中文 / MissAV（本轮新增）
+    static let bundleDirs = ["covers_a", "covers_cn", "covers_mav"]
+
+    init(raw: String?, portrait: Bool, active: Bool) {
+        self.raw = raw
+        self.portrait = portrait
+        self.active = active
+        _local = State(initialValue: PosterCover.loadBundled(raw))
+    }
+
+    static func loadBundled(_ raw: String?) -> UIImage? {
+        guard let raw, raw.hasPrefix("bundle:") else { return nil }
+        let fn = String(raw.dropFirst("bundle:".count))
+        let ns = fn as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        for dir in bundleDirs {
+            if let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
+               let img = UIImage(contentsOfFile: p.path) {
+                return img
+            }
+        }
+        return nil
+    }
+
+    private var ratio: CGFloat { portrait ? 0.75 : 1.62 }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.15))
+            content
+        }
+        .aspectRatio(ratio, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9)
+            .stroke(active ? Color(red: 0.88, green: 0.26, blue: 0.36) : Color(white: 0.26),
+                    lineWidth: active ? 1.8 : 0.6))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let img = local {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else if let raw, !raw.hasPrefix("bundle:"), let u = URL(string: raw) {
+            AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().aspectRatio(contentMode: .fill)
+                case .failure:
+                    Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+                default:
+                    ProgressView().scaleEffect(0.7)
+                }
+            }
+        } else {
+            Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+        }
     }
 }
 

@@ -27,16 +27,31 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     var sources: [SrcDTO] = []
     /// 封面图地址（4K 新片区 / 女优专区：取自磁力站同一条目的封面，自建图床）
     var cover: String?
+    /// **点播片区的两个排序键（1.10.64 / 115）**
+    ///
+    /// 用户要「最近更新 / 发行日期」两个排序、手点立刻切换：
+    /// · `added` —— 收录顺序（0 = 最新进来那条，源站列表本身就是按更新倒序给的）；
+    /// · `released` —— 片子自己的发行日期 `yyyy-MM-dd`，从片源详情页抓的。
+    /// 直播台没有这两个值（nil），排序时原样保持清单顺序，一行都不动。
+    var added: Int?
+    var released: String?
+    /// 本地字幕文件名（`bundle:` 不带前缀，直接写 `xxx.vtt`）。
+    /// 字幕已经打进安装包，播放时从包里读，不走网络 —— 点开就有，不用等。
+    var sub: String?
 
     init() {}
     init(id: String, name: String, gw: String? = nil, group: String? = nil,
-         note: String? = nil, sources: [SrcDTO] = [], cover: String? = nil) {
+         note: String? = nil, sources: [SrcDTO] = [], cover: String? = nil,
+         added: Int? = nil, released: String? = nil, sub: String? = nil) {
         self.id = id; self.name = name; self.gw = gw
         self.group = group; self.note = note; self.sources = sources
         self.cover = cover
+        self.added = added; self.released = released; self.sub = sub
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, gw, group, note, sources, cover }
+    enum CodingKeys: String, CodingKey {
+        case id, name, gw, group, note, sources, cover, added, released, sub
+    }
 
     // 缺字段只丢那一个，不让整份清单报废（v97 就死在「台湾新闻」少个 id 上）
     init(from d: Decoder) throws {
@@ -51,6 +66,12 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
         sources = (try? c.decodeIfPresent([SrcDTO].self, forKey: .sources)) ?? []
         let cv = (try? c.decodeIfPresent(String.self, forKey: .cover)) ?? nil
         cover = (cv?.isEmpty ?? true) ? nil : cv
+        // 这三个都是「有就用、没有就算了」：老清单没这几个键，解不出来也不能整条丢掉
+        added = try? c.decodeIfPresent(Int.self, forKey: .added)
+        let rel = (try? c.decodeIfPresent(String.self, forKey: .released)) ?? nil
+        released = (rel?.isEmpty ?? true) ? nil : rel
+        let sb = (try? c.decodeIfPresent(String.self, forKey: .sub)) ?? nil
+        sub = (sb?.isEmpty ?? true) ? nil : sb
     }
 
     static func == (a: ChannelDTO, b: ChannelDTO) -> Bool { a.id == b.id }

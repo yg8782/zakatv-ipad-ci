@@ -1,6 +1,28 @@
 import SwiftUI
 import Foundation
 
+/// 点播片区的排序方式（1.10.64 / 115）
+///
+/// 只在本地重排，一个字都不联网：手指点下去列表立刻换序，不转圈、不等。
+enum ChannelSort: String, CaseIterable, Identifiable {
+    /// 最近更新：源站列表本身的顺序（新收进来的在最前）
+    case recent
+    /// 发行日期：片子自己的发行日，新的在前
+    case release
+    /// 名称
+    case name
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .recent: return "最近更新"
+        case .release: return "发行日期"
+        case .name: return "名称"
+        }
+    }
+}
+
 /// 探活结果标记（给首帧等待用：探到死就立刻换，不必等满超时）
 final class ProbeFlag: @unchecked Sendable {
     private let lock = NSLock()
@@ -38,6 +60,40 @@ final class LiveStore: ObservableObject {
     /// 当前用的这份清单是不是线上拉回来的（false = 只用了包内那份）
     @Published var playlistIsRemote: Bool = false
     @Published var sourceCount = 0
+
+    /// **点播片区的排序（1.10.64 / 115）**
+    ///
+    /// 用户原话：missav 那个区要「最近更新 / 发行日期」两个排序，手点就能切。
+    /// 切换只在本地重排已有数组，不重新联网、不转圈 —— 手指点下去立刻变。
+    @Published var channelSort: ChannelSort = .recent
+
+    /// 现在这个区是不是按「封面墙」摆（夜匣分区那种一格一格的）
+    ///
+    /// 判据：成人A片区下的分区、或者八成以上条目带封面的区（点播片）。
+    /// 直播台没封面，照旧一行一台 —— 台名 + 收藏星标那套翻起来更快。
+    var isPosterZone: Bool {
+        guard let g = currentGroup else { return false }
+        if groupId == "__fav" {
+            return g.channels.filter { $0.cover != nil }.count * 10 >= max(g.channels.count, 1) * 8
+        }
+        if g.section == "成人A片区" { return true }
+        let n = g.channels.count
+        guard n >= 6 else { return false }
+        let c = g.channels.filter { $0.cover != nil }.count
+        return c * 10 >= n * 8
+    }
+
+    /// 这个区有没有「发行日期」可比（没有的话切换按钮不给点，免得点了没反应）
+    var hasReleaseDates: Bool {
+        guard let g = currentGroup else { return false }
+        return g.channels.contains { $0.released != nil }
+    }
+
+    /// 封面墙的卡片比例：成人A片区那批是官方竖版海报（3:4），
+    /// MissAV 抓回来的是横版（16:9）—— 比例用错了封面就会被裁掉半张脸。
+    var postersArePortrait: Bool {
+        !groupId.hasPrefix("missav")
+    }
 
     let engine = MPVEngine()
 
@@ -123,7 +179,41 @@ final class LiveStore: ObservableObject {
         if !q.isEmpty {
             base = base.filter { $0.name.localizedCaseInsensitiveContains(q) }
         }
+        // 点播片区按用户选的排序摆；直播区原样（清单顺序就是台号顺序）
+        if isPosterZone {
+            base = sortPosters(base)
+        }
         return base
+    }
+
+    /// 封面墙的排序：**只在本地重排，不联网、不刷新清单。**
+    private func sortPosters(_ list: [ChannelDTO]) -> [ChannelDTO] {
+        switch channelSort {
+        case .recent:
+            // added 是清单里的收录顺序（0 = 最新进来的那条），没有就按清单位置
+            let idx = Dictionary(uniqueKeysWithValues: zip(list.map { $0.id }, 0..<list.count))
+            return list.sorted { a, b in
+                let x = a.added ?? idx[a.id] ?? 0
+                let y = b.added ?? idx[b.id] ?? 0
+                if x == y { return (idx[a.id] ?? 0) < (idx[b.id] ?? 0) }
+                return x < y
+            }
+        case .release:
+            // 发行日期新的在前；没有日期的沉到后面，彼此保持收录顺序
+            let idx = Dictionary(uniqueKeysWithValues: zip(list.map { $0.id }, 0..<list.count))
+            return list.sorted { a, b in
+                switch (a.released, b.released) {
+                case let (x?, y?):
+                    if x == y { return (idx[a.id] ?? 0) < (idx[b.id] ?? 0) }
+                    return x > y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return (idx[a.id] ?? 0) < (idx[b.id] ?? 0)
+                }
+            }
+        case .name:
+            return list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
     }
 
     /// 这台是不是「清单里根本没源」（不是探活失败，是压根没有地址可试）
@@ -151,6 +241,8 @@ final class LiveStore: ObservableObject {
     func selectGroup(_ id: String) {
         groupId = id
         Prefs.lastGroup = id
+        // 进区一律回到「最近更新」——上次在某区切到日期排序，换区还留着会让人以为清单乱了
+        channelSort = .recent
         if let g = groups.first(where: { $0.id == id }) {
             warmYouTube(g)
             preheat(g)
@@ -214,6 +306,16 @@ final class LiveStore: ObservableObject {
                 Diag.shared.add("进磁力区 · 预热前 \(min(5, ihs.count)) 部首段（点开就是秒开）")
                 MagnetEngine.shared.prefetch(Array(ihs.prefix(5)))
             }
+            return
+        }
+        // **MissAV 区（1.10.64 / 115）：不整区探活。**
+        //
+        // 这个区几百部片，全都在同一个片源 CDN（c.surrit.com）上。
+        // 整区探一遍 = 一口气朝那台机器打几百个请求，轻则限流、重则整个区点开都 403；
+        // 而且用户真正会点的就第一屏那几部，探完也是白探。
+        // 片源清单本身是 HTTPS 直连，起播本来就快，这里直接不预热。
+        if g.id.hasPrefix("missav") {
+            Diag.shared.add("进 MissAV 区 · \(g.channels.count) 部 · 不整区探活（免得把片源 CDN 打成限流）")
             return
         }
         let chans = g.channels
@@ -509,6 +611,8 @@ final class LiveStore: ObservableObject {
     }
 
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
+        // 这一部的包内中文字幕先交给内核层（点开就有，不用等下载）
+        engine.setSubtitle(ch.sub)
         var urls: [String] = []
         var seen = Set<String>()
         // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，

@@ -135,6 +135,12 @@ final class MPVEngine: ObservableObject {
     private var uiURL = ""
     /// 现在真正加载的地址（给「换源」算「下一条是哪条」用）
     var currentURL: String { uiURL }
+    /// **本地字幕文件名（1.10.64 / 115）**
+    ///
+    /// 用户要的是「点开就有中文字幕、不用等加载」：
+    /// missav 每部片自带一条官方中文字幕，已经随包打进 `subs_mav/`，
+    /// 播放时按包内路径直接挂给内核（`sub-add <路径> select`），一个网络请求都不发。
+    private var subName: String?
     /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
@@ -734,7 +740,40 @@ final class MPVEngine: ObservableObject {
                 _ = self.commandAsync(["loadfile", real])
             }
             _ = self.commandAsync(["set", "pause", "no"])
+            // **字幕紧跟着挂上（1.10.64 / 115）**：包内自带的中文字幕，一次网络都不发
+            self.attachBundledSubtitle()
         }
+    }
+
+    /// 挂包内字幕：`sub-add <包内绝对路径> select`。
+    ///
+    /// 为什么在 loadfile 之后立刻挂、而不是等出画面：
+    /// 等出画面再挂，用户会先看到一两秒没有字幕的画面；
+    /// 紧跟 loadfile 挂上，出第一帧就有字幕了。命令都是异步投递的，
+    /// 内核按顺序处理：先换文件、再挂字幕轨，不会挂到上一条片子上。
+    private func attachBundledSubtitle() {
+        guard let n = subName, !n.isEmpty else { return }
+        let ns = n as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension.isEmpty ? "vtt" : ns.pathExtension
+        guard let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: "subs_mav") else {
+            Diag.shared.addThrottled("包内没找到这条字幕 · \(n)", key: "sub.miss.\(n)", seconds: 60)
+            return
+        }
+        let path = p.path
+        core.async { [weak self] in
+            guard let self, self.mpv != nil else { return }
+            // 先清掉上一条的字幕轨，再挂这条（同一代里换源时不会留两层字幕）
+            _ = self.commandAsync(["sub-remove"])
+            _ = self.commandAsync(["sub-add", path, "select"])
+        }
+        Diag.shared.addThrottled("本地中文字幕已挂上（包内，不走网络）· \(n)",
+                                 key: "sub.local.\(n)", seconds: 60)
+    }
+
+    /// 点开某一部时把它的包内字幕名带进来（nil = 这部没有字幕）
+    func setSubtitle(_ name: String?) {
+        subName = name
     }
 
     /// 画面「铺满 / 适应」：缩放和裁切由 PlayerPane 按视频宽高比做（等比放大、裁掉多余边缘），

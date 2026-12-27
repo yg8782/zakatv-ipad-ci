@@ -412,6 +412,14 @@ final class PlaylistRelay {
     /// `User-Agent: ZakaTV-iPad/1.0`、一个 Cookie 都没带。
     static func decorate(_ req: inout URLRequest) {
         let us = req.url?.absoluteString ?? ""
+        // **MissAV 片源（1.10.64 / 115）**：c.surrit.com / d.surrit.com 只认
+        // `Referer: https://missav.ws/` + 浏览器 UA，少一样 403（实测三种组合）。
+        if let h = req.url?.host, AppConfig.isMissavCDN(h) {
+            req.setValue(AppConfig.missavUA, forHTTPHeaderField: "User-Agent")
+            req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
+            req.setValue("zh-TW,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+            return
+        }
         guard C115.isCloudHost(us) else {
             req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
             return
@@ -893,7 +901,13 @@ final class PlaylistRelay {
                 reply(fd, 404, "text/plain", Data("cloud seg gone".utf8))
                 return
             }
-            serveCloudFile(fd, url: cu, req: req)
+            // 115 的分片认 Cookie + 它自己的 UA；MissAV 的分片认 Referer + 浏览器 UA。
+            // 两家都是「内核直连必 403」，都得由中继替它带对头。
+            if C115.isCloudHost(cu.absoluteString) {
+                serveCloudFile(fd, url: cu, req: req)
+            } else {
+                servePlainSegment(fd, url: cu)
+            }
             return
         }
         // 分片走 /sg/<id>/<源站序号>；清单还是 /pl/<id>
@@ -1287,6 +1301,15 @@ final class PlaylistRelay {
         // 内核没有 Cookie，任何一条 115 地址被 302 过去都是 403，等于主动把候选送去死。
         if looksPlaylist, C115.isCloudHost(finalURL.absoluteString) {
             serveCloudPlaylist(fd, text: text, base: finalURL, id: id)
+            return
+        }
+
+        // **MissAV 片源（1.10.64 / 115）**
+        // master 由中继自己挑最高档、自己带 Referer 去取子清单；
+        // 媒体清单一律**整表保留**（点播全片表，走直播那套滑动窗口会被裁成尾巴，
+        // 点开就从片尾起、想拖进度没片 —— 115 那次踩过同一个坑）。
+        if looksPlaylist, AppConfig.isMissavCDN(finalURL.host) {
+            serveMissavPlaylist(fd, text: text, base: finalURL, id: id)
             return
         }
 
@@ -1889,7 +1912,7 @@ final class PlaylistRelay {
         }
         guard n > 0 else {
             markFailId(id)
-            Diag.shared.addThrottled("115 媒体清单里一条分片地址都没有 · 判这条不通",
+            Diag.shared.addThrottled("\(Self.podName(base))媒体清单里一条分片地址都没有 · 判这条不通",
                                      key: "relay.c115none.\(id)", seconds: 15)
             reply(fd, 502, "text/plain", Data("cloud playlist no segments".utf8))
             return true
@@ -1905,10 +1928,149 @@ final class PlaylistRelay {
         clearFailId(id)
         // 点播清单唯一的健康判据：分片地址数 ≥ #EXTINF 数（一一对应才说明整表都拿到了）
         let rate = keptDur > 0 ? "\(n)/\(keptDur)" : "\(n)"
-        Diag.shared.addThrottled("115 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate) · \(Prefs.cloud4K ? "4K" : "1080P")",
+        let podName = Self.podName(base)
+        Diag.shared.addThrottled(podName == "MissAV "
+                                 ? "MissAV 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate)（整表保留，可拖进度）· 字幕包内"
+                                 : "115 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate) · \(Prefs.cloud4K ? "4K" : "1080P")",
                                  key: "relay.c115ok2.\(id)", seconds: 20)
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
         return true
+    }
+
+    // MARK: - MissAV 片源（1.10.64 / 115）
+
+    /// MissAV 的清单：master → 中继自己挑最高档、自己带 Referer 取子清单 → 点播整表交给内核。
+    ///
+    /// 为什么要单独一条路，不能走通用 `rewrite`：
+    /// 通用那套是**直播**用的滑动窗口（会删 `#EXT-X-ENDLIST`、只留最近 90 秒），
+    /// 而 MissAV 每部片是完整点播表（几百片 + ENDLIST）。走直播那套的结果是
+    /// 点开从片尾起播、想拖进度也没片 —— 115 转码清单那次就是这么废掉的。
+    private func serveMissavPlaylist(_ fd: Int32, text rawText: String, base: URL, id: String, depth: Int = 0) {
+        let text = C115.normalize(rawText)
+
+        // ① master：按 BANDWIDTH 从高到低试，取到第一份带分片的子清单
+        let variants = variantList(text, base: base)
+        if !variants.isEmpty, depth < 2 {
+            for v in variants {
+                var r = URLRequest(url: v.url)
+                r.timeoutInterval = 10
+                r.cachePolicy = .reloadIgnoringLocalCacheData
+                PlaylistRelay.decorate(&r)
+                r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+                let got = fetch(v.url, using: r)
+                guard (200..<400).contains(got.status), let t2 = Self.decodeText(got.body) else { continue }
+                if t2.contains("#EXTINF") {
+                    Diag.shared.addThrottled("MissAV 子清单取回 HTTP \(got.status) · \(got.body.count) 字节 · \(v.label)",
+                                             key: "relay.mavvar.\(id)", seconds: 20)
+                    serveMissavPlaylist(fd, text: t2, base: v.url, id: id, depth: depth + 1)
+                    return
+                }
+            }
+            markFailId(id)
+            Diag.shared.addThrottled("MissAV 子清单这轮没取到分片 · 判这条不通",
+                                     key: "relay.mavdead.\(id)", seconds: 20)
+            reply(fd, 502, "text/plain", Data("missav playlist unavailable".utf8))
+            return
+        }
+
+        // ② 媒体清单（点播全片表）：整表原样保留，只把分片地址换成本机 /sgc/
+        if text.contains("#EXTINF") {
+            _ = finishCloudPlaylist(fd, text: text, base: base, id: id)
+            return
+        }
+
+        // ③ 空壳：原地址再取一次（源站偶发只回一行 #EXTM3U）
+        if depth < 1, let got = tryGet(base), (200..<400).contains(got.status),
+           let t2 = Self.decodeText(got.body), t2.contains("#EXTINF") {
+            serveMissavPlaylist(fd, text: t2, base: base, id: id, depth: depth + 1)
+            return
+        }
+        markFailId(id)
+        Diag.shared.addThrottled("MissAV 清单是空壳（\(text.count) 字节 / \(Self.m3uPreview(text))）· 判这条不通",
+                                 key: "relay.mavempty.\(id)", seconds: 20)
+        reply(fd, 502, "text/plain", Data("missav empty playlist".utf8))
+    }
+
+    /// master 里的档位列表（BANDWIDTH 从高到低）。`absolute()` 会把相对地址补全。
+    private func variantList(_ text: String, base: URL) -> [(band: Int, url: URL, label: String)] {
+        var out: [(Int, URL, String)] = []
+        var pendingBand = 0
+        var pendingLabel = ""
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let t = raw.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { continue }
+            if t.hasPrefix("#EXT-X-STREAM-INF") {
+                pendingBand = 0
+                if let r = t.range(of: "BANDWIDTH=") {
+                    pendingBand = Int(t[r.upperBound...].prefix { $0.isNumber }) ?? 0
+                }
+                if let r = t.range(of: "RESOLUTION=") {
+                    let rest = t[r.upperBound...]
+                    pendingLabel = String(rest.prefix { $0 != "," })
+                } else {
+                    pendingLabel = pendingBand >= 2000000 ? "高清" : "标清"
+                }
+                continue
+            }
+            guard !t.hasPrefix("#") else { continue }
+            guard let u = absolute(t, base: base) else { continue }
+            out.append((pendingBand, u, pendingLabel.isEmpty ? "\(u.lastPathComponent)" : pendingLabel))
+            pendingBand = 0
+            pendingLabel = ""
+        }
+        return out.sorted { $0.0 > $1.0 }
+    }
+
+    /// 取一次上游（给空壳重试用）
+    private func tryGet(_ u: URL) -> FetchResult? {
+        var r = URLRequest(url: u)
+        r.timeoutInterval = 8
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        PlaylistRelay.decorate(&r)
+        let got = fetch(u, using: r)
+        return got.status == 0 && got.body.isEmpty ? nil : got
+    }
+
+    /// MissAV 的分片：由中继带 Referer + 浏览器 UA 代取。
+    ///
+    /// 内核自己连 c.surrit.com 会被 403（少 Referer），而它又改不了请求头，
+    /// 所以这一小段字节必须由中继替它取。403 时再借用户的节点换一次出口
+    /// （这条 CDN 对机房/机房段是直接 block 的）。
+    private func servePlainSegment(_ fd: Int32, url: URL) {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 12
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        PlaylistRelay.decorate(&r)
+        r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        var res = fetch(url, using: r)
+        if res.status == 403, let host = url.host, !Tunnel.shared.isForcedHost(host),
+           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
+            Tunnel.shared.forceHost(host)
+            var r2 = URLRequest(url: url)
+            r2.timeoutInterval = 12
+            r2.cachePolicy = .reloadIgnoringLocalCacheData
+            PlaylistRelay.decorate(&r2)
+            let via = fetch(url, using: r2)
+            if (200..<400).contains(via.status), !via.body.isEmpty {
+                res = via
+                Diag.shared.addThrottled("MissAV 分片 403（机房出口被拦）→ 换出口后取到 · \(host)",
+                                         key: "seg.mav.node.\(host)", seconds: 300)
+            } else {
+                Tunnel.shared.releaseHost(host)
+            }
+        }
+        guard (200..<400).contains(res.status), !res.body.isEmpty else {
+            Diag.shared.addThrottled("MissAV 分片取不到（HTTP \(res.status)）· \(url.lastPathComponent)",
+                                     key: "seg.mav.fail.\(url.lastPathComponent)", seconds: 20)
+            reply(fd, 502, "text/plain", Data("missav seg unavailable".utf8))
+            return
+        }
+        reply(fd, 200, "video/mp2t", res.body)
+    }
+
+    /// 点播日志的前缀：同一套「整表保留」逻辑现在两家在用，日志得分得清是谁
+    private static func podName(_ base: URL) -> String {
+        AppConfig.isMissavCDN(base.host) ? "MissAV " : "115 "
     }
 
     /// 首片 64KB 实检：115 的「空 master」不能只看清单行数就判死，得真取一次字节。

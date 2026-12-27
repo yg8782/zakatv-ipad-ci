@@ -163,6 +163,30 @@ enum AppConfig {
         return rawRelayHosts.contains(h)
     }
 
+    // MARK: - MissAV 片源（1.10.64 / 115）
+
+    /// MissAV 的片子挂在两个独立 CDN 上，跟主站不是一个域：
+    /// · `d.surrit.com` —— 封面、中文字幕
+    /// · `c.surrit.com` —— 播放清单（m3u8）与分片（.ts）
+    ///
+    /// 这两个 CDN **只认两样东西**：`Referer: https://missav.ws/` + 浏览器 UA。
+    /// 少一样就回 403（实测：只带 UA 403、只带 Referer 403、两样都带 200）。
+    /// 所以凡是这几个域名的请求，一律由中继替它带上这两样。
+    static func isMissavCDN(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        if h.hasSuffix("surrit.com") { return true }
+        for d in ["missav.ws", "missav.com", "missav.ai", "missav.live", "missav.city", "missav123.com"] {
+            if h == d || h.hasSuffix("." + d) { return true }
+        }
+        return false
+    }
+
+    /// 片源 CDN 认的那个 Referer
+    static let missavReferer = "https://missav.ws/"
+    /// 片源 CDN 认的浏览器 UA（用 App 自己的 UA 会被当成爬虫）
+    static let missavUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+        + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
     // MARK: - 每区默认走法（站点下发 zone_routes）
 
     /// 站点下发的「这个区默认怎么走」：值是 `direct` 或 `node:<节点名>`。

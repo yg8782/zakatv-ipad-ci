@@ -1,0 +1,87 @@
+run 52088104979 42eb1d54 queued None
+30s in_progress None
+60s in_progress None
+91s in_progress None
+121s in_progress None
+152s in_progress None
+182s in_progress None
+212s in_progress None
+243s in_progress None
+273s in_progress None
+304s in_progress None
+334s in_progress None
+365s in_progress None
+395s in_progress None
+425s in_progress None
+456s in_progress None
+486s in_progress None
+517s in_progress None
+547s in_progress None
+577s in_progress None
+608s in_progress None
+638s in_progress None
+669s in_progress None
+700s in_progress None
+730s in_progress None
+761s in_progress None
+791s in_progress None
+821s in_progress None
+852s in_progress None
+882s in_progress None
+913s in_progress None
+943s in_progress None
+973s in_progress None
+1004s in_progress None
+1034s in_progress None
+1065s in_progress None
+1095s in_progress None
+1125s in_progress None
+1156s in_progress None
+1186s in_progress None
+1217s in_progress None
+1247s in_progress None
+1277s in_progress None
+1308s completed success
+Traceback (most recent call last):
+  File "/var/deepbot/sessions/727390837/ws/work/zakatv-ci/fetch_build114.py", line 74, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/var/deepbot/sessions/727390837/ws/work/zakatv-ci/fetch_build114.py", line 66, in main
+    f.write(api(f"/repos/{REPO}/actions/artifacts/{a['id']}/zip", tok, raw=True))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/var/deepbot/sessions/727390837/ws/work/zakatv-ci/fetch_build114.py", line 36, in api
+    with urllib.request.urlopen(req, timeout=60) as r:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 215, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 553, in error
+    result = self._call_chain(*args)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 745, in http_error_302
+    return self.parent.open(new, timeout=req.timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "/usr/lib/python3.12/urllib/request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 401: Server failed to authenticate the request. Please refer to the information in the www-authenticate header.
