@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流）")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -458,6 +458,30 @@ struct SortBar: View {
                 }
             }
             Spacer(minLength: 0)
+            if !store.newScanTip.isEmpty {
+                Text(store.newScanTip)
+                    .font(.system(size: 10))
+                    .foregroundColor(Color(white: 0.72))
+                    .lineLimit(1)
+            }
+            // **新片更新（1.10.70 / 121）**：手动扫一遍本区的 115 文件夹（自动的每 24 小时跑一次）
+            if AutoUpdate.zoneFolders[store.groupId] != nil {
+                Button {
+                    store.scanNewPicks(zone: store.groupId, manual: true)
+                } label: {
+                    Text(store.newScanning ? "扫描中…" : "新片更新")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 0.16, green: 0.34, blue: 0.26))
+                        .foregroundColor(.white)
+                        .cornerRadius(7)
+                        .overlay(RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color(red: 0.28, green: 0.52, blue: 0.40), lineWidth: 0.6))
+                }
+                .buttonStyle(.plain)
+                .disabled(store.newScanning)
+            }
             Text("\(store.visibleChannels.count) 部")
                 .font(.system(size: 10))
                 .foregroundColor(Color(white: 0.50))
@@ -661,6 +685,56 @@ struct PosterCover: View {
     }
 }
 
+/// 直播台台标（1.10.70 / 121）
+///
+/// 用户原话：「直播台的区都改成台标+名字的显示方式，举个例子辽宁都市台就是台的图标+中文名，
+/// 尺寸要一眼能看明白这是什么名，不必累眼睛」。
+/// 直播台没有封面图（封面是点播区的海报），以前就只有一行小字 15pt。
+/// 现在：每台配一块彩色台标方块（台名简称）+ 台名 18pt 加粗，扫一眼就知道是哪台。
+/// 颜色按台名哈希固定，同一个台每次都是同一个色，不闪不乱。
+struct ChannelLogo: View {
+    let name: String
+
+    /// 台名简称：拉丁开头取前 4 个字母/数字（TVBS → TVBS），中文取前两个字
+    /// （辽宁都市台 → 辽宁 · 东森新闻 → 东森 · 松视1台 → 松视 · 香蕉台 HD → 香蕉）
+    private var abbr: String {
+        var s = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = s.range(of: "（") { s = String(s[..<r.lowerBound]) }
+        if let r = s.range(of: "(") { s = String(s[..<r.lowerBound]) }
+        s = s.trimmingCharacters(in: .whitespaces)
+        let lead = s.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        if lead.count >= 2 { return String(lead.prefix(4)).uppercased() }
+        var core = s
+        for tail in ["频道", "综合", "台"] where core.hasSuffix(tail) {
+            core.removeLast(tail.count)
+        }
+        let cjk = core.filter { !$0.isWhitespace && !$0.isASCII }
+        return String(cjk.prefix(2))
+    }
+
+    private var hue: Double {
+        var h: UInt64 = 1469598103934665603
+        for b in name.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return Double(h % 360) / 360.0
+    }
+
+    var body: some View {
+        let t = abbr
+        let fs: CGFloat = t.count >= 4 ? 12 : (t.count == 3 ? 13.5 : 16)
+        ZStack {
+            RoundedRectangle(cornerRadius: 9)
+                .fill(Color(hue: hue, saturation: 0.58, brightness: 0.70))
+            Text(t.isEmpty ? "台" : t)
+                .font(.system(size: fs, weight: .heavy))
+                .foregroundColor(.white)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .padding(.horizontal, 2)
+        }
+        .frame(width: 46, height: 46)
+    }
+}
+
 struct ChannelRow: View {
     let channel: ChannelDTO
     let active: Bool
@@ -671,14 +745,18 @@ struct ChannelRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Button(action: onTap) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     if let cv = channel.cover, let u = URL(string: cv) {
                         CoverThumb(url: u)
+                    } else {
+                        // 直播台：彩色台标 + 台名（18pt 加粗，一眼看清）
+                        ChannelLogo(name: channel.name)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(channel.name)
-                            .font(.system(size: 15, weight: active ? .semibold : .regular))
-                            .lineLimit(channel.cover == nil ? 1 : 2)
+                            .font(.system(size: channel.cover == nil ? 18 : 15,
+                                          weight: (channel.cover == nil || active) ? .semibold : .regular))
+                            .lineLimit(channel.cover == nil ? 2 : 2)
                             .multilineTextAlignment(.leading)
                         if channel.cover != nil, let n = channel.note, !n.isEmpty {
                             Text(n)
@@ -721,7 +799,7 @@ struct ChannelRow: View {
             .buttonStyle(.plain)
         }
         .padding(.leading, 10)
-        .padding(.vertical, channel.cover == nil ? 11 : 7)
+        .padding(.vertical, channel.cover == nil ? 8 : 7)
         .contentShape(Rectangle())
         .background(active ? Color(red: 0.30, green: 0.10, blue: 0.16) : Color.clear)
         .cornerRadius(6)

@@ -68,10 +68,27 @@ enum AppConfig {
     /// 不接管的话中继会把「21 秒前的内容」直接拼在「已经播到的地方」后面 ——
     /// 内核看到 PTS 倒退 21 秒，时间轴错乱、播放位置冻住，20 秒后被外层判「断流」重连，
     /// 用户看到的就是每 20 秒跳一段（就是这份日志里松视1台/香蕉台HD 那两个 20.0x 秒）。
-    private(set) static var rawRelayHosts: Set<String> = ["kstv.us", "15.204.105.50"]
+    private(set) static var rawRelayHosts: Set<String> = ["kstv.us"]
+
+    /// **必须让内核直连的主机（1.10.70 / 121）**
+    ///
+    /// 台湾成人那批（`15.204.105.50` 的松视1/2/3台、香蕉台 HD…）120 真机日志里
+    /// 每一台都在报 `h264: non-existing SPS 0 referenced in buffering period`、
+    /// 而且**全都没声音**。走的是中继自己的裸流转发（/raw/），
+    /// 那条是给「上游周期性掐断」的 kstv 那批用的；台湾这批地址不需要特殊请求头，
+    /// 放内核直连（它自己从 PAT/PMT 起读、音轨信息全）声音就回来了。
+    /// `Tunnel.forceHost` 对这批主机一律不生效，`isForcedHost` 也恒为 false。
+    private(set) static let kernelDirectHosts: Set<String> = ["15.204.105.50"]
+
+    static func isKernelDirectHost(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        return kernelDirectHosts.contains(h)
+    }
 
     private static let twKey = "zaka.raw.twHosts"
-    private static let rawKey = "zaka.raw.stitchHosts"
+    /// **121 换 key**：老版本把 15.204.105.50 落过盘（rawRelayHosts 会 formUnion 上来），
+    /// 不换 key 的话老用户机器上那个值还在，改了默认表也白改。
+    private static let rawKey = "zaka.raw.stitchHosts.v121"
     private static let westKey = "zaka.west.hosts"
     private static let westPreKey = "zaka.west.prefixes"
 

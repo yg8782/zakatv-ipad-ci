@@ -147,6 +147,12 @@ final class MPVEngine: ObservableObject {
     private var subName: String?
     /// 当前这一部的 id（外挂字幕按片记住，要靠它）
     private var channelID = ""
+    /// 这次 load 属于哪一台（1.10.70 / 121）
+    private var loadedChannelID = ""
+    /// 用户已经换台了（旧流还在收尾）—— 它的 EOF 不许再原地续播。
+    /// 120 日志：换到奧視3台之后，上一台（85.ts）给完自己又「原地续播（第 1 次）」，
+    /// 界面上是新台、底下跑的是旧台，用户当然点不动也看不到新内容。
+    private var staleStream = false
     /// 这一部的番号（在线字幕自动加载用；认不出就是 nil，不瞎搜）
     private var autoCode: String?
     /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
@@ -596,6 +602,8 @@ final class MPVEngine: ObservableObject {
 
     func load(url: String) {
         uiURL = url
+        loadedChannelID = channelID
+        staleStream = false
         // **磁力点播单独给内核更长的等字节时间（1.10.47 / 98）**。
         // 本地 /bt/ 流是边下边读：某一块还没下到时中继会原地重试（不再断连接），
         // 这段时间 socket 上可能十几秒没有新字节。直播用的 20 秒超时会把它判成死连接，
@@ -850,7 +858,13 @@ final class MPVEngine: ObservableObject {
     }
 
     /// 点开某一部时把 id 带进来 —— 「按片记住字幕」靠它。
+    ///
+    /// 换了另一台就把旧流标成 stale（120 日志：换台后旧裸流还在「原地续播」）。
     func setChannelID(_ id: String) {
+        if !loadedChannelID.isEmpty, id != loadedChannelID {
+            staleStream = true
+            eofReloads = 0
+        }
         channelID = id
     }
 
@@ -910,6 +924,7 @@ final class MPVEngine: ObservableObject {
         // 内核停下 = 那条直连上游的 TCP 就没了，账上必须立刻还回去；
         // 不还的话这台源站会被永久当成「有人在播」，探活和清单会一直给它让路。
         releaseDirectHold()
+        staleStream = true
         guard mpv != nil else { return }
         core.async { [weak self] in
             guard let self else { return }
@@ -1119,6 +1134,11 @@ final class MPVEngine: ObservableObject {
         let now = Date()
         // 刚 load 完这 0.45 秒内的结束事件，只能是上一条的收尾
         if now.timeIntervalSince(loadAt) < 0.45 { return }
+        // 已经换台了：这条收尾事件属于上一台，收掉就完事 —— 不许再「原地续播」把它救回来
+        if staleStream {
+            Diag.shared.addThrottled("旧台流已结束（已换台，不再续播）· \(uiURL)", key: "eof.stale", seconds: 3)
+            return
+        }
 
         if now.timeIntervalSince(lastEnd) > 2.5 { endedSeq = 0 }
         lastEnd = now

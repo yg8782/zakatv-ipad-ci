@@ -537,6 +537,9 @@ final class Tunnel {
 
     func forceHost(_ host: String) {
         guard !host.isEmpty else { return }
+        // 台湾成人那批必须内核直连（修没声音，1.10.70 / 121）：站点 zone_routes 里
+        // 还写着 node:…，落地时也会调到这里 —— 一律不生效。
+        if AppConfig.isKernelDirectHost(host) { return }
         hostLock.lock(); forcedHosts.insert(host.lowercased()); persist(); hostLock.unlock()
     }
 
@@ -547,8 +550,67 @@ final class Tunnel {
 
     func isForcedHost(_ host: String?) -> Bool {
         guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        if AppConfig.isKernelDirectHost(h) { return false }
         hostLock.lock(); defer { hostLock.unlock() }
         return forcedHosts.contains(h)
+    }
+
+    // MARK: - 出口锁（1.10.70 / 121）
+
+    /// 正在播的那台主机锁死走的出口，后台预检不许再改判。
+    ///
+    /// **120 真机日志实锤**：05:41:41 进 MissAV 区 → 后台预检开始跑；
+    /// 05:41:45.870 点开 PRED-895 直连出画面 ✔；05:41:46.416 那个后台预检才去试节点；
+    /// 05:41:46.978 预检判「直连不通 → 走节点」，把正在播的这条 c.surrit.com 改判；
+    /// 05:41:54 断流。等于自己的预检把正在播的好线掐了。
+    /// 所以：起播成功（出画面）就把这台主机的出口定死（直连/走节点），
+    /// 有效期 10 分钟或到用户换台；期间预检只记一句提示、**绝不 forceHost/releaseHost**。
+    private var egressLocks: [String: (viaTunnel: Bool, at: Date)] = [:]
+
+    func lockEgress(_ host: String, viaTunnel: Bool) {
+        guard !host.isEmpty else { return }
+        hostLock.lock()
+        egressLocks[host.lowercased()] = (viaTunnel, Date())
+        hostLock.unlock()
+    }
+
+    /// 返回锁定的出口（true=走节点 / false=直连）；没锁或已过期返回 nil
+    func lockedEgress(_ host: String?) -> Bool? {
+        guard let h = host?.lowercased(), !h.isEmpty else { return nil }
+        hostLock.lock(); defer { hostLock.unlock() }
+        guard let e = egressLocks[h] else { return nil }
+        if Date().timeIntervalSince(e.at) > 600 { egressLocks.removeValue(forKey: h); return nil }
+        return e.viaTunnel
+    }
+
+    func unlockEgress(_ host: String) {
+        guard !host.isEmpty else { return }
+        hostLock.lock(); egressLocks.removeValue(forKey: host.lowercased()); hostLock.unlock()
+    }
+
+    func unlockAllEgress() {
+        hostLock.lock(); egressLocks.removeAll(); hostLock.unlock()
+    }
+
+    // MARK: - 预检提示（1.10.70 / 121）
+
+    /// 进区预检只记「这台主机上次直连行不行」的**提示**，不再直接 forceHost / releaseHost。
+    ///
+    /// 120 日志里那个自相矛盾的场景就是这么来的：后台预检还在跑（直连 + 节点各等几秒），
+    /// 用户此时点开已经直连出画面了，预检随后把主机改判成「走节点」，
+    /// 正在播的那条线下一跳就被赶去节点 → 200 但不是清单 → 8 秒断流。
+    /// 现在预检只写这里（内存、不落盘），真开口播一路成功后才由起播成功那一下定死。
+    private var egressHints: [String: Bool] = [:]
+
+    func setEgressHint(_ host: String, viaTunnel: Bool) {
+        guard !host.isEmpty else { return }
+        hostLock.lock(); egressHints[host.lowercased()] = viaTunnel; hostLock.unlock()
+    }
+
+    func egressHint(_ host: String?) -> Bool? {
+        guard let h = host?.lowercased(), !h.isEmpty else { return nil }
+        hostLock.lock(); defer { hostLock.unlock() }
+        return egressHints[h]
     }
 
     func shouldProxy(_ url: String) -> Bool {

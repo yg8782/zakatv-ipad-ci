@@ -84,6 +84,19 @@ final class GwResolver {
         return nil
     }
 
+    /// 缓存里的那条直链放久了就丢掉，点开时现问一次（1.10.70 / 121）。
+    ///
+    /// 120 日志：东森新闻拿「预签」留下的那条起播，4.5 秒没出画面被跳，
+    /// 丢掉重签（现问）后 1.2 秒就出画面了。这种「看着还有 5 小时、其实已经不通」的旧链，
+    /// 点开前先扔了，省得白等一截再跳。
+    func dropStale(_ gw: String, maxAge: TimeInterval = 300) {
+        lock.lock()
+        if let e = cache[gw], Date().timeIntervalSince(e.at) > maxAge {
+            cache[gw] = nil
+        }
+        lock.unlock()
+    }
+
     /// googlevideo 直链里的 `/expire/<unix 秒>`：过了这个点再拉必然 403/404。
     /// 只认这个明确字段；面板 token、社区 HLS 的 query 一律不判，免得误伤正常源。
     static func linkRemaining(_ url: String) -> TimeInterval? {

@@ -2066,6 +2066,35 @@ final class PlaylistRelay {
         return t.contains("#EXTM3U") || t.contains("#EXTINF")
     }
 
+    /// 一份取数结果的一句话摘要（给日志用）：多少字节 + 有没有 #EXTM3U。
+    ///
+    /// 120 日志里「预检通过 · 80575 字节」两秒后又来一句「直连和节点都没取到（直连 HTTP 200 / 节点 HTTP 200）」
+    /// —— 两个 200 却不说拿到的是什么，看日志的人根本分不清是空包、HTML 提示页还是清单。
+    private func missavBrief(_ r: FetchResult) -> String {
+        if r.status == 0 { return "连不上（\(r.error ?? "超时")）" }
+        let t = Self.decodeText(r.body) ?? ""
+        let has = t.contains("#EXTM3U") || t.contains("#EXTINF")
+        return "HTTP \(r.status) · \(r.body.count) 字节 · \(has ? "含 #EXTM3U" : "无 #EXTM3U")"
+    }
+
+    /// 记下「这台主机最近一次真取到东西走的是哪条路」（起播成功那一下拿它定出口锁）
+    private var goodEgress: [String: (viaTunnel: Bool, at: Date)] = [:]
+
+    private func noteGoodEgress(_ host: String, viaTunnel: Bool) {
+        guard !host.isEmpty else { return }
+        lock.lock()
+        goodEgress[host.lowercased()] = (viaTunnel, Date())
+        lock.unlock()
+    }
+
+    /// 最近 60 秒内从这台主机取到过清单/分片，当时走的是直连还是节点（nil = 没记录）
+    func lastGoodViaTunnel(_ host: String?) -> Bool? {
+        guard let h = host?.lowercased(), !h.isEmpty else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        guard let e = goodEgress[h], Date().timeIntervalSince(e.at) < 60 else { return nil }
+        return e.viaTunnel
+    }
+
     private func fetchMissav(_ u: URL, direct: Double = 3.0, viaTunnel: Double = 8.0,
                              range: String? = nil, retryDirect: Bool = false,
                              playlist: Bool = true) -> FetchResult {
@@ -2080,32 +2109,51 @@ final class PlaylistRelay {
         }
         let host = u.host ?? ""
         let tunnelUp = Tunnel.shared.port != 0 && Tunnel.shared.proxiedSession != nil
-        let forced = !host.isEmpty && Tunnel.shared.isForcedHost(host)
-        if forced, tunnelUp, !retryDirect {
+
+        // **出口锁（1.10.70 / 121）**：起播成功后这台主机的出口已经定死，这里只照它走，
+        // 不探、不改判。120 真机日志：后台预检把正在播的直连好线改判成走节点 → 3 秒后断流。
+        if tunnelUp, let locked = Tunnel.shared.lockedEgress(host) {
+            let r = fetch(u, using: build(locked ? viaTunnel : direct))
+            if missavAccept(r, playlist: playlist) {
+                noteGoodEgress(host, viaTunnel: locked)
+                return r
+            }
+            if playlist {
+                Diag.shared.addThrottled("MissAV 清单没取到（锁定\(locked ? "走节点" : "直连") · \(missavBrief(r))）· \(host)",
+                                         key: "mav.lockfail.\(host)", seconds: 20)
+            }
+            return r
+        }
+
+        // 没锁（没在播 / 换台了）：先按预检提示走；没提示就走直连优先（用户要的不挂代理也能播）
+        let hint = Tunnel.shared.egressHint(host)
+        if hint == true, tunnelUp, !retryDirect {
             let via = fetch(u, using: build(viaTunnel))
-            if missavAccept(via, playlist: playlist) { return via }
-            // 走节点也没拿到：别把这条钉在「走节点」上，退回直连再试一次
-            Tunnel.shared.releaseHost(host)
+            if missavAccept(via, playlist: playlist) {
+                noteGoodEgress(host, viaTunnel: true)
+                return via
+            }
         }
         let directRes = fetch(u, using: build(direct))
         if missavAccept(directRes, playlist: playlist) {
-            if forced {
-                Tunnel.shared.releaseHost(host)
+            noteGoodEgress(host, viaTunnel: false)
+            if hint == true {
+                Tunnel.shared.setEgressHint(host, viaTunnel: false)
                 Diag.shared.addThrottled("MissAV 片源直连通了 → 改回直连 · \(host)",
                                          key: "mav.direct.ok.\(host)", seconds: 300)
             }
             return directRes
         }
         guard !host.isEmpty, tunnelUp else { return directRes }
-        if !forced { Tunnel.shared.forceHost(host) }
         let viaRes = fetch(u, using: build(viaTunnel))
         if missavAccept(viaRes, playlist: playlist) {
-            Diag.shared.addThrottled("MissAV 片源直连不通（\(directRes.error ?? "HTTP \(directRes.status)")）→ 走节点取到 · \(host)",
+            Tunnel.shared.setEgressHint(host, viaTunnel: true)
+            noteGoodEgress(host, viaTunnel: true)
+            Diag.shared.addThrottled("MissAV 片源直连不通（\(missavBrief(directRes))）→ 走节点取到 · \(host)",
                                      key: "mav.node.\(host)", seconds: 300)
             return viaRes
         }
-        if !forced { Tunnel.shared.releaseHost(host) }
-        Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(directRes.error ?? "HTTP \(directRes.status)") / 节点 \(viaRes.error ?? "HTTP \(viaRes.status)")）· \(host)",
+        Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(missavBrief(directRes)) / 节点 \(missavBrief(viaRes))）· \(host)",
                                  key: "mav.bothfail.\(host)", seconds: 60)
         return directRes
     }
@@ -2116,14 +2164,22 @@ final class PlaylistRelay {
     /// 不通才把主机记成走节点，之后点开第一部就是通的。
     func prewarmMissav(_ urlString: String) {
         guard let u = URL(string: urlString) else { return }
-        let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0, retryDirect: true)
+        let host = u.host ?? ""
+        // 正在播（出口已锁）时预检一律跳过：预检只该在「还没人用这条线」时给个提示，
+        // 用户已经点开且在播了，它再去判一次就是捣乱（见 Tunnel.egressHint 注释）。
+        if Tunnel.shared.lockedEgress(host) != nil {
+            Diag.shared.addThrottled("MissAV 预检跳过（正在播，出口已锁）· \(host)",
+                                     key: "mav.prewarm.skip", seconds: 600)
+            return
+        }
+        let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0)
         guard missavAccept(got) else {
-            Diag.shared.addThrottled("MissAV 片源预检没通过（\(got.error ?? "HTTP \(got.status)") / \(got.body.count) 字节）· \(u.host ?? "")",
+            Diag.shared.addThrottled("MissAV 片源预检没通过（\(missavBrief(got))）· \(host)",
                                      key: "mav.prewarm.fail", seconds: 300)
             return
         }
-        let via = (u.host.map { Tunnel.shared.isForcedHost($0) } ?? false) ? "走节点" : "直连"
-        Diag.shared.addThrottled("MissAV 片源预检通过 · \(u.host ?? "") · \(via) · \(got.body.count) 字节",
+        let via = (Tunnel.shared.lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
+        Diag.shared.addThrottled("MissAV 片源预检通过 · \(host) · \(via) · \(missavBrief(got))（只作提示，不改判出口）",
                                  key: "mav.prewarm", seconds: 300)
     }
 

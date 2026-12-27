@@ -68,6 +68,12 @@ final class LiveStore: ObservableObject {
     @Published var playlistIsRemote: Bool = false
     @Published var sourceCount = 0
 
+    /// **新片自动更新（1.10.70 / 121）**
+    /// 本机从 115 扫出来的新片（区 id → 条目）。每天自动扫一次，区里「新片更新」按钮手动也能扫。
+    @Published var autoNew: [String: [ChannelDTO]] = [:]
+    @Published var newScanTip: String = ""
+    @Published var newScanning: Bool = false
+
     /// **点播片区的排序（1.10.64 / 115）**
     ///
     /// 用户原话：missav 那个区要「最近更新 / 发行日期」两个排序，手点就能切。
@@ -154,6 +160,9 @@ final class LiveStore: ObservableObject {
         let f = Fast.shared.counts
         Diag.shared.add("清单 v\(playlist.version) · \(playlist.groups.count) 个分组 · \(channels.count) 个台")
         Diag.shared.add("源记忆：能播 \(f.ok) 台 / 不通 \(f.bad) 条")
+        autoNew = AutoUpdate.loadAll()
+        let autoN = autoNew.values.reduce(0) { $0 + $1.count }
+        if autoN > 0 { Diag.shared.add("本机新片更新：已并入 \(autoN) 部（115 各区）") }
 
         Task { @MainActor in
             AppConfig.refresh()
@@ -161,6 +170,7 @@ final class LiveStore: ObservableObject {
             if let g = self.playlist.groups.first(where: { $0.id == self.groupId }) {
                 self.preheat(g)
             }
+            self.autoNewPicksIfDue()
         }
     }
 
@@ -189,12 +199,75 @@ final class LiveStore: ObservableObject {
         channelSort = .recent
     }
 
+    /// 新片更新（115 各区，1.10.70 / 121）：区里按钮手动触发 / 每天自动一次。
+    func scanNewPicks(zone: String, manual: Bool = false, done: (() -> Void)? = nil) {
+        guard !newScanning, AutoUpdate.zoneFolders[zone] != nil else { done?(); return }
+        newScanning = true
+        newScanTip = "正在扫 115 网盘新片…"
+        var ex = Set<String>()
+        for g in groups where g.id == zone {
+            for c in g.channels {
+                for s in c.sources {
+                    if let u = s.url, u.hasPrefix("c115:") { ex.insert(String(u.dropFirst(5))) }
+                }
+            }
+        }
+        AutoUpdate.scan(zone: zone, existing: ex) { [weak self] n in
+            guard let self else { done?(); return }
+            self.autoNew = AutoUpdate.loadAll()
+            self.newScanning = false
+            self.newScanTip = n > 0 ? "新片更新：\(n) 部新片已并入" : "115 盘里没有新片（已是最新）"
+            Diag.shared.add("新片更新 · \(zone) · 新片 \(n) 部")
+            done?()
+            if manual || n > 0 {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)
+                    if self.newScanTip.hasPrefix("新片更新") || self.newScanTip.hasPrefix("115 盘") {
+                        self.newScanTip = ""
+                    }
+                }
+            }
+        }
+    }
+
+    /// 每天自动扫一次（App 启动后超过 24 小时就扫；一个区扫完再下一个，别把 115 接口打太密）
+    private func autoNewPicksIfDue() {
+        let d = UserDefaults.standard
+        if let t = d.object(forKey: AutoUpdate.lastRunKey) as? Date,
+           Date().timeIntervalSince(t) < 24 * 3600 { return }
+        d.set(Date(), forKey: AutoUpdate.lastRunKey)
+        let zones = Array(AutoUpdate.zoneFolders.keys).sorted()
+        Task { @MainActor in
+            for z in zones {
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                    self.scanNewPicks(zone: z) { c.resume() }
+                }
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+            }
+        }
+    }
+
     var visibleChannels: [ChannelDTO] {
         var base: [ChannelDTO]
         if groupId == "__fav" {
             base = channels.filter { favorites.contains($0.id) }
         } else {
             base = currentGroup?.channels ?? []
+            // **本机新片（115 各区，1.10.70 / 121）**：自动扫到 / 按钮扫到的先摆最前。
+            // 已经进了线上清单的（同一个 pickcode）不再重复摆一条。
+            if let extra = autoNew[groupId], !extra.isEmpty {
+                var have = Set<String>()
+                for c in base {
+                    for s in c.sources {
+                        if let u = s.url, u.hasPrefix("c115:") { have.insert(String(u.dropFirst(5))) }
+                    }
+                }
+                let add = extra.filter { c in
+                    guard let u = c.sources.first?.url, u.hasPrefix("c115:") else { return false }
+                    return !have.contains(String(u.dropFirst(5)))
+                }
+                if !add.isEmpty { base = add + base }
+            }
         }
         // 清单里一条源都没有、也没有网关入口的台：默认不列出来。
         // 这类台点开只能等一个「暂无可用源」，不如让它不出现，用户点到的每一个都能播。
@@ -591,6 +664,8 @@ final class LiveStore: ObservableObject {
         }
         switching = false
         gwDropped = false
+        // 换台 = 上一次「起播成功锁死的出口」作废（1.10.70 / 121），按新这台重新来
+        Tunnel.shared.unlockAllEgress()
         playGen += 1
         let gen = playGen
         playTask?.cancel()
@@ -689,7 +764,12 @@ final class LiveStore: ObservableObject {
         // 外挂字幕按片记住，靠这个 id 取
         engine.setChannelID(ch.id)
         // 在线字幕自动加载：番号优先从片名认（`ssis-992 4K60fps` / `PRED-895 …`），认不出再看 id
-        engine.setAutoCode(SubtitleKit.guessCode(ch.name) ?? SubtitleKit.guessCode(ch.id))
+        // **1.10.70 / 121：只给点播片搜**。直播台的 id（ad_88 / tw_cti / yt_tvbs）也会
+        // 匹配到「字母+数字」的番号样式，120 日志里点十几台直播台就白打了十几枪字幕站，
+        // 那站按 IP 记罚，封一次一天 —— 真要点播片时反倒搜不了。
+        engine.setAutoCode(ch.isVod
+                           ? (SubtitleKit.guessCode(ch.name) ?? SubtitleKit.guessCode(ch.id))
+                           : nil)
         var urls: [String] = []
         var seen = Set<String>()
         // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，
@@ -1165,6 +1245,12 @@ final class LiveStore: ObservableObject {
                     // **1.10.68 / 119 提到 18 秒**：119 的 fetchMissav 是「直连 3 秒 → 不通立刻走节点 8 秒」
                     // 才拿到清单，11 秒过去了，14 秒只剩 3 秒给内核建连接 + 解第一片 TS，太紧。
                     budget = attempt == 1 ? 18.0 : 12.0
+                } else if ch.gw.map({ GwResolver.isYouTube($0) }) ?? false {
+                    // **YouTube 直播（googlevideo）4.5 秒太紧（1.10.70 / 121）**
+                    // 120 日志：东森新闻第 1 条（预签的直链）4.5 秒没出画就被判超时跳走，
+                    // 丢掉重签后 1.2 秒就出画面 —— 白等的那 4 秒是预算给短了。
+                    // 走节点 + 现签的地址，首帧 3~6 秒是常态；死链仍会被内核报错 1 秒跳走。
+                    budget = attempt == 1 ? 9.0 : 6.0
                 } else if Net.isDynamic(url) {
                     // 网关转发源（live.php?id=&s=）实测首帧 3.5~21 秒，普遍 5~9 秒才出画面。
                     // 以前给 10 秒，边界上那些 9.6~10.4 秒的台每回都被判超时跳走 ——
@@ -1200,6 +1286,7 @@ final class LiveStore: ObservableObject {
                 playingURL = url
                 status = "播放中 · 第 \(pos)/\(sourceCount) 条"
                 Diag.shared.add("\(ch.name)：出画面 ✔（第 \(pos)/\(sourceCount) 条）")
+                lockStreamEgress(url)
                 let st = await monitor(gen)
                 if gen != playGen { return }
                 if st == .alive { return }
@@ -1271,6 +1358,7 @@ final class LiveStore: ObservableObject {
                     Fast.shared.remember(ch.id, fresh)
                     status = "播放中 · 网关当前地址"
                     Diag.shared.add("\(ch.name)：出画面 ✔（网关新地址）")
+                    lockStreamEgress(fresh)
                     let st = await monitor(gen)
                     if gen != playGen { return }
                     if st == .alive { return }
@@ -1424,6 +1512,20 @@ final class LiveStore: ObservableObject {
         case choppy
     }
 
+    /// 起播成功 → 把这台主机的出口定死（1.10.70 / 121）。
+    ///
+    /// 120 真机日志：点开 PRED-895 直连出画面 ✔，两秒后后台预检判「直连不通 → 走节点」
+    /// 把这条正在播的线改判，8 秒后断流。起播成功就是最硬的证据：
+    /// 走的是哪条路（直连 / 节点）当场锁死，并把结论写进主机表，后面预检只提示不改判。
+    private func lockStreamEgress(_ url: String) {
+        guard let h = URL(string: url)?.host, AppConfig.isMissavCDN(h) else { return }
+        let via = PlaylistRelay.shared.lastGoodViaTunnel(h) ?? Tunnel.shared.isForcedHost(h)
+        Tunnel.shared.lockEgress(h, viaTunnel: via)
+        if via { Tunnel.shared.forceHost(h) } else { Tunnel.shared.releaseHost(h) }
+        Diag.shared.addThrottled("MissAV 出口已锁 · \(h) · \(via ? "走节点" : "直连")（播放期间预检不再改判）",
+                                 key: "mav.lock.\(h)", seconds: 120)
+    }
+
     private func monitor(_ gen: Int) async -> LiveState {
         var blank = 0.0
         var bufferedWait = 0.0
@@ -1539,7 +1641,19 @@ final class LiveStore: ObservableObject {
                 // 播放优先 / 上游退避把刷新压掉时，这个数一直在涨，但上游可能好好的 ——
                 // 拿它判死就是「我们在省面板配额」变成「源死了」，越省越黑。
                 let suppress = rl.refreshSuppressed(12)
-                let upstreamGone = (stale >= 8 && !suppress) || idleNow >= 8
+                // **1.10.70 / 121：中继统计只对「真走中继的直播流」管用。**
+                //
+                // 120 真机日志（MissAV 点播 PRED-895）：
+                //   05:41:54.058 播放位置 8 秒没动 → 判定断流
+                //     （中继 ∞ 秒前还在收上游数据 · 上游清单 ∞ 秒没出新片 · 期间没续接）
+                // 两个 ∞ = 这两个字段从来没被写过（云盘点播走的是另一条通道，不写它们），
+                // 拿 ∞ 当证据，8 秒就宣布断流 —— 片子刚要续数据就被自己掐了。
+                // 所以：云盘点播（115 / MissAV）和内核直连的流（台湾成人裸流那批）
+                // 一律**不看中继统计**，只按内核自己的状态判（缓冲中已给 25 秒，没缓冲 20 秒不动才断）。
+                let viaRelay = rl.routesThroughRelay(playingURL)
+                let cloudVod = Self.isRelayHeavy(playingURL)
+                let useRelayStats = viaRelay && !cloudVod
+                let upstreamGone = useRelayStats && ((stale >= 8 && !suppress) || idleNow >= 8)
                 let dropAt: TimeInterval = upstreamGone ? 8 : 20
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {
@@ -1551,10 +1665,17 @@ final class LiveStore: ObservableObject {
                         let idle = idleNow
                         let idleTxt = idle.isFinite ? String(format: "%.1f", idle) : "∞"
                         let staleTxt = stale.isFinite ? String(format: "%.1f", stale) : "∞"
+                        let detail: String
+                        if useRelayStats {
+                            detail = "中继 \(idleTxt) 秒前还在收上游数据"
+                                + " · 上游清单 \(staleTxt) 秒没出新片"
+                                + (rl.recentlySeamed(30) ? " · 期间续接过" : " · 期间没续接")
+                        } else {
+                            detail = (cloudVod ? "云盘点播（不看中继统计）" : "内核直连（不走中继）")
+                                + " · 内核缓冲到 \(String(format: "%.0f", engine.bufferedTo)) 秒"
+                        }
                         Diag.shared.add("播放位置 \(Int(stuck)) 秒没动 → 判定断流"
-                                        + "（中继 \(idleTxt) 秒前还在收上游数据"
-                                        + " · 上游清单 \(staleTxt) 秒没出新片"
-                                        + (rl.recentlySeamed(30) ? " · 期间续接过" : " · 期间没续接")
+                                        + "（\(detail)"
                                         + " · 帧率 \(String(format: "%.1f", engine.vfFps))"
                                         + " · \(engine.buffering ? "在缓冲" : "没缓冲")）")
                         return .dropped
@@ -1752,6 +1873,10 @@ final class LiveStore: ObservableObject {
         //   拿到的就是此刻有效的直链；真解析不到才退回清单直链（且过期的那条已被跳过）。
         if let gw = ch.gw, !gw.isEmpty {
             if GwResolver.isYouTube(gw) {
+                // **1.10.70 / 121：预签/上一轮留下的直链超过 5 分钟就当没有，现问一次。**
+                // 120 日志：东森新闻拿预签的那条起播，4.5 秒没出画；丢掉重签后 1.2 秒就出画面。
+                // 这种「手里那条看着还能用、其实已经不通」的旧链，点开前先丢掉，别白等。
+                GwResolver.shared.dropStale(gw, maxAge: 300)
                 // **YouTube 台：签之前先确认这条不是「收尾清单」（2026-12-25）**
                 // 清单里那条直链过期后，接口仍可能给一份带 ENDLIST 的旧场次：
                 // 探活 200、首帧也出，播完那几片就定住 —— 用户自检里

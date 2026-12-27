@@ -16,6 +16,13 @@ struct SrcDTO: Codable {
     /// 起播前必须先花 1.2 秒探一下，不能当成实测源直接开——
     /// 否则它连不上时用户要盯着一整个首帧预算的黑屏（成人区松视4台/彩虹R台就是这种）。
     var probe: Bool?
+
+    init() {}
+    init(url: String?, label: String? = nil, verified: Bool? = nil) {
+        self.url = url
+        self.label = label
+        self.verified = verified
+    }
 }
 
 struct ChannelDTO: Codable, Identifiable, Hashable {
@@ -38,6 +45,23 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     /// 本地字幕文件名（`bundle:` 不带前缀，直接写 `xxx.vtt`）。
     /// 字幕已经打进安装包，播放时从包里读，不走网络 —— 点开就有，不用等。
     var sub: String?
+
+    /// 这一条是「点播片」还是「直播台」（1.10.70 / 121）。
+    ///
+    /// 用来挡「直播台也去在线字幕站按番号搜字幕」：120 的真机日志里
+    /// 松视1台 / 香蕉台 HD / 松视3台 点开都在搜字幕（`ad_88` 被当成番号），
+    /// 一连点了十几台，等于拿用户 IP 对字幕站打十几枪 —— 字幕站按 IP 记罚，
+    /// 等真要看点播片时反而被封。
+    /// 判据：带收录序/发行日期（点播区才有）、或 MissAV 的 `mav_` id、
+    /// 或带 `c115:` / `vmg:`（115 云盘 / 磁力）源 —— 直播台都不占。
+    var isVod: Bool {
+        if released != nil || added != nil { return true }
+        if id.hasPrefix("mav_") { return true }
+        return sources.contains { s in
+            let u = s.url ?? ""
+            return u.hasPrefix("c115:") || u.hasPrefix("vmg:")
+        }
+    }
 
     init() {}
     init(id: String, name: String, gw: String? = nil, group: String? = nil,
