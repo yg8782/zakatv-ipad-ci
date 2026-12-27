@@ -878,6 +878,24 @@ final class PlaylistRelay {
             serveRaw(fd, id: rid)
             return
         }
+        // 115 云盘点播分片：`/sgc/<清单 id>/<片号>`（片号 → 真实地址在 segURL 里）
+        if path.hasPrefix("/sgc/") {
+            let rest = String(path.dropFirst(5)).split(separator: "?").first.map(String.init) ?? ""
+            let bits = rest.split(separator: "/")
+            guard bits.count == 2, let n = Int(bits[1]) else {
+                reply(fd, 404, "text/plain", Data("bad cloud seg".utf8))
+                return
+            }
+            lock.lock()
+            let target = segURL[String(bits[0])]?[n]
+            lock.unlock()
+            guard let s = target, let cu = URL(string: s) else {
+                reply(fd, 404, "text/plain", Data("cloud seg gone".utf8))
+                return
+            }
+            serveCloudFile(fd, url: cu, req: req)
+            return
+        }
         // 分片走 /sg/<id>/<源站序号>；清单还是 /pl/<id>
         if path.hasPrefix("/sg/") {
             let rest = String(path.dropFirst(4)).split(separator: "?").first.map(String.init) ?? ""
@@ -1838,33 +1856,52 @@ final class PlaylistRelay {
         reply(fd, 502, "text/plain", Data("cloud empty playlist".utf8))
     }
 
-    /// 把一份 115 媒体清单重写后交给内核；重写后一条地址都没有就原样交（地址仍套中继），
-    /// 绝不把空清单塞给内核（那就是黑屏）。
-    @discardableResult
+    /// 把一份 115 媒体清单（点播全片表）交给内核。
+    ///
+    /// **不能走 `rewrite`（2026-12-27 实测）**：那套是给直播做的滑动窗口 ——
+    /// 会把 `#EXT-X-ENDLIST` 删掉、把 132~984 片裁成「最后 8 片」，
+    /// 点开就从片尾开始播，想拖进度也没片（115 的转码清单是完整点播表，不是直播）。
+    /// 这里整份原样保留（分片表、时长、ENDLIST 一个不动），只把每条地址换成本机的
+    /// `/sgc/<清单id>/<片号>`，片号 → 真实地址存在 segURL 里，由中继带登录态代取。
     private func finishCloudPlaylist(_ fd: Int32, text: String, base: URL, id: String) -> Bool {
-        let fixed = rewrite(text, base: base, id: id)
-        var payloadText = fixed
-        var n = Self.mediaLineCount(fixed)
-        if n == 0 {
-            let relay = self
-            payloadText = Self.rewrapPlain(text, base: base) { relay.wrap($0) }
-            n = Self.mediaLineCount(payloadText)
-            Diag.shared.addThrottled("115 媒体清单重写后是空的 · 原样交内核（\(text.count) 字节 / \(n) 条地址）",
-                                     key: "relay.c115raw.\(id)", seconds: 20)
+        var out: [String] = []
+        var map: [Int: String] = [:]
+        var n = 0
+        var keptDur = 0
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = String(raw)
+            if line.hasSuffix("\r") { line.removeLast() }
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { continue }
+            if t.hasPrefix("#") {
+                if t.hasPrefix("#EXTINF") { keptDur += 1 }
+                out.append(line)
+                continue
+            }
+            guard let abs = absolute(t, base: base) else { continue }
+            n += 1
+            map[n] = abs
+            out.append("http://127.0.0.1:\(port)/sgc/\(id)/\(n)")
         }
         guard n > 0 else {
             markFailId(id)
-            Diag.shared.addThrottled("115 媒体清单一条地址都没有 · 判这条不通", key: "relay.c115none.\(id)", seconds: 15)
-            reply(fd, 502, "text/plain", Data("cloud playlist rewrite empty".utf8))
+            Diag.shared.addThrottled("115 媒体清单里一条分片地址都没有 · 判这条不通",
+                                     key: "relay.c115none.\(id)", seconds: 15)
+            reply(fd, 502, "text/plain", Data("cloud playlist no segments".utf8))
             return true
         }
+        var payloadText = out.joined(separator: "\n") + "\n"
+        if !payloadText.hasPrefix("#EXTM3U") { payloadText = "#EXTM3U\n" + payloadText }
         let payload = Data(payloadText.utf8)
         lock.lock()
+        segURL[id] = map
         cache[id] = CacheEntry(at: Date(), body: payload,
                                type: "application/vnd.apple.mpegurl", status: 200, redirect: nil)
         lock.unlock()
         clearFailId(id)
-        Diag.shared.addThrottled("115 清单就绪 · \(payload.count) 字节 · \(n) 条地址 · \(Prefs.cloud4K ? "4K" : "1080P")",
+        // 点播清单唯一的健康判据：分片地址数 ≥ #EXTINF 数（一一对应才说明整表都拿到了）
+        let rate = keptDur > 0 ? "\(n)/\(keptDur)" : "\(n)"
+        Diag.shared.addThrottled("115 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate) · \(Prefs.cloud4K ? "4K" : "1080P")",
                                  key: "relay.c115ok2.\(id)", seconds: 20)
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
         return true
@@ -1885,30 +1922,6 @@ final class PlaylistRelay {
             return t
         }
         return nil
-    }
-
-    private static func mediaLineCount(_ text: String) -> Int {
-        text.components(separatedBy: "\n").reduce(0) { acc, line in
-            let t = line.trimmingCharacters(in: .whitespaces)
-            return (t.isEmpty || t.hasPrefix("#")) ? acc : acc + 1
-        }
-    }
-
-    /// 逐行把地址套上中继（# 行原样），用于「重写失败兜底」那一条
-    private static func rewrapPlain(_ text: String, base: URL, wrap: (String) -> String) -> String {
-        var out: [String] = []
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = String(raw)
-            if line.hasSuffix("\r") { line.removeLast() }
-            let t = line.trimmingCharacters(in: .whitespaces)
-            if t.isEmpty || t.hasPrefix("#") { out.append(line); continue }
-            if let abs = URL(string: t, relativeTo: base)?.absoluteURL.absoluteString {
-                out.append(wrap(abs))
-            } else {
-                out.append(line)
-            }
-        }
-        return out.joined(separator: "\n")
     }
 
     /// 115 原档整片：带登录态、按 Range 边收边发。内核看到的是一条本机 http 流，拖进度照 Range 走。
@@ -1946,6 +1959,7 @@ final class PlaylistRelay {
         private let mtx = NSLock()
         private var _failed = false
         private var _sent = 0
+        private var lastNote = Date.distantPast
         var failed: Bool { mtx.lock(); defer { mtx.unlock() }; return _failed }
         var sent: Int { mtx.lock(); defer { mtx.unlock() }; return _sent }
         private(set) var status = 0
@@ -1956,12 +1970,21 @@ final class PlaylistRelay {
         func urlSession(_ s: URLSession, dataTask: URLSessionDataTask,
                         didReceive response: URLResponse,
                         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-            guard let h = response as? HTTPURLResponse, (200..<300).contains(h.statusCode) else {
+            guard let h = response as? HTTPURLResponse else {
                 mtx.lock(); _failed = true; mtx.unlock()
                 completionHandler(.cancel)
                 return
             }
             status = h.statusCode
+            guard (200..<300).contains(h.statusCode) else {
+                // 上游不给（实测 115 原档 mp4 对带 Cookie / 只带 UA / 什么都不带一律 403）：
+                // 明确回一条 502 给内核，让它当场判这条候选不通、立刻跳下一条，不用干等超时。
+                let msg = "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                _ = PlaylistRelay.sendAllBytes(fd, Data(msg.utf8))
+                mtx.lock(); _failed = true; mtx.unlock()
+                completionHandler(.cancel)
+                return
+            }
             var head = "HTTP/1.1 \(h.statusCode) \(h.statusCode == 206 ? "Partial Content" : "OK")\r\n"
             let ct = h.value(forHTTPHeaderField: "Content-Type") ?? "video/mp4"
             head += "Content-Type: \(ct)\r\n"
@@ -1979,7 +2002,14 @@ final class PlaylistRelay {
         func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
             if failed { return }
             if PlaylistRelay.sendAllBytes(fd, data) {
-                mtx.lock(); _sent += data.count; mtx.unlock()
+                mtx.lock()
+                _sent += data.count
+                let now = Date()
+                let needNote = now.timeIntervalSince(lastNote) > 0.3
+                if needNote { lastNote = now }
+                mtx.unlock()
+                // 让「这台在送字节」的账跟着真实流量走（首帧预算靠它决定要不要多等一会儿）
+                if needNote { PlaylistRelay.shared.noteRawBytes() }
             } else {
                 // 内核换台/关连接了，别再往这条死连接上灌
                 mtx.lock(); _failed = true; mtx.unlock()
