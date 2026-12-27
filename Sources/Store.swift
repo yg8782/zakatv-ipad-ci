@@ -367,6 +367,12 @@ final class LiveStore: ObservableObject {
         // 片源清单本身是 HTTPS 直连，起播本来就快，这里直接不预热。
         if g.id.hasPrefix("missav") {
             Diag.shared.add("进 MissAV 区 · \(g.channels.count) 部 · 不整区探活（免得把片源 CDN 打成限流）")
+            // 顺手把这台片源 CDN 的走法定下来（直连 / 走节点），省掉第一片点开先白等一轮超时
+            if let first = g.channels.lazy.compactMap({ ch in
+                ch.sources.compactMap { $0.url }.first(where: { AppConfig.isMissavCDN(URL(string: $0)?.host ?? "") })
+            }).first {
+                Task.detached(priority: .utility) { PlaylistRelay.shared.prewarmMissav(first) }
+            }
             return
         }
         let chans = g.channels
@@ -758,6 +764,17 @@ final class LiveStore: ObservableObject {
                 // 而紧接着中继去取 master 就空手回来了。
                 // 115 这条链路该验的是「带 Cookie 能不能取到档位」，不是这一层。
                 if C115.isCloudHost(u) { continue }
+                // **MissAV 片源（c.surrit.com / d.surrit.com）同样不探活 —— 1.10.66 / 117。**
+                //
+                // 真机 116 日志 21:12:42：刚点开 PRED-895 就是
+                // 「源站在限流（403）· c.surrit.com · 暂停探测」+「探 2 条 → 0 条有数据」
+                // → 两条候选全被排到「慢待试」，接着 1080p 5 秒超时、720p 15 秒超时，全灭。
+                //
+                // 原因和 115 一样：这台 CDN 只认 `Referer: missav.ws/` + 浏览器 UA，
+                // 探活发的是 `ZakaTV-iPad/1.0`、一个 Referer 都没有 → **必然 403**。
+                // 探活拿不到任何结论，却把 c.surrit.com 塞进 HostGate 惩罚名单，
+                // 随后中继真去取清单/分片也被拖住 —— 等于自己把能播的线掐了。
+                if AppConfig.isMissavCDN(URL(string: u)?.host ?? "") { continue }
                 let h = URL(string: u)?.host ?? u
                 if perHost[h, default: 0] >= 2 { continue }
                 perHost[h, default: 0] += 1
@@ -1112,6 +1129,20 @@ final class LiveStore: ObservableObject {
                     let viaNode = URL(string: url)?.host.map { Tunnel.shared.isForcedHost($0) } ?? false
                     budget = viaNode ? (attempt == 1 ? 20.0 : 14.0)
                                      : (attempt == 1 ? 14.0 : 10.0)
+                } else if Self.isRelayHeavy(url) {
+                    // **115 云盘 / MissAV 片源：这两种绝对不能用 4.5 秒预算（1.10.66 / 117）。**
+                    //
+                    // 真机 116 日志 21:16 那次就是这么白丢一条好线的：
+                    //   21:16:00.863 起播 115 master
+                    //   21:16:04.532 115 子清单取回 200 · 44232 字节（此刻才把清单交到内核手里）
+                    //   21:16:05.648 第 1 条没出画面（超时）→ 跳磁力
+                    // 中继要先 master → 挑档 → 取子清单（- 首片实检）才凑得出一份点播表，
+                    // 3.7 秒过去了，4.5 秒预算只剩 0.8 秒给内核建连接 + 解第一片 TS —— 必死。
+                    // 这两家又不像死源那样立刻有结论，人家是真能播，只是要等中继把清单拼出来。
+                    //
+                    // 给 14 秒并不意味着要干等 14 秒：中继判这条不通时会 markFailId()，
+                    // waitFirstFrame 据此立刻跳下一条（20 秒内有效），所以死源照样 1 秒跳走。
+                    budget = attempt == 1 ? 14.0 : 10.0
                 } else if Net.isDynamic(url) {
                     // 网关转发源（live.php?id=&s=）实测首帧 3.5~21 秒，普遍 5~9 秒才出画面。
                     // 以前给 10 秒，边界上那些 9.6~10.4 秒的台每回都被判超时跳走 ——
@@ -1259,6 +1290,17 @@ final class LiveStore: ObservableObject {
 
     /// 等第一帧。head 探活与起播并行：源站真死了不用等满预算。
     /// 临时性失败（源站这会儿不给）：这类不写进 25 分钟黑名单，只跳下一条。
+    /// 这条地址是不是「要中继先把清单拼出来」才交得给内核的那两种片源。
+    ///
+    /// 115：master → 挑档 → 子清单（CR/LF 双换行）→ 首片 64KB 实检，全在中继里走。
+    /// MissAV：master → 挑档 → 带 Referer 取子清单，直连不通还要换节点再来一遍。
+    /// 这两家的首帧预算必须单独算，用普通 HLS 的 4.5 秒等于白杀（见上面 budget 那段注释）。
+    private static func isRelayHeavy(_ url: String) -> Bool {
+        if C115.isCloudHost(url) { return true }
+        if let h = URL(string: url)?.host, AppConfig.isMissavCDN(h) { return true }
+        return false
+    }
+
     private static func transientFailure(_ text: String) -> Bool {
         let t = text.lowercased()
         if t.isEmpty { return false }

@@ -1048,7 +1048,17 @@ final class PlaylistRelay {
         // 国内运营商对 80 干扰极重，CF 边缘直接回 502（用户日志里整区 502 就是它）；
         // 同一条地址换 443 走 TLS 就 302 正常。记下来之后该主机所有台直接 443 起播。
         var res: FetchResult
-        if let token = Self.memoGet(u), let mem = Self.memoParse(token),
+        if let h = u.host, AppConfig.isMissavCDN(h) {
+            // **MissAV 片源有自己一套取数，不走下面那套欧美源阶梯（1.10.66 / 117）。**
+            //
+            // 下面那套是给「源站活着、只是被运营商/Cloudflare 拧了一把」准备的：
+            // 换协议 → 换端口 → 换 CF 入口 → 换节点，一层层加时间是按 9 秒起算的。
+            // 而 MissAV 的 CDN 是「要么这里连不上（要节点）、要么带 Referer 就通」，
+            // 套那一套的结果就是：连不上 → 8 秒超时 → 换协议 8 秒 → 换端口 6 秒……
+            // 内核 4~5 秒早就判死跳线了。真机 21:12 那两条「1080p 5 秒 / 720p 15 秒」就是它。
+            // 现在：直连只等 2 秒，不通立刻换节点并记住这台主机，后面一律走节点。
+            res = fetchMissav(u)
+        } else if let token = Self.memoGet(u), let mem = Self.memoParse(token),
            let preferred = Self.variant(u, scheme: mem.scheme, port: mem.port) {
             res = fetch(preferred, using: nil)
             if !(200..<400).contains(res.status) || res.body.isEmpty {
@@ -1273,7 +1283,11 @@ final class PlaylistRelay {
                 let secs = min(Self.backoffRefusedSec * pow(2, Double(min(n - 1, 4))), 120)
                 backoff[id] = Date().addingTimeInterval(secs)
                 let hostKeyStr = "\(u.host ?? ""):\(u.port ?? (u.scheme == "https" ? 443 : 80))"
-                Task { await Net.HostGate.shared.penalize(hostKeyStr, base: secs) }
+                // MissAV 的 CDN 回 403 只说明「这次没带对 Referer / 走了机房出口」，
+                // 不是源站限流。写进惩罚名单只会让后续清单和分片一起被拖住 —— 跳过。
+                if !AppConfig.isMissavCDN(u.host) {
+                    Task { await Net.HostGate.shared.penalize(hostKeyStr, base: secs) }
+                }
             } else {
                 backoff[id] = Date().addingTimeInterval(Self.backoffFailSec)
             }
@@ -1953,12 +1967,7 @@ final class PlaylistRelay {
         if !variants.isEmpty, depth < 2 {
             for v in variants {
                 guard let vURL = URL(string: v.url) else { continue }
-                var r = URLRequest(url: vURL)
-                r.timeoutInterval = 10
-                r.cachePolicy = .reloadIgnoringLocalCacheData
-                PlaylistRelay.decorate(&r)
-                r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                let got = fetch(vURL, using: r)
+                let got = fetchMissav(vURL)
                 guard (200..<400).contains(got.status), let t2 = Self.decodeText(got.body) else { continue }
                 if t2.contains("#EXTINF") {
                     Diag.shared.addThrottled("MissAV 子清单取回 HTTP \(got.status) · \(got.body.count) 字节 · \(v.label)",
@@ -2024,44 +2033,70 @@ final class PlaylistRelay {
 
     /// 取一次上游（给空壳重试用）
     private func tryGet(_ u: URL) -> FetchResult? {
-        var r = URLRequest(url: u)
-        r.timeoutInterval = 8
-        r.cachePolicy = .reloadIgnoringLocalCacheData
-        PlaylistRelay.decorate(&r)
-        let got = fetch(u, using: r)
+        let got = fetchMissav(u)
         return got.status == 0 && got.body.isEmpty ? nil : got
     }
 
-    /// MissAV 的分片：由中继带 Referer + 浏览器 UA 代取。
+    /// MissAV 片源（清单 / 子清单 / 分片）的统一取数口。
+    ///
+    /// 1.10.66 / 117 之前只有分片做了「403 才换出口」，而真机日志里死在**超时**上
+    /// （21:12:47 1080p 5 秒没出画面、21:13:07 /pl/2 15 秒超时）——超时那条分支根本没触发，
+    /// 所以一次都没换过出口。现在改成：
+    /// · 这台主机已经被判定要走节点 → 直接走节点，不再白等直连（落盘记忆，下次启动也生效）
+    /// · 没判定过 → **直连只等 2 秒**（连不上就是连不上，等久了内核 4~5 秒就判死跳线）
+    ///   → 不通立刻换节点重取一次 → 取到就把这台主机记成「走节点」，后续所有清单/分片都走它
+    private func fetchMissav(_ u: URL, direct: Double = 2.0, viaTunnel: Double = 8.0,
+                             range: String? = nil) -> FetchResult {
+        func build(_ secs: Double) -> URLRequest {
+            var r = URLRequest(url: u)
+            r.timeoutInterval = secs
+            r.cachePolicy = .reloadIgnoringLocalCacheData
+            PlaylistRelay.decorate(&r)
+            r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+            if let range { r.setValue(range, forHTTPHeaderField: "Range") }
+            return r
+        }
+        let host = u.host ?? ""
+        let tunnelUp = Tunnel.shared.port != 0 && Tunnel.shared.proxiedSession != nil
+        if !host.isEmpty, Tunnel.shared.isForcedHost(host), tunnelUp {
+            return fetch(u, using: build(viaTunnel))
+        }
+        let directRes = fetch(u, using: build(direct))
+        if (200..<400).contains(directRes.status), !directRes.body.isEmpty { return directRes }
+        guard !host.isEmpty, tunnelUp else { return directRes }
+        Tunnel.shared.forceHost(host)
+        let viaRes = fetch(u, using: build(viaTunnel))
+        if (200..<400).contains(viaRes.status), !viaRes.body.isEmpty {
+            Diag.shared.addThrottled("MissAV 片源直连不通（\(directRes.error ?? "HTTP \(directRes.status)")）→ 走节点取到 · \(host) · 之后这台主机都走节点",
+                                     key: "mav.node.\(host)", seconds: 300)
+            return viaRes
+        }
+        Tunnel.shared.releaseHost(host)
+        return directRes
+    }
+
+    /// 进 MissAV 区时先把「这台片源 CDN 该直连还是走节点」定下来。
+    ///
+    /// 为什么要在进区时做：真机 21:12 那次，点开 PRED-895 是先吃一次直连超时（8 秒）才开始换出口，
+    /// 而内核只等 4~5 秒 —— 第一片必黑。进区时提前 1.5 秒试一次，试不通就把这台主机记成走节点，
+    /// 之后点第一部就是通的（这个记忆落盘，下次启动也生效）。
+    func prewarmMissav(_ urlString: String) {
+        guard let u = URL(string: urlString) else { return }
+        let got = fetchMissav(u, direct: 1.5, viaTunnel: 8.0)
+        guard (200..<400).contains(got.status), !got.body.isEmpty else { return }
+        let via = (u.host.map { Tunnel.shared.isForcedHost($0) } ?? false) ? "走节点" : "直连"
+        Diag.shared.addThrottled("MissAV 片源预检通过 · \(u.host ?? "") · \(via)",
+                                 key: "mav.prewarm", seconds: 300)
+    }
+
+    /// MissAV 的分片：由中继带 Referer + 浏览器 UA 代取（直连不通自动换节点）。
     ///
     /// 内核自己连 c.surrit.com 会被 403（少 Referer），而它又改不了请求头，
-    /// 所以这一小段字节必须由中继替它取。403 时再借用户的节点换一次出口
-    /// （这条 CDN 对机房/机房段是直接 block 的）。
+    /// 所以这一小段字节必须由中继替它取。
     private func servePlainSegment(_ fd: Int32, url: URL) {
-        var r = URLRequest(url: url)
-        r.timeoutInterval = 12
-        r.cachePolicy = .reloadIgnoringLocalCacheData
-        PlaylistRelay.decorate(&r)
-        r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        var res = fetch(url, using: r)
-        if res.status == 403, let host = url.host, !Tunnel.shared.isForcedHost(host),
-           Tunnel.shared.port != 0, Tunnel.shared.proxiedSession != nil {
-            Tunnel.shared.forceHost(host)
-            var r2 = URLRequest(url: url)
-            r2.timeoutInterval = 12
-            r2.cachePolicy = .reloadIgnoringLocalCacheData
-            PlaylistRelay.decorate(&r2)
-            let via = fetch(url, using: r2)
-            if (200..<400).contains(via.status), !via.body.isEmpty {
-                res = via
-                Diag.shared.addThrottled("MissAV 分片 403（机房出口被拦）→ 换出口后取到 · \(host)",
-                                         key: "seg.mav.node.\(host)", seconds: 300)
-            } else {
-                Tunnel.shared.releaseHost(host)
-            }
-        }
+        let res = fetchMissav(url, direct: 2.0, viaTunnel: 10.0)
         guard (200..<400).contains(res.status), !res.body.isEmpty else {
-            Diag.shared.addThrottled("MissAV 分片取不到（HTTP \(res.status)）· \(url.lastPathComponent)",
+            Diag.shared.addThrottled("MissAV 分片取不到（\(res.error ?? "HTTP \(res.status)")）· \(url.lastPathComponent)",
                                      key: "seg.mav.fail.\(url.lastPathComponent)", seconds: 20)
             reply(fd, 502, "text/plain", Data("missav seg unavailable".utf8))
             return
