@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面与中文字幕全内置进包·两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -152,6 +152,9 @@ struct Sidebar: View {
     /// 展开着的「大区」（现在只有成人A片区）
     @State private var openSections: Set<String> = []
 
+    /// 大区搜索框的内容（成人A片区这一层直接搜片名/番号）
+    @State private var sectionQuery: String = ""
+
     /// 没有大区归属的分区：直接摆左栏顶层（直播那批）
     private var plainGroups: [GroupDTO] {
         store.groups.filter { $0.section == nil }
@@ -227,6 +230,40 @@ struct Sidebar: View {
         }
         .buttonStyle(.plain)
         if open {
+            // **大区搜索（1.10.65 / 116）**：用户要的是「在成人A片区这一层就能搜」，
+            // 而不是先进某个分区再翻封面。这里输入即切到聚合视图，19 个分区一起搜。
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11)).foregroundColor(.gray)
+                TextField("搜整个\(sec.name) · 片名 / 番号", text: $sectionQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .autocorrectionDisabled(true)
+                    .onChange(of: sectionQuery) { v in
+                        let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !t.isEmpty else { return }
+                        store.search = t
+                        if store.groupId != LiveStore.sectionGroupId || store.sectionScope != sec.name {
+                            store.selectSection(sec.name)
+                        }
+                    }
+                if !sectionQuery.isEmpty {
+                    Button {
+                        sectionQuery = ""
+                        if store.groupId == LiveStore.sectionGroupId { store.search = "" }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11)).foregroundColor(.gray)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color(white: 0.16))
+            .cornerRadius(8)
+            .padding(.leading, 10)
+
             ForEach(sec.groups) { g in
                 groupRow(g).padding(.leading, 10)
             }
@@ -323,7 +360,9 @@ struct ChannelList: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(.gray)
-                TextField("搜索台名", text: $store.search)
+                TextField(store.groupId == LiveStore.sectionGroupId
+                          ? "搜整个\(store.sectionScope ?? "大区") · 片名 / 番号"
+                          : "搜索台名", text: $store.search)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .autocorrectionDisabled(true)
@@ -444,7 +483,9 @@ struct PosterWall: View {
                         channel: ch,
                         active: store.current?.id == ch.id,
                         fav: store.favorites.contains(ch.id),
-                        portrait: store.postersArePortrait,
+                        // 聚合视图里大人区是竖版海报、MissAV 那批是横版截图，
+                        // 同一面墙混着摆，比例得按每一部的封面来源定。
+                        portrait: ch.id.hasPrefix("mav_") ? false : store.postersArePortrait,
                         onTap: { store.play(ch) },
                         onFav: { store.toggleFav(ch) }
                     )

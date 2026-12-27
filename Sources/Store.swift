@@ -46,6 +46,13 @@ final class LiveStore: ObservableObject {
 
     @Published var playlist: PlaylistDTO
     @Published var groupId: String
+    /// **大区聚合视图（1.10.65 / 116）**
+    ///
+    /// 成人A片区底下有 19 个分区（8 大系列 + 8 个女优 + LTX + 欧美中文 + MissAV），
+    /// 想找某一部片得先进分区再翻封面，等于没有搜索。用户要的是「在成人A片区这一层
+    /// 直接搜」，所以这里记住聚合的大区名：groupId == "__section" 时，
+    /// currentGroup 把这些分区的片子合成一个虚拟分组，搜索/排序/封面墙/上下切台全都照旧能跑。
+    @Published var sectionScope: String? = nil
     @Published var current: ChannelDTO?
     @Published var status: String = "选一个台开始"
     @Published var favorites: Set<String>
@@ -161,7 +168,26 @@ final class LiveStore: ObservableObject {
 
     var groups: [GroupDTO] { playlist.groups }
     var channels: [ChannelDTO] { groups.flatMap { $0.channels } }
-    var currentGroup: GroupDTO? { groups.first { $0.id == groupId } }
+
+    /// 当前分组。`__section` = 大区聚合视图（成人A片区跨分区搜片）。
+    var currentGroup: GroupDTO? {
+        if groupId == Self.sectionGroupId, let sec = sectionScope {
+            let chs = groups.filter { $0.section == sec }.flatMap { $0.channels }
+            return GroupDTO(id: Self.sectionGroupId, name: sec, channels: chs, section: sec)
+        }
+        return groups.first { $0.id == groupId }
+    }
+
+    /// 大区聚合视图的假分组 id
+    static let sectionGroupId = "__section"
+
+    /// 切到「整个大区」：把该大区下所有分区的片子合成一页。
+    /// 搜索框的输入保留（用户就是带着关键词进来的）。
+    func selectSection(_ name: String) {
+        sectionScope = name
+        groupId = Self.sectionGroupId
+        channelSort = .recent
+    }
 
     var visibleChannels: [ChannelDTO] {
         var base: [ChannelDTO]
@@ -177,7 +203,18 @@ final class LiveStore: ObservableObject {
         }
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty {
-            base = base.filter { $0.name.localizedCaseInsensitiveContains(q) }
+            // 片名里带番号（"HMN-925 學生時代…"），但清单 id 里也有（mav_hmn-925-…）。
+            // 用户习惯直接打番号，带不带横杠都要能搜到，所以两边都匹配。
+            let ql = q.lowercased()
+            let qn = ql.replacingOccurrences(of: "-", with: "")
+            let qn2 = ql.replacingOccurrences(of: " ", with: "")
+            base = base.filter { c in
+                if c.name.localizedCaseInsensitiveContains(q) { return true }
+                let id = c.id.lowercased()
+                if id.contains(ql) { return true }
+                let idn = id.replacingOccurrences(of: "-", with: "")
+                return idn.contains(qn) || idn.contains(qn2)
+            }
         }
         // 点播片区按用户选的排序摆；直播区原样（清单顺序就是台号顺序）
         if isPosterZone {
@@ -247,7 +284,13 @@ final class LiveStore: ObservableObject {
     }
 
     func selectGroup(_ id: String) {
+        // 从「整个大区」的搜索结果点进某个分区时，把大区那把关键词一起收掉，
+        // 不然进了分区还是被过滤成空列表，看着像「这个分区没片」。
+        if groupId == Self.sectionGroupId {
+            search = ""
+        }
         groupId = id
+        sectionScope = nil
         Prefs.lastGroup = id
         // 进区一律回到「最近更新」——上次在某区切到日期排序，换区还留着会让人以为清单乱了
         channelSort = .recent
@@ -619,8 +662,9 @@ final class LiveStore: ObservableObject {
     }
 
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
-        // 这一部的包内中文字幕先交给内核层（点开就有，不用等下载）
-        engine.setSubtitle(ch.sub)
+        // 这一部的包内中文字幕先交给内核层（点开就有，不用等下载）。
+        // 清单写了 sub 就用它；没写（线上清单还是旧的）就按 id 在包内找同名文件。
+        engine.setSubtitle(ch.sub ?? BundleStats.subtitle(forChannel: ch.id))
         var urls: [String] = []
         var seen = Set<String>()
         // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，

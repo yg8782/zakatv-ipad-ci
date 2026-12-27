@@ -36,16 +36,20 @@ targets:
       - path: Resources/covers_mav
         type: folder
         buildPhase: resources
-      # 注：MissAV 页面上那条 chinese-subtitle.vtt 实测 2399 部全部 404（只是模板占位），
-      # 所以本版没有可内置的字幕文件，这里先不挂空目录。
-      # 播放器的「包内字幕」通路已经留好（ChannelDTO.sub → Player.sub-add），
-      # 以后哪批片真拿到 vtt，直接把目录加回来就能用。
+      # 注：MissAV 页面那条 chinese-subtitle.vtt 实测 2399 部全部 404（模板占位），
+      # 官方字幕源已经没有了。现在的中文字幕来自 Javzimu（按番号取 srt），
+      # 抓下来的这批打进包，点开直接挂上、不走网络。
+      # 播放器通路：ChannelDTO.sub → Player.sub-add；没写 sub 的条目由
+      # BundleStats.subtitle(forChannel:) 按 id 在包内找，线上清单旧也能挂上。
+      - path: Resources/subs_mav
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
         PRODUCT_NAME: ZakaTV
-        MARKETING_VERSION: "1.10.64"
-        CURRENT_PROJECT_VERSION: "115"
+        MARKETING_VERSION: "1.10.65"
+        CURRENT_PROJECT_VERSION: "116"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"

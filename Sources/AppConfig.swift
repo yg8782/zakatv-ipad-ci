@@ -314,3 +314,31 @@ enum AppConfig {
         }.resume()
     }
 }
+
+/// **包内资源实测数量（1.10.65 / 116）**
+///
+/// 启动横幅与设置页要用真实数字说话：上一版的横幅写着「中文字幕全内置」，
+/// 而包里那个目录是空的 —— 真机上核验时对不上，等于自己坑自己。
+/// 这里直接数 bundle 里的文件，有几部就写几部。
+enum BundleStats {
+    static var mavCovers: Int { count("covers_mav") }
+    static var mavSubs: Int { count("subs_mav") }
+
+    private static func count(_ dir: String) -> Int {
+        guard let d = Bundle.main.resourceURL?.appendingPathComponent(dir),
+              let fs = try? FileManager.default.contentsOfDirectory(atPath: d.path) else { return 0 }
+        return fs.filter { !$0.hasPrefix(".") }.count
+    }
+
+    /// 按频道 id 在包内找这一部的字幕（`mav_hmn-925-uncensored-leak` → `subs_mav/mav_hmn-925-uncensored-leak.srt`）。
+    /// 清单里没写 `sub` 字段也能挂上，所以线上清单不用为了字幕再升一版。
+    static func subtitle(forChannel id: String) -> String? {
+        guard !id.isEmpty else { return nil }
+        for ext in ["srt", "vtt", "ass"] {
+            if Bundle.main.url(forResource: id, withExtension: ext, subdirectory: "subs_mav") != nil {
+                return "\(id).\(ext)"
+            }
+        }
+        return nil
+    }
+}
