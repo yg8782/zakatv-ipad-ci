@@ -2843,7 +2843,7 @@ final class PlaylistRelay {
 
     // MARK: - 改写
 
-    private func rewrite(_ text rawText: String, base: URL, id: String) -> String {
+    private func rewrite(_ rawText: String, base: URL, id: String) -> String {
         let text = C115.normalize(rawText)
         var header: [String] = []
         var segs: [String] = []
