@@ -1,0 +1,145 @@
+name: Build NightVault IPA (via private repo)
+
+# 夜匣仓库是私有的，私有仓库的 macOS 分钟额度已用完（任务 2 秒即 failure、无日志）。
+# 这里借用本公开仓库的免费 macOS 额度，用 NV_TOKEN（有夜匣读权限的令牌）拉私有源码后构建。
+# 源码不会出现在本仓库；成品只走 artifact（下载需登录）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "给这次构建打个标签（只用于 artifact 名）"
+        required: false
+        default: "manual"
+
+jobs:
+  build:
+    name: Build NightVault IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 70
+    steps:
+      - name: 拉取夜匣源码（私有）
+        uses: actions/checkout@v4
+        with:
+          repository: yg8782/nightvault
+          token: ${{ secrets.NV_TOKEN }}
+          path: nv
+
+      - name: 选 Xcode 16.4（没有就用默认最新）
+        working-directory: nv
+        run: |
+          set -e
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          elif [ -d /Applications/Xcode_16.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.3.app
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: 装 xcodegen
+        working-directory: nv
+        run: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          xcodegen --version
+
+      - name: 缓存 SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            nv/build/SourcePackages
+          key: nv-spm-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            nv-spm-${{ runner.os }}-
+
+      - name: 生成 Xcode 工程
+        working-directory: nv
+        run: |
+          set -e
+          echo "---- 版本 ----"
+          grep -m1 'MARKETING_VERSION' project.yml || true
+          grep -m1 'CURRENT_PROJECT_VERSION' project.yml || true
+          echo "磁盘上的 swift 文件: $(find Sources -name '*.swift' | wc -l | tr -d ' ')"
+          xcodegen generate --spec project.yml
+          ls -d NightVault.xcodeproj
+
+      - name: 解析解码库
+        working-directory: nv
+        run: |
+          set -e
+          xcodebuild -resolvePackageDependencies \
+            -project NightVault.xcodeproj \
+            -scheme NightVault \
+            -derivedDataPath "$PWD/build" || true
+          echo "---- 解码库 ----"
+          find build/SourcePackages/artifacts -maxdepth 3 -name "*.framework" -type d 2>/dev/null | sed 's#.*/##' | sort -u
+
+      - name: 修复解码库最低系统版本
+        working-directory: nv
+        run: |
+          set -e
+          python3 scripts/fix_minos.py "$PWD/build/SourcePackages/artifacts"
+
+      - name: 编译 arm64 Release
+        working-directory: nv
+        run: |
+          set +e
+          xcodebuild \
+            -project NightVault.xcodeproj \
+            -scheme NightVault \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -quiet build > /tmp/build.log 2>&1
+          RC=$?
+          cp /tmp/build.log build.log
+          echo "编译退出码: $RC"
+          APP_BIN=$(find build/Build/Products/Release-iphoneos -maxdepth 2 -name "NightVault" -type f 2>/dev/null | head -1)
+          if [ -n "$APP_BIN" ]; then echo "产物架构: $(lipo -archs "$APP_BIN" 2>/dev/null)"; fi
+          if [ "$RC" -ne 0 ]; then
+            echo "==== 错误行 ===="
+            ERR=$(grep -E "error:" /tmp/build.log | sort -u | head -40)
+            if [ -n "$ERR" ]; then echo "$ERR"; else tail -40 /tmp/build.log; fi
+            exit 1
+          fi
+          echo "编译通过"
+
+      - name: 打包 ipa
+        working-directory: nv
+        run: |
+          set -e
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "app: $APP"
+          test -n "$APP"
+          python3 scripts/fix_minos.py "$APP/Frameworks"
+          rm -rf Payload NightVault.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry NightVault.ipa Payload
+          rm -rf Payload
+          ls -lh NightVault.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist" || true
+
+      - name: 上传成品
+        uses: actions/upload-artifact@v4
+        with:
+          name: NightVault-ipa
+          path: |
+            nv/NightVault.ipa
+            nv/build.log
+          retention-days: 2
+          if-no-files-found: error
+
+      - name: 失败也留日志
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: nv-build-log
+          path: nv/build.log
+          retention-days: 2
+          if-no-files-found: ignore
