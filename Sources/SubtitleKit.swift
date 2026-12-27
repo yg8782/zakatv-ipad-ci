@@ -284,6 +284,10 @@ enum SubtitleKit {
     /// 一次人机验证 = 5 次搜索额度；额度用完就在 App 里自己再解一次。
     private static var budget = 0
     private static var busy = false
+    /// 源站按 IP 记罚：验证失败/空取次数多了直接封一整天（实测封到次日同一时刻）。
+    /// 所以这里自己也要限节奏 —— 封了就别再打，省得把用户的出口彻底烧掉。
+    private static var blockedUntil = Date.distantPast
+    private static var lastVerify = Date.distantPast
 
     static var needsVerify: Bool { budget <= 0 }
 
@@ -303,12 +307,23 @@ enum SubtitleKit {
         }
         URLSession.shared.dataTask(with: r) { d, resp, _ in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-            done(code, d ?? Data())
+            let data = d ?? Data()
+            if code == 429 {
+                // {"captcha_blocked":true,"blocked_until":1798456663848}
+                if let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let ms = o["blocked_until"] as? Double, ms > 0 {
+                    blockedUntil = Date(timeIntervalSince1970: ms / 1000.0)
+                } else {
+                    blockedUntil = Date().addingTimeInterval(600)
+                }
+            }
+            done(code, data)
         }.resume()
     }
 
     /// 解一次人机验证（和自己写的抓取脚本同一套：SVG 里的字按 x 排出来）
     private static func verify(done: @escaping (Bool) -> Void) {
+        lastVerify = Date()
         req("/api/captcha/challenge") { code, data in
             guard code == 200,
                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -387,6 +402,12 @@ enum SubtitleKit {
         let code = normalizeCode(raw)
         guard code.count >= 3 else { done(.failed("先输番号，例：ABC-123")); return }
         if busy { done(.failed("上一次搜索还在跑，稍等一下")); return }
+        if Date() < blockedUntil {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm"
+            done(.blocked("字幕站把这个网络限流了，\(f.string(from: blockedUntil)) 之后才能再搜；先用本地字幕"))
+            return
+        }
         busy = true
 
         func finish(_ r: SearchResult) {
@@ -458,6 +479,13 @@ enum SubtitleKit {
         }
 
         if budget <= 0 {
+            // 连着解验证码会被判「失败验证过多」→ 封 IP 一整天。两次验证之间至少隔 20 秒。
+            let gap = Date().timeIntervalSince(lastVerify)
+            if gap < 20 {
+                busy = false
+                done(.blocked("刚验证过一次，等 \(Int(20 - gap) + 1) 秒再搜"))
+                return
+            }
             verify { ok in
                 if ok { perform(1) }
                 else { finish(.blocked("源站这会儿要人机验证，过几分钟再搜；也可以直接拖本地字幕进来")) }
