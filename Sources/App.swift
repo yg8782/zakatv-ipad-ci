@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应）")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -801,7 +801,8 @@ struct PlayerPane: View {
     /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
     /// **默认完整显示**：整幅画面全在，台标、字幕、边角一个都不切。
     /// 双击画面切换铺满，切的时候中间闪一下提示。
-    @State private var fill = Prefs.fill
+    /// 画面铺法：还原比例 / 铺满 / 拉伸（1.10.67 / 118 给的三档按钮）
+    @State private var fitMode = Prefs.fitMode
     @State private var fillTip: String? = nil
     @State private var fillTipToken = 0
     @State private var hideToken = 0
@@ -812,6 +813,8 @@ struct PlayerPane: View {
     @State private var scrubPos: Double = 0
     @State private var seekTip: String? = nil
     @State private var seekTipToken = 0
+    /// 字幕面板（本地导入 / 在线搜索 / 偏差微调）
+    @State private var showSubPanel = false
 
     init(store: LiveStore, showLists: Binding<Bool>) {
         _store = ObservedObject(wrappedValue: store)
@@ -1043,6 +1046,41 @@ struct PlayerPane: View {
                         .buttonStyle(.plain)
                         .disabled(store.sourceCount <= 1)
 
+                        // **画面铺法三档（1.10.67 / 118）**：夜匣那套常用全屏按钮照过来
+                        // 铺满（等比裁边）/ 还原比例（留黑边）/ 拉伸（非等比铺满）
+                        HStack(spacing: 4) {
+                            ForEach(FitMode.allCases, id: \.rawValue) { m in
+                                Button { applyFit(m) } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: m.icon).font(.system(size: 13))
+                                        Text(m.title).font(.system(size: 13, weight: .medium))
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 40)
+                                    .background(Color.white.opacity(fitMode == m ? 0.30 : 0.10))
+                                    .clipShape(Capsule())
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        // **字幕（1.10.67 / 118）**：本地导入 / 在线搜 / 偏差微调
+                        Button { showSubPanel = true; showChrome() } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: engine.subLabel.isEmpty
+                                      ? "captions.bubble" : "captions.bubble.fill")
+                                    .font(.system(size: 15))
+                                Text("字幕").font(.system(size: 13, weight: .medium))
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 40)
+                            .background(Color.white.opacity(engine.subLabel.isEmpty ? 0.10 : 0.26))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
                         if let c = store.current {
                             Button { store.toggleFav(c) } label: {
                                 Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
@@ -1079,8 +1117,11 @@ struct PlayerPane: View {
         .background(Color.black)
         // 画面铺到整屏（含状态栏那一块）
         .ignoresSafeArea()
+        .sheet(isPresented: $showSubPanel) {
+            SubPanel(store: store, isPresented: $showSubPanel)
+        }
         .onAppear {
-            engine.setFill(fill)
+            engine.setFitMode(fitMode)
             // 起台就是全屏：只留画面，点一下才出控制条
             if store.current != nil { chromeHidden = true }
         }
@@ -1089,9 +1130,9 @@ struct PlayerPane: View {
             // 点开台 → 收列表、进全屏
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
             // 这个台自己选过的铺满/完整优先；没选过就按全局默认
-            fill = Prefs.fillFor(cur.id) ?? Prefs.fill
+            fitMode = Prefs.fitFor(cur.id) ?? Prefs.fitMode
             fillTip = nil
-            engine.setFill(fill)
+            engine.setFitMode(fitMode)
             chromeHidden = true
             // 切片把进度条状态清掉，别带着上一部的拖动位置和提示
             scrubbing = false
@@ -1107,13 +1148,18 @@ struct PlayerPane: View {
         let a = max(videoAspect, 0.2)
         guard box.width > 2, box.height > 2 else { return box }
         let boxA = box.width / box.height
-        if fill {
+        switch fitMode {
+        case .stretch:
+            // 拉伸：画面直接铺满整块。内核这时候是 keepaspect=no，
+            // 所以这里必须给出「整块」的尺寸，否则会被裁成等比。
+            return box
+        case .cover:
             // 铺满：等比放大到盖住整个播放区，多出来的边裁掉（绝不拉伸）
             return boxA > a
                 ? CGSize(width: box.width, height: box.width / a)
                 : CGSize(width: box.height * a, height: box.height)
-        } else {
-            // 完整：整幅画面全放进来，多出来的地方留黑边（上下 / 左右对称）
+        case .fit:
+            // 还原比例：整幅画面全放进来，多出来的地方留黑边（上下 / 左右对称）
             return boxA > a
                 ? CGSize(width: box.height * a, height: box.height)
                 : CGSize(width: box.width, height: box.width / a)
@@ -1131,7 +1177,7 @@ struct PlayerPane: View {
             String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld 显示 %.0f×%.0f 黑边 上下%.0f 左右%.0f %@%@",
                    box.width, box.height, engine.videoWidth, engine.videoHeight,
                    disp.width, disp.height, vBar, hBar,
-                   fill ? "铺满" : "完整", cover ? "（裁切溢出）" : ""),
+                   fitMode.title, cover ? "（裁切溢出）" : ""),
             key: "geom", seconds: 2)
     }
 
@@ -1163,13 +1209,20 @@ struct PlayerPane: View {
     }
 
     private func toggleFill() {
-        fill.toggle()
-        Prefs.fill = fill
-        if let id = store.current?.id { Prefs.setFillFor(id, fill) }
-        engine.setFill(fill)
+        // 双击：铺满 ↔ 还原比例（第三档「拉伸」只在按钮里给，双击不会误触发变形）
+        applyFit(fitMode == .cover ? .fit : .cover)
+    }
+
+    /// 换铺法：立刻生效、按台记住，并在中间闪一下提示
+    private func applyFit(_ m: FitMode) {
+        fitMode = m
+        Prefs.fitMode = m
+        if let id = store.current?.id { Prefs.setFitFor(id, m) }
+        engine.setFitMode(m)
+        Diag.shared.add("画面铺法 · \(m.title)")
         fillTipToken += 1
         let token = fillTipToken
-        fillTip = fill ? "铺满" : "完整画面"
+        fillTip = m.title
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
             guard token == fillTipToken else { return }
             fillTip = nil

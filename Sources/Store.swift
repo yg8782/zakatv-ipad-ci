@@ -686,6 +686,8 @@ final class LiveStore: ObservableObject {
         // 这一部的包内中文字幕先交给内核层（点开就有，不用等下载）。
         // 清单写了 sub 就用它；没写（线上清单还是旧的）就按 id 在包内找同名文件。
         engine.setSubtitle(ch.sub ?? BundleStats.subtitle(forChannel: ch.id))
+        // 外挂字幕按片记住，靠这个 id 取
+        engine.setChannelID(ch.id)
         var urls: [String] = []
         var seen = Set<String>()
         // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，

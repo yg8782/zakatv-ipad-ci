@@ -241,6 +241,34 @@ enum SourceRepo {
 
 // MARK: - 设置
 
+/// 画面铺法（1.10.67 / 118）
+///
+/// 用户要「和夜匣一样几种常用全屏按钮」，所以给三档，各自说清楚：
+/// · `fit` —— 还原比例：整幅画面放进来，多出来的地方留黑边（不裁不变形）
+/// · `cover` —— 铺满：等比放大到盖住整屏，多出来的边裁掉（不裁不变形）
+/// · `stretch` —— 拉伸：直接铺满整块（非等比，脸会变扁，专门给「宁愿变形也不要黑边」的场景）
+enum FitMode: String, CaseIterable {
+    case fit
+    case cover
+    case stretch
+
+    var title: String {
+        switch self {
+        case .fit: return "还原比例"
+        case .cover: return "铺满"
+        case .stretch: return "拉伸"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .fit: return "aspectratio"
+        case .cover: return "arrow.up.left.and.arrow.down.right"
+        case .stretch: return "arrow.left.and.right.square"
+        }
+    }
+}
+
 enum Prefs {
     private static let d = UserDefaults.standard
 
@@ -292,6 +320,26 @@ enum Prefs {
         var m = (d.dictionary(forKey: "video.fill.byChannel") as? [String: Bool]) ?? [:]
         m[id] = v
         d.set(m, forKey: "video.fill.byChannel")
+    }
+
+    // MARK: 画面铺法（1.10.67 / 118）
+
+    static var fitMode: FitMode {
+        get { FitMode(rawValue: d.string(forKey: "video.fitmode") ?? "") ?? .fit }
+        set { d.set(newValue.rawValue, forKey: "video.fitmode") }
+    }
+
+    /// 每个台单独记住自己选的铺法（4:3 老台要铺满、16:9 的台要还原比例）
+    static func fitFor(_ id: String) -> FitMode? {
+        let m = d.dictionary(forKey: "video.fitmode.byChannel") as? [String: String]
+        guard let s = m?[id] else { return nil }
+        return FitMode(rawValue: s)
+    }
+
+    static func setFitFor(_ id: String, _ m: FitMode) {
+        var t = (d.dictionary(forKey: "video.fitmode.byChannel") as? [String: String]) ?? [:]
+        t[id] = m.rawValue
+        d.set(t, forKey: "video.fitmode.byChannel")
     }
 
     static var lastChannel: String {

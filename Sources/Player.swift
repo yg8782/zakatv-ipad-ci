@@ -108,6 +108,10 @@ final class MPVEngine: ObservableObject {
     /// 光看帧率看不出来（帧是满的），只能靠位置回退次数判。
     @Published var rewinds: Int = 0
     @Published var paused: Bool = false
+    /// 当前挂着的字幕（面板上显示「现在用的是哪一条」）
+    @Published var subLabel: String = ""
+    /// 字幕偏差（秒）。正数 = 字幕更晚出现
+    @Published var subDelay: Double = 0
 
     // MARK: 点播进度（8 大系列区 / 女优专区那些磁力片要用）
     /// 当前播放位置（秒）。直播流也会涨，但进度条只对点播显示。
@@ -141,6 +145,8 @@ final class MPVEngine: ObservableObject {
     /// missav 每部片自带一条官方中文字幕，已经随包打进 `subs_mav/`，
     /// 播放时按包内路径直接挂给内核（`sub-add <路径> select`），一个网络请求都不发。
     private var subName: String?
+    /// 当前这一部的 id（外挂字幕按片记住，要靠它）
+    private var channelID = ""
     /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
@@ -740,32 +746,66 @@ final class MPVEngine: ObservableObject {
                 _ = self.commandAsync(["loadfile", real])
             }
             _ = self.commandAsync(["set", "pause", "no"])
-            // **字幕紧跟着挂上（1.10.64 / 115）**：包内自带的中文字幕，一次网络都不发
-            self.attachBundledSubtitle()
+            // **字幕紧跟着挂上**：优先「用户给这部挂过的外挂字幕」，没有就用包内自带的
+            self.attachSubtitleForCurrent()
         }
     }
 
-    /// 挂包内字幕：`sub-add <包内绝对路径> select`。
+    /// 挂字幕：外挂（用户自己导的/在线搜的）优先，其次包内自带。
     ///
     /// 为什么在 loadfile 之后立刻挂、而不是等出画面：
     /// 等出画面再挂，用户会先看到一两秒没有字幕的画面；
     /// 紧跟 loadfile 挂上，出第一帧就有字幕了。命令都是异步投递的，
     /// 内核按顺序处理：先换文件、再挂字幕轨，不会挂到上一条片子上。
-    private func attachBundledSubtitle() {
-        guard let n = subName, !n.isEmpty else { return }
+    private func attachSubtitleForCurrent() {
+        _ = commandAsync(["sub-remove"])
+        setProp("sub-delay", "0")
+
+        // ① 外挂字幕（按片记住的那一条）
+        if let r = SubtitleKit.remembered(for: channelID), r.exists {
+            let path = r.url.path
+            let d = r.delay
+            core.async { [weak self] in
+                guard let self, self.mpv != nil else { return }
+                _ = self.commandAsync(["sub-add", path, "select"])
+                self.setProp("sub-delay", String(format: "%.2f", d))
+            }
+            let lb = r.label, dl = r.delay
+            DispatchQueue.main.async { [weak self] in
+                self?.subLabel = lb
+                self?.subDelay = dl
+            }
+            Diag.shared.add("外挂字幕已挂上 · \(r.label) · 偏差 \(String(format: "%+.1f", r.delay))s")
+            return
+        }
+
+        // ② 包内自带的（MissAV 那批已经打进包，点开就有、不走网络）
+        guard let n = subName, !n.isEmpty else {
+            DispatchQueue.main.async { [weak self] in
+                self?.subLabel = ""
+                self?.subDelay = 0
+            }
+            return
+        }
         let ns = n as NSString
         let base = ns.deletingPathExtension
         let ext = ns.pathExtension.isEmpty ? "vtt" : ns.pathExtension
         guard let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: "subs_mav") else {
             Diag.shared.addThrottled("包内没找到这条字幕 · \(n)", key: "sub.miss.\(n)", seconds: 60)
+            DispatchQueue.main.async { [weak self] in
+                self?.subLabel = ""
+                self?.subDelay = 0
+            }
             return
         }
         let path = p.path
         core.async { [weak self] in
             guard let self, self.mpv != nil else { return }
-            // 先清掉上一条的字幕轨，再挂这条（同一代里换源时不会留两层字幕）
-            _ = self.commandAsync(["sub-remove"])
             _ = self.commandAsync(["sub-add", path, "select"])
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.subLabel = n
+            self?.subDelay = 0
         }
         Diag.shared.addThrottled("本地中文字幕已挂上（包内，不走网络）· \(n)",
                                  key: "sub.local.\(n)", seconds: 60)
@@ -776,14 +816,61 @@ final class MPVEngine: ObservableObject {
         subName = name
     }
 
-    /// 画面「铺满 / 适应」：缩放和裁切由 PlayerPane 按视频宽高比做（等比放大、裁掉多余边缘），
-    /// 内核这边永远 1:1 等比出画 —— 这样不管屏幕什么比例都不可能变形。
-    func setFill(_ on: Bool) {
+    /// 点开某一部时把 id 带进来 —— 「按片记住字幕」靠它。
+    func setChannelID(_ id: String) {
+        channelID = id
+    }
+
+    /// 面板里换字幕：传 nil 表示关掉字幕。
+    func useSubtitle(_ r: SubtitleKit.Record?) {
+        if let r, r.exists {
+            let path = r.url.path
+            core.async { [weak self] in
+                guard let self, self.mpv != nil else { return }
+                _ = self.commandAsync(["sub-remove"])
+                _ = self.commandAsync(["sub-add", path, "select"])
+                self.setProp("sub-delay", String(format: "%.2f", r.delay))
+            }
+            subLabel = r.label
+            subDelay = r.delay
+            Diag.shared.add("外挂字幕已挂上 · \(r.label) · \(r.cues) 条 · 中文 \(String(format: "%.0f%%", r.chinese * 100))")
+        } else {
+            core.async { [weak self] in
+                guard let self, self.mpv != nil else { return }
+                _ = self.commandAsync(["sub-remove"])
+            }
+            subLabel = ""
+            subDelay = 0
+            Diag.shared.add("字幕已关闭（这部）")
+        }
+    }
+
+    /// 偏差微调：每点一下 0.1 秒，立刻生效并落盘（下次点开这部自动带上）
+    func setSubDelay(_ d: Double, remember: Bool = true) {
+        let v = (d * 10).rounded() / 10
+        subDelay = v
+        core.async { [weak self] in
+            self?.setProp("sub-delay", String(format: "%.2f", v))
+        }
+        if remember, !channelID.isEmpty {
+            SubtitleKit.setDelay(v, for: channelID)
+        }
+    }
+
+    /// 画面铺法（1.10.67 / 118）：
+    /// · `fit` / `cover` —— 内核 1:1 等比出画，缩放和裁切由 PlayerPane 按视频宽高比做；
+    /// · `stretch` —— 内核 `keepaspect=no`，把画面铺满整块（非等比，会变形，是用户自己要的选项）。
+    func setFitMode(_ m: FitMode) {
         guard mpv != nil else { return }
         core.async { [weak self] in
-            self?.setProp("keepaspect", "yes")
+            self?.setProp("keepaspect", m == .stretch ? "no" : "yes")
             self?.setProp("panscan", "0")
         }
+    }
+
+    /// 旧接口（双击切铺满）保留：true = 铺满，false = 还原比例
+    func setFill(_ on: Bool) {
+        setFitMode(on ? .cover : .fit)
     }
 
     func stop() {
