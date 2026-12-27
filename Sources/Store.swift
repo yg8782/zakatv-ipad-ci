@@ -186,12 +186,20 @@ final class LiveStore: ObservableObject {
         return base
     }
 
+    /// id → 在清单里的位置。**不能用 Dictionary(uniqueKeysWithValues:)**：
+    /// 收藏区（__fav）是把各区的条目拼起来的，跨区同 id 会重复，那个初始化器遇到重复键直接崩。
+    private func positionMap(_ list: [ChannelDTO]) -> [String: Int] {
+        var m: [String: Int] = [:]
+        for (i, c) in list.enumerated() where m[c.id] == nil { m[c.id] = i }
+        return m
+    }
+
     /// 封面墙的排序：**只在本地重排，不联网、不刷新清单。**
     private func sortPosters(_ list: [ChannelDTO]) -> [ChannelDTO] {
         switch channelSort {
         case .recent:
             // added 是清单里的收录顺序（0 = 最新进来的那条），没有就按清单位置
-            let idx = Dictionary(uniqueKeysWithValues: zip(list.map { $0.id }, 0..<list.count))
+            let idx = positionMap(list)
             return list.sorted { a, b in
                 let x = a.added ?? idx[a.id] ?? 0
                 let y = b.added ?? idx[b.id] ?? 0
@@ -200,7 +208,7 @@ final class LiveStore: ObservableObject {
             }
         case .release:
             // 发行日期新的在前；没有日期的沉到后面，彼此保持收录顺序
-            let idx = Dictionary(uniqueKeysWithValues: zip(list.map { $0.id }, 0..<list.count))
+            let idx = positionMap(list)
             return list.sorted { a, b in
                 switch (a.released, b.released) {
                 case let (x?, y?):

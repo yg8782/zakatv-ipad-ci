@@ -1952,17 +1952,18 @@ final class PlaylistRelay {
         let variants = variantList(text, base: base)
         if !variants.isEmpty, depth < 2 {
             for v in variants {
-                var r = URLRequest(url: v.url)
+                guard let vURL = URL(string: v.url) else { continue }
+                var r = URLRequest(url: vURL)
                 r.timeoutInterval = 10
                 r.cachePolicy = .reloadIgnoringLocalCacheData
                 PlaylistRelay.decorate(&r)
                 r.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-                let got = fetch(v.url, using: r)
+                let got = fetch(vURL, using: r)
                 guard (200..<400).contains(got.status), let t2 = Self.decodeText(got.body) else { continue }
                 if t2.contains("#EXTINF") {
                     Diag.shared.addThrottled("MissAV 子清单取回 HTTP \(got.status) · \(got.body.count) 字节 · \(v.label)",
                                              key: "relay.mavvar.\(id)", seconds: 20)
-                    serveMissavPlaylist(fd, text: t2, base: v.url, id: id, depth: depth + 1)
+                    serveMissavPlaylist(fd, text: t2, base: vURL, id: id, depth: depth + 1)
                     return
                 }
             }
@@ -1992,8 +1993,8 @@ final class PlaylistRelay {
     }
 
     /// master 里的档位列表（BANDWIDTH 从高到低）。`absolute()` 会把相对地址补全。
-    private func variantList(_ text: String, base: URL) -> [(band: Int, url: URL, label: String)] {
-        var out: [(Int, URL, String)] = []
+    private func variantList(_ text: String, base: URL) -> [(band: Int, url: String, label: String)] {
+        var out: [(Int, String, String)] = []
         var pendingBand = 0
         var pendingLabel = ""
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
