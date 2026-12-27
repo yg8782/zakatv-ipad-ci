@@ -37,11 +37,24 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
-      - name: 装 xcodegen
+      - name: 装 xcodegen（预编译包，不走 brew：intel 机上 brew 会卡十几分钟）
         working-directory: nv
         run: |
           set -e
-          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          if command -v xcodegen >/dev/null 2>&1; then xcodegen --version; exit 0; fi
+          U="https://github.com/yonaskolb/XcodeGen/releases/download/2.43.0/xcodegen.zip"
+          curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o /tmp/xcodegen.zip "$U" || \
+          curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o /tmp/xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip"
+          rm -rf /tmp/xg && mkdir -p /tmp/xg && unzip -q -o /tmp/xcodegen.zip -d /tmp/xg
+          ls /tmp/xg
+          XG=$(find /tmp/xg -maxdepth 3 -type f -name xcodegen | head -1)
+          echo "binary: $XG"
+          chmod +x "$XG"
+          DEST=/usr/local/lib/zaka-xcodegen
+          sudo rm -rf "$DEST" && sudo mkdir -p "$DEST"
+          sudo cp -R "$(dirname "$(dirname "$XG")")/." "$DEST"/
+          sudo ln -sf "$DEST/bin/xcodegen" /usr/local/bin/xcodegen
           xcodegen --version
 
       - name: 缓存 SwiftPM
