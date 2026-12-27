@@ -688,6 +688,8 @@ final class LiveStore: ObservableObject {
         engine.setSubtitle(ch.sub ?? BundleStats.subtitle(forChannel: ch.id))
         // 外挂字幕按片记住，靠这个 id 取
         engine.setChannelID(ch.id)
+        // 在线字幕自动加载：番号优先从片名认（`ssis-992 4K60fps` / `PRED-895 …`），认不出再看 id
+        engine.setAutoCode(SubtitleKit.guessCode(ch.name) ?? SubtitleKit.guessCode(ch.id))
         var urls: [String] = []
         var seen = Set<String>()
         // 清单里标了 slow 的源（8K 超高清实测首帧 14 秒）：单独给长预算，

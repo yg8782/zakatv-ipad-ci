@@ -396,6 +396,78 @@ enum SubtitleKit {
         return s
     }
 
+    // MARK: - 播放时自动加载（1.10.68 / 119）
+
+    /// 从片 id / 片名里认番号（`ssis-992 4K60fps.restored` → `SSIS-992`，
+    /// `mav_abc-123-uncensored-leak` → `ABC-123`）。认不出就返回 nil ——
+    /// 绝不拿 pickcode / 哈希去瞎搜，那只会白白打源站一次。
+    static func guessCode(_ raw: String) -> String? {
+        var s = raw
+        if s.hasPrefix("mav_") { s.removeFirst(4) }
+        s = s.replacingOccurrences(of: "-uncensored-leak", with: "")
+        s = s.replacingOccurrences(of: "_", with: "-")
+        guard let re = try? NSRegularExpression(pattern: "([A-Za-z]{2,6})[-_ ]?(\\d{2,5})") else { return nil }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges >= 3 else { return nil }
+        let a = ns.substring(with: m.range(at: 1))
+        let b = ns.substring(with: m.range(at: 2))
+        return normalizeCode("\(a)-\(b)")
+    }
+
+    private static let autoKey = "sub.auto.tried.v1"
+
+    private static func autoMap() -> [String: Double] {
+        guard let d = UserDefaults.standard.dictionary(forKey: autoKey) else { return [:] }
+        var out: [String: Double] = [:]
+        for (k, v) in d {
+            if let n = v as? Double { out[k] = n }
+            else if let i = v as? Int { out[k] = Double(i) }
+        }
+        return out
+    }
+
+    private static func autoTried(_ channel: String) -> Bool {
+        guard let t = autoMap()[channel] else { return false }
+        return Date().timeIntervalSince1970 - t < 12 * 3600
+    }
+
+    private static func markAutoTried(_ channel: String) {
+        var m = autoMap()
+        let now = Date().timeIntervalSince1970
+        m[channel] = now
+        if m.count > 500 {
+            m = m.filter { now - $0.value < 12 * 3600 }
+            if m.count > 500 { m = [:] }
+        }
+        UserDefaults.standard.set(m, forKey: autoKey)
+    }
+
+    /// 播放时自动挂中文字幕：按番号搜 → 取排第一的那条（片长最接近 / 中文优先）
+    /// → 下载 → 过四条合格线 → 按片记住。
+    ///
+    /// 同一部片 12 小时内只自动试一次：源站按 IP 记罚，用户每点一次就打一次的话
+    /// 当天就把出口烧了（前面踩过，封到次日）。手动面板里搜不受这条限制。
+    static func autoFetch(channel: String, code rawCode: String, targetSec: Double,
+                          done: @escaping (Record?, String) -> Void) {
+        guard !channel.isEmpty else { done(nil, "没有片 id"); return }
+        if autoTried(channel) { done(nil, "这部今天已经自动找过，不重复打源站"); return }
+        let code = normalizeCode(rawCode)
+        guard code.count >= 4 else { done(nil, "没认出番号"); return }
+        markAutoTried(channel)
+        search(code: code, targetSec: targetSec) { r in
+            switch r {
+            case .hits(let hs):
+                guard let h = hs.first else { done(nil, "没搜到"); return }
+                download(h, channel: channel) { rec, err in done(rec, err) }
+            case .empty:
+                done(nil, "没搜到")
+            case .blocked(let m), .failed(let m):
+                done(nil, m)
+            }
+        }
+    }
+
     /// 按番号搜。返回的命中项已经按「片长最接近 targetSec」排好序。
     static func search(code raw: String, targetSec: Double = 0,
                        done: @escaping (SearchResult) -> Void) {

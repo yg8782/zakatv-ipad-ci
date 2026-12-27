@@ -147,6 +147,8 @@ final class MPVEngine: ObservableObject {
     private var subName: String?
     /// 当前这一部的 id（外挂字幕按片记住，要靠它）
     private var channelID = ""
+    /// 这一部的番号（在线字幕自动加载用；认不出就是 nil，不瞎搜）
+    private var autoCode: String?
     /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
     private var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
@@ -785,6 +787,7 @@ final class MPVEngine: ObservableObject {
                 self?.subLabel = ""
                 self?.subDelay = 0
             }
+            autoOnlineSubtitle()
             return
         }
         let ns = n as NSString
@@ -796,6 +799,7 @@ final class MPVEngine: ObservableObject {
                 self?.subLabel = ""
                 self?.subDelay = 0
             }
+            autoOnlineSubtitle()
             return
         }
         let path = p.path
@@ -809,6 +813,35 @@ final class MPVEngine: ObservableObject {
         }
         Diag.shared.addThrottled("本地中文字幕已挂上（包内，不走网络）· \(n)",
                                  key: "sub.local.\(n)", seconds: 60)
+    }
+
+    /// 播放时自动在线找中文字幕（1.10.68 / 119）。
+    ///
+    /// 用户要的是「点开就有字幕、不用手点」。内置字幕只有 18 条，其余这部片子
+    /// 只能在播放时自动按番号去字幕站搜 → 下载 → 过四条合格线 → 按片记住。
+    /// `SubtitleKit.autoFetch` 自己做了 12 小时节流（源站按 IP 记罚）。
+    private func autoOnlineSubtitle() {
+        let cid = channelID
+        guard !cid.isEmpty, let code = autoCode, code.count >= 4 else { return }
+        guard SubtitleKit.remembered(for: cid) == nil else { return }
+        let secs = duration > 60 ? duration : 0
+        SubtitleKit.autoFetch(channel: cid, code: code, targetSec: secs) { [weak self] rec, msg in
+            guard let rec else {
+                Diag.shared.addThrottled("在线字幕自动加载没成（\(msg)）· \(cid)",
+                                         key: "sub.auto.fail.\(cid)", seconds: 120)
+                return
+            }
+            DispatchQueue.main.async {
+                guard let self, self.channelID == cid else { return }
+                self.useSubtitle(rec)
+                Diag.shared.add("在线字幕自动挂上 · \(rec.label) · \(rec.cues) 条 · 中文 \(String(format: "%.0f%%", rec.chinese * 100))")
+            }
+        }
+    }
+
+    /// 点开某一部时把番号带进来（在线字幕自动加载靠它）
+    func setAutoCode(_ c: String?) {
+        autoCode = c
     }
 
     /// 点开某一部时把它的包内字幕名带进来（nil = 这部没有字幕）
