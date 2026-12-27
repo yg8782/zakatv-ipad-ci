@@ -2039,14 +2039,16 @@ final class PlaylistRelay {
 
     /// MissAV 片源（清单 / 子清单 / 分片）的统一取数口。
     ///
-    /// 1.10.66 / 117 之前只有分片做了「403 才换出口」，而真机日志里死在**超时**上
-    /// （21:12:47 1080p 5 秒没出画面、21:13:07 /pl/2 15 秒超时）——超时那条分支根本没触发，
-    /// 所以一次都没换过出口。现在改成：
-    /// · 这台主机已经被判定要走节点 → 直接走节点，不再白等直连（落盘记忆，下次启动也生效）
-    /// · 没判定过 → **直连只等 2 秒**（连不上就是连不上，等久了内核 4~5 秒就判死跳线）
-    ///   → 不通立刻换节点重取一次 → 取到就把这台主机记成「走节点」，后续所有清单/分片都走它
-    private func fetchMissav(_ u: URL, direct: Double = 2.0, viaTunnel: Double = 8.0,
-                             range: String? = nil) -> FetchResult {
+    /// **直连优先（1.10.67 / 118）**：用户要的是「不挂节点也能播」。
+    /// 116 日志里 21:12:42「源站在限流（403）· c.surrit.com」**0.9 秒**就回来了 ——
+    /// 说明网络到它是通的，之前那次失败是请求头/探活把主机写进惩罚名单害的。
+    /// 所以这里每次都先**真试一次直连**（带 Referer + 浏览器 UA）：
+    /// · 通了 → 就直连（之前记成走节点的话，这里改回直连）
+    /// · 不通（超时 / 403）→ 才换节点重取一次，并把这台主机记成走节点
+    /// · 进区预热时 `retryDirect: true`：哪怕上次记成走节点，也再试一次直连
+    ///   （换了 Wi-Fi、开了/关了别的东西，结论可能变；不钉死一辈子）
+    private func fetchMissav(_ u: URL, direct: Double = 3.0, viaTunnel: Double = 8.0,
+                             range: String? = nil, retryDirect: Bool = false) -> FetchResult {
         func build(_ secs: Double) -> URLRequest {
             var r = URLRequest(url: u)
             r.timeoutInterval = secs
@@ -2058,48 +2060,38 @@ final class PlaylistRelay {
         }
         let host = u.host ?? ""
         let tunnelUp = Tunnel.shared.port != 0 && Tunnel.shared.proxiedSession != nil
-        if !host.isEmpty, Tunnel.shared.isForcedHost(host), tunnelUp {
+        let forced = !host.isEmpty && Tunnel.shared.isForcedHost(host)
+        if forced, tunnelUp, !retryDirect {
             return fetch(u, using: build(viaTunnel))
         }
-        // 1.10.67 / 118：MissAV 片源**不再先试直连**。
-        // 真机 116、117 两份日志里直连对它一次都没通过（116：每条等 5 秒超时；117：白等 2 秒才换）。
-        // 现在只要有节点在，第一步就直接走节点、并把这台主机记成走节点（落盘），点开不再白等。
-        // 只有节点也取不到时才退回直连碰一次（万一哪天直连活了也不用改代码）。
-        if !host.isEmpty, tunnelUp, AppConfig.isMissavCDN(host) {
-            if !Tunnel.shared.isForcedHost(host) { Tunnel.shared.forceHost(host) }
-            let viaRes = fetch(u, using: build(viaTunnel))
-            if (200..<400).contains(viaRes.status), !viaRes.body.isEmpty { return viaRes }
-            let directRes = fetch(u, using: build(direct))
-            if (200..<400).contains(directRes.status), !directRes.body.isEmpty {
-                Tunnel.shared.releaseHost(host)
-                Diag.shared.addThrottled("MissAV 片源节点取不到（\(viaRes.error ?? "HTTP \(viaRes.status)")）→ 直连反而通了 · \(host)",
-                                         key: "mav.node.down.\(host)", seconds: 300)
-                return directRes
-            }
-            return viaRes
-        }
         let directRes = fetch(u, using: build(direct))
-        if (200..<400).contains(directRes.status), !directRes.body.isEmpty { return directRes }
+        if (200..<400).contains(directRes.status), !directRes.body.isEmpty {
+            if forced {
+                Tunnel.shared.releaseHost(host)
+                Diag.shared.addThrottled("MissAV 片源直连通了 → 改回直连 · \(host)",
+                                         key: "mav.direct.ok.\(host)", seconds: 300)
+            }
+            return directRes
+        }
         guard !host.isEmpty, tunnelUp else { return directRes }
-        Tunnel.shared.forceHost(host)
+        if !forced { Tunnel.shared.forceHost(host) }
         let viaRes = fetch(u, using: build(viaTunnel))
         if (200..<400).contains(viaRes.status), !viaRes.body.isEmpty {
-            Diag.shared.addThrottled("MissAV 片源直连不通（\(directRes.error ?? "HTTP \(directRes.status)")）→ 走节点取到 · \(host) · 之后这台主机都走节点",
+            Diag.shared.addThrottled("MissAV 片源直连不通（\(directRes.error ?? "HTTP \(directRes.status)")）→ 走节点取到 · \(host)",
                                      key: "mav.node.\(host)", seconds: 300)
             return viaRes
         }
-        Tunnel.shared.releaseHost(host)
+        if !forced { Tunnel.shared.releaseHost(host) }
         return directRes
     }
 
     /// 进 MissAV 区时先把「这台片源 CDN 该直连还是走节点」定下来。
     ///
-    /// 为什么要在进区时做：真机 21:12 那次，点开 PRED-895 是先吃一次直连超时（8 秒）才开始换出口，
-    /// 而内核只等 4~5 秒 —— 第一片必黑。进区时提前 1.5 秒试一次，试不通就把这台主机记成走节点，
-    /// 之后点第一部就是通的（这个记忆落盘，下次启动也生效）。
+    /// 每次进区都**重新试一次直连**（retryDirect）——通了就改回直连、记下来；
+    /// 不通才把主机记成走节点，之后点开第一部就是通的。
     func prewarmMissav(_ urlString: String) {
         guard let u = URL(string: urlString) else { return }
-        let got = fetchMissav(u, direct: 1.5, viaTunnel: 8.0)
+        let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0, retryDirect: true)
         guard (200..<400).contains(got.status), !got.body.isEmpty else { return }
         let via = (u.host.map { Tunnel.shared.isForcedHost($0) } ?? false) ? "走节点" : "直连"
         Diag.shared.addThrottled("MissAV 片源预检通过 · \(u.host ?? "") · \(via)",
