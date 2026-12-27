@@ -2061,6 +2061,23 @@ final class PlaylistRelay {
         if !host.isEmpty, Tunnel.shared.isForcedHost(host), tunnelUp {
             return fetch(u, using: build(viaTunnel))
         }
+        // 1.10.67 / 118：MissAV 片源**不再先试直连**。
+        // 真机 116、117 两份日志里直连对它一次都没通过（116：每条等 5 秒超时；117：白等 2 秒才换）。
+        // 现在只要有节点在，第一步就直接走节点、并把这台主机记成走节点（落盘），点开不再白等。
+        // 只有节点也取不到时才退回直连碰一次（万一哪天直连活了也不用改代码）。
+        if !host.isEmpty, tunnelUp, AppConfig.isMissavCDN(host) {
+            if !Tunnel.shared.isForcedHost(host) { Tunnel.shared.forceHost(host) }
+            let viaRes = fetch(u, using: build(viaTunnel))
+            if (200..<400).contains(viaRes.status), !viaRes.body.isEmpty { return viaRes }
+            let directRes = fetch(u, using: build(direct))
+            if (200..<400).contains(directRes.status), !directRes.body.isEmpty {
+                Tunnel.shared.releaseHost(host)
+                Diag.shared.addThrottled("MissAV 片源节点取不到（\(viaRes.error ?? "HTTP \(viaRes.status)")）→ 直连反而通了 · \(host)",
+                                         key: "mav.node.down.\(host)", seconds: 300)
+                return directRes
+            }
+            return viaRes
+        }
         let directRes = fetch(u, using: build(direct))
         if (200..<400).contains(directRes.status), !directRes.body.isEmpty { return directRes }
         guard !host.isEmpty, tunnelUp else { return directRes }
