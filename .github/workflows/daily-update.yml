@@ -37,6 +37,12 @@ jobs:
         run: python3 daily/dedupe.py
         continue-on-error: true
 
+      # 新进来的日片封面：按番号去 DMM 官网取那张竖版海报，合成横版卡片存进 covers_a。
+      # 用户要的「以后的封面不用再一条条补」就是这一步 —— 进了清单就自动带上封面。
+      - name: 按番号补日片封面（DMM）
+        run: python3 daily/fetch_dmm_covers.py
+        continue-on-error: true
+
       - name: 提交清单
         if: always()
         run: |
