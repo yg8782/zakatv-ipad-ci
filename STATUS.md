@@ -1115,3 +1115,20 @@ peer：peers=1 seeds=1 half=40 pending=141
 3. **取数硬顶 9 秒 → 12 秒**（`fetch` 里 semaphore 的硬顶，原来 9 秒，
    按地址定的 8 秒/10 秒根本跑不完，日志里一律记成「超时」——130 那两条 14 秒就是这么来的）；
 4. 分片直连 2 秒 → 8 秒（一片 1~6MB）。
+
+### 六、夜匣的解法（用户点名要照它做）
+夜匣（`qihuang-repo/Sources/Net/MissAVSource.swift` + `MissAVProbe`）在**同一台 iPad、同一条联通网、不挂代理**下能播 MissAV，路子是：
+1. 片单里的清单地址直接试；不行就先拿普通请求抓**片源页 HTML**，里面常常写着现成地址；
+2. 还不行就开**真 WKWebView** 把片源页跑起来，页面自己的播放器去要清单，再用 JS 从
+   `performance.getEntriesByType('resource')` / `<video>.currentSrc` 里把它正在用的那条 m3u8 抄下来；
+3. 顺手把 surrit 域的 cookie 收着，播放时一并带上；页面撞人机校验就退避，别拿多个域名连着撞。
+
+131 照这套做进 ZakaTV：
+- 新文件 `Sources/MavResolve.swift`：`quickCapture`（页面 HTML，把 JSON 里转义的 `\/` 还原后
+  取 `c.surrit.com/<uuid>` 拼 1080P/720P）+ `MavProbe`（真内核 + JS 抓 m3u8 + 收 cookie）+ 20 分钟记忆；
+- `Store.mavNeedsResolve`：点开前 1 秒级确认清单活不活，不活就直接重新解析（不再白等两条候选的超时）；
+- `Store.resolveMavAndReplay`：解析到新地址就换上去重开（每条只解析一次）；
+- `PlaylistRelay.setMavCookie`：清单/分片带 surrit cookie。
+- **清单本机化（用户要的「m3u8 内置到本地」的可行版）**：媒体清单抓到就存
+  `Caches/mav_pl/<host><path>.m3u8`（第一行写它自己的地址），12 小时内再点开直接用本机这份，
+  只把分片交给中继去 CDN 取；分片全废/清单坏掉就把这份缓存删掉重抓。

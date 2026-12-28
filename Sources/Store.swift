@@ -769,6 +769,13 @@ final class LiveStore: ObservableObject {
     }
 
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
+        // **MissAV：点开前先确认清单还活着（131）。**
+        // 不先确认的话，片源地址一失效就要白等两条候选 ×（直连 + 节点）的各轮超时，
+        // 几十秒后才轮到「重新解析」；先花一次一秒级的确认，不活就直接去抓新地址。
+        if MavResolve.slug(ch.id) != nil, await mavNeedsResolve(ch) {
+            if await resolveMavAndReplay(ch, gen) { return }
+            if gen != playGen { return }
+        }
         // 这一部的包内中文字幕先交给内核层（点开就有，不用等下载）。
         // 清单写了 sub 就用它；没写（线上清单还是旧的）就按 id 在包内找同名文件。
         engine.setSubtitle(ch.sub ?? BundleStats.subtitle(forChannel: ch.id))
@@ -1747,6 +1754,28 @@ final class LiveStore: ObservableObject {
     private var mavResolved: Set<String> = []
     /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
     /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
+
+    /// 这条 MissAV 清单现在还活着吗（1 秒级）。本机已经存了这份清单就直接算活着。
+    private func mavNeedsResolve(_ ch: ChannelDTO) async -> Bool {
+        guard let str = ch.sources.compactMap({ $0.url }).first(where: { !$0.isEmpty }),
+              let u = URL(string: str) else { return false }
+        if PlaylistRelay.shared.hasCachedPlaylist(u) { return false }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 4
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        PlaylistRelay.decorate(&req)
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else {
+            Diag.shared.add("\(ch.name)：清单确认超时 → 走真浏览器重新解析")
+            return true
+        }
+        let text = String(data: data.prefix(4000), encoding: .utf8) ?? ""
+        let ok = (200..<400).contains(http.statusCode) && text.contains("#EXTM3U")
+        if !ok {
+            Diag.shared.add("\(ch.name)：清单不活（HTTP \(http.statusCode) · \(data.count) 字节 · \(text.isEmpty ? "非文本" : "无 #EXTM3U")）→ 走真浏览器重新解析")
+        }
+        return !ok
+    }
 
     /// MissAV 片源地址失效 → 真浏览器重新解析 → 换上新地址再播一次。
     /// 返回 true 表示「已经重开」，调用方直接收手（和网关重问、线上刷新同一套语义）。

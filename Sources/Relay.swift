@@ -2061,6 +2061,9 @@ final class PlaylistRelay {
         return (d as NSString).appendingPathComponent("\(host)\(path).m3u8")
     }
 
+    /// 这部片本机有没有存着清单（有就不用再去确认 CDN 那边活不活了）
+    func hasCachedPlaylist(_ u: URL) -> Bool { Self.mavCacheLoad(u) != nil }
+
     /// 读本机那份清单：返回（清单原文, 这份清单自己的地址）。超过 12 小时就当没有。
     static func mavCacheLoad(_ root: URL) -> (text: String, base: URL)? {
         let p = mavCachePath(root)
