@@ -91,7 +91,7 @@ if isinstance(gs, dict):
 out["live"] = {"version": live.get("version"), "groups": len(gs),
                "ids": [str(g.get("id")) for g in gs][:40],
                "counts": {str(g.get("id")): len(g.get("channels") or []) for g in gs if "mav" in str(g.get("id"))}}
-chal = [c for g in gs if "mav" in str(g.get("id")) for c in (g.get("channels") or [])]
+chal = [c for g in gs if "missav" in str(g.get("id")).lower() for c in (g.get("channels") or [])]
 
 probes = []
 for c in chal[:8]:
