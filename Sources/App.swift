@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底）")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -179,13 +179,20 @@ struct Sidebar: View {
             onGroup(g)
         } label: {
             HStack(spacing: 6) {
-                Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
-                    .font(.system(size: 14))
+                if g.logo != nil {
+                    // 8 大系列区：显示品牌官网的英文 logo（1.10.75 / 126）
+                    SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 17 : 15)
+                } else {
+                    Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
+                        .font(.system(size: 14))
+                }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(g.name)
-                        .font(.system(size: 13, weight: store.groupId == g.id ? .bold : .regular))
-                        .lineLimit(1)
-                    Text("\(g.channels.count) 台")
+                    if g.logo == nil {
+                        Text(g.name)
+                            .font(.system(size: 13, weight: store.groupId == g.id ? .bold : .regular))
+                            .lineLimit(1)
+                    }
+                    Text(g.id.hasPrefix("vmg_") ? "\(g.channels.count) 部" : "\(g.channels.count) 台")
                         .font(.system(size: 9))
                         .foregroundColor(.gray)
                 }
@@ -435,6 +442,15 @@ struct SortBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // 8 大系列区（1.10.75 / 126）：进区第一眼就是品牌官网那个英文 logo，
+            // 排在排序键前面，一眼知道自己站在哪个厂牌的库里。
+            if let lg = store.currentGroup?.logo {
+                SeriesLogo(raw: lg, height: 16)
+                    .padding(.trailing, 2)
+                Rectangle()
+                    .fill(Color(white: 0.28))
+                    .frame(width: 1, height: 14)
+            }
             ForEach(ChannelSort.allCases) { m in
                 // 这个区没有发行日期就不摆那个键，免得点了没反应
                 if m != .release || store.hasReleaseDates {
@@ -681,6 +697,51 @@ struct PosterCover: View {
             }
         } else {
             Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+        }
+    }
+}
+
+/// 分区品牌的官方英文 logo（1.10.75 / 126）
+///
+/// 用户原话：「8 大系列的区都换成官网英文 logo 图标」。
+/// 取的是各品牌官网上那个矢量字标（BLACKED / TUSHY / DEEPER / VIXEN / SLAYED /
+/// MILFY / WIFEY / BLACKED RAW / TUSHY RAW），透明底白字，渲染成 PNG 打进包
+/// （Resources/logos_series），左栏点开就有，不等网络。
+struct SeriesLogo: View {
+    let raw: String?
+    let height: CGFloat
+    @State private var img: UIImage?
+
+    init(raw: String?, height: CGFloat) {
+        self.raw = raw
+        self.height = height
+        _img = State(initialValue: SeriesLogo.load(raw))
+    }
+
+    static func load(_ raw: String?) -> UIImage? {
+        guard let raw, raw.hasPrefix("bundle:") else { return nil }
+        let ns = (raw.dropFirst("bundle:".count) as String) as NSString
+        let name = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        // 先按 folder reference 的目录找，再按拍平的路径兜底
+        for dir in ["logos_series", nil] as [String?] {
+            if let p = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: dir),
+               let i = UIImage(contentsOfFile: p.path) {
+                return i
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let img {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(height: height)
+                .frame(maxWidth: 132, alignment: .leading)
+        } else {
+            EmptyView()
         }
     }
 }

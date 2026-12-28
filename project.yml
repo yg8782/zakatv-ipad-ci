@@ -36,6 +36,12 @@ targets:
       - path: Resources/covers_mav
         type: folder
         buildPhase: resources
+      # 8 大系列区的品牌官网英文 logo（1.10.75 / 126）：
+      # 各品牌官网矢量字标渲染成的透明底 PNG（9 张 228KB），
+      # 左栏分区行直接显示品牌英文，不再是一行 emoji + 中文。
+      - path: Resources/logos_series
+        type: folder
+        buildPhase: resources
       # 注：MissAV 页面那条 chinese-subtitle.vtt 实测 2399 部全部 404（模板占位），
       # 官方字幕源已经没有了。现在的中文字幕来自 Javzimu（按番号取 srt），
       # 抓下来的这批打进包，点开直接挂上、不走网络。
@@ -48,8 +54,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
         PRODUCT_NAME: ZakaTV
-        MARKETING_VERSION: "1.10.74"
-        CURRENT_PROJECT_VERSION: "125"
+        MARKETING_VERSION: "1.10.75"
+        CURRENT_PROJECT_VERSION: "126"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"
