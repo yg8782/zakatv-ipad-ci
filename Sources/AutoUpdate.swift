@@ -36,6 +36,7 @@ enum AutoUpdate {
         "vmg_a_nicole_vaunt": "3593657864998094023",
         "vmg_a_bonni_gee": "3593657885827007824",
         "vmg_a_azul_hermosa": "3593657906085496286",
+        "vmg_a_ella_reese": "3593721140922549823",
         "ltx_nomosaic": "3566307057353099133",
         "cn_4k": "3569457472529762235",
     ]
