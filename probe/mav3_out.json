@@ -1,0 +1,250 @@
+{
+ "fetched": [
+  {
+   "url": "missav.ws/pred-895-uncensored-leak",
+   "code": "200",
+   "size": "33436",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav.ai/pred-895-uncensored-leak",
+   "code": "200",
+   "size": "33607",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav.live/pred-895-uncensored-leak",
+   "code": "200",
+   "size": "33408",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav123.com/pred-895-uncensored-leak",
+   "code": "200",
+   "size": "33434",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav.ws/dm817/uncensored-leak",
+   "code": "200",
+   "size": "22052",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav.ai/dm817/uncensored-leak",
+   "code": "200",
+   "size": "22474",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav.live/dm817/uncensored-leak",
+   "code": "200",
+   "size": "22387",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  },
+  {
+   "url": "missav123.com/dm817/uncensored-leak",
+   "code": "200",
+   "size": "22390",
+   "type": "text/html; charset=utf-8",
+   "cf": true,
+   "ok": false
+  }
+ ],
+ "urls": [],
+ "hosts": {},
+ "probe": [
+  {
+   "url": "https://c.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "200",
+   "size": "60642",
+   "hls": true,
+   "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-"
+  },
+  {
+   "url": "https://surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "403",
+   "size": "244",
+   "hls": false,
+   "head": "<?xml version=\"1.0\" encoding=\"UT"
+  },
+  {
+   "url": "https://surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/720p/video.m3u8",
+   "code": "403",
+   "size": "245",
+   "hls": false,
+   "head": "<?xml version=\"1.0\" encoding=\"UT"
+  },
+  {
+   "url": "https://surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/playlist.m3u8",
+   "code": "403",
+   "size": "244",
+   "hls": false,
+   "head": "<?xml version=\"1.0\" encoding=\"UT"
+  },
+  {
+   "url": "https://surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/video.m3u8",
+   "code": "403",
+   "size": "244",
+   "hls": false,
+   "head": "<?xml version=\"1.0\" encoding=\"UT"
+  },
+  {
+   "url": "https://d.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "404",
+   "size": "6426",
+   "hls": false,
+   "head": "<!doctype html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://d.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/720p/video.m3u8",
+   "code": "404",
+   "size": "6426",
+   "hls": false,
+   "head": "<!doctype html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://d.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/playlist.m3u8",
+   "code": "404",
+   "size": "6426",
+   "hls": false,
+   "head": "<!doctype html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://d.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/video.m3u8",
+   "code": "404",
+   "size": "6426",
+   "hls": false,
+   "head": "<!doctype html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://four.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "000",
+   "size": "0",
+   "hls": false,
+   "head": ""
+  },
+  {
+   "url": "https://four.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/720p/video.m3u8",
+   "code": "000",
+   "size": "0",
+   "hls": false,
+   "head": ""
+  },
+  {
+   "url": "https://four.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/playlist.m3u8",
+   "code": "000",
+   "size": "0",
+   "hls": false,
+   "head": ""
+  },
+  {
+   "url": "https://four.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/video.m3u8",
+   "code": "000",
+   "size": "0",
+   "hls": false,
+   "head": ""
+  },
+  {
+   "url": "https://sixyik.com/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "525",
+   "size": "7719",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]"
+  },
+  {
+   "url": "https://sixyik.com/adaa96ab-b639-441c-b266-05d3bd84c6de/720p/video.m3u8",
+   "code": "525",
+   "size": "7719",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]"
+  },
+  {
+   "url": "https://sixyik.com/adaa96ab-b639-441c-b266-05d3bd84c6de/playlist.m3u8",
+   "code": "525",
+   "size": "7719",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]"
+  },
+  {
+   "url": "https://sixyik.com/adaa96ab-b639-441c-b266-05d3bd84c6de/video.m3u8",
+   "code": "525",
+   "size": "7719",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]"
+  },
+  {
+   "url": "https://missav.ws/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "404",
+   "size": "16665",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"zh-H"
+  },
+  {
+   "url": "https://missav.ws/adaa96ab-b639-441c-b266-05d3bd84c6de/720p/video.m3u8",
+   "code": "404",
+   "size": "16412",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"zh-H"
+  },
+  {
+   "url": "https://missav.ws/adaa96ab-b639-441c-b266-05d3bd84c6de/playlist.m3u8",
+   "code": "404",
+   "size": "16966",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"zh-H"
+  },
+  {
+   "url": "https://missav.ws/adaa96ab-b639-441c-b266-05d3bd84c6de/video.m3u8",
+   "code": "404",
+   "size": "16523",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"zh-H"
+  },
+  {
+   "url": "https://njav.tv/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8",
+   "code": "404",
+   "size": "11339",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://njav.tv/adaa96ab-b639-441c-b266-05d3bd84c6de/720p/video.m3u8",
+   "code": "404",
+   "size": "11337",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://njav.tv/adaa96ab-b639-441c-b266-05d3bd84c6de/playlist.m3u8",
+   "code": "404",
+   "size": "11336",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"en\">"
+  },
+  {
+   "url": "https://njav.tv/adaa96ab-b639-441c-b266-05d3bd84c6de/video.m3u8",
+   "code": "404",
+   "size": "11334",
+   "hls": false,
+   "head": "<!DOCTYPE html> <html lang=\"en\">"
+  }
+ ],
+ "notes": [
+  "一个详情页都没抓到（全是 CF 挑战或非 200）"
+ ]
+}
