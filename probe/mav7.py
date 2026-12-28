@@ -122,6 +122,11 @@ if probes:
     out["resolve"]["uuid_any_in_raw"] = sorted(set(re.findall(
         r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", raw_only)))[:4]
     out["resolve"]["m3u8_in_raw"] = sorted(set(re.findall(r"https?://[^\"'<>\s]+\.m3u8[^\"'<>\s]*", raw_only)))[:4]
+    ctx = []
+    for m in re.finditer(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", raw_only):
+        a, b = max(0, m.start() - 90), min(len(raw_only), m.end() + 90)
+        ctx.append(raw_only[a:b].replace("\n", " "))
+    out["resolve"]["uuid_ctx"] = ctx[:4]
     out["resolve"]["has_eval_pack"] = "eval(function(p,a,c,k,e,d)" in raw_only
     out["resolve"]["surrit_mentions_raw"] = raw_only.count("surrit")
     # 页面里给出的路径形态
