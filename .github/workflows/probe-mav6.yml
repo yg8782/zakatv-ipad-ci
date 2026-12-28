@@ -1,0 +1,22 @@
+name: ProbeMav6
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: probe
+        run: python3 probe/mav6.py 2>&1 | tail -80
+      - name: save
+        if: always()
+        run: |
+          git config user.name ci
+          git config user.email ci@local
+          git add -f probe/mav6_out.json 2>/dev/null || true
+          git commit -q -m "mav6 probe" 2>/dev/null || true
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main 2>/dev/null; git push -q 2>/dev/null && break; sleep 5; done
