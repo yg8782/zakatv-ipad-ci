@@ -843,9 +843,11 @@ struct SeriesLogo: View {
         // 清单 `tv_tw_cti.png` / 包里 `tv-tw-cti.png`，清单 `tv_uni_cctv1.png` / 包里 `cctv1.png`。
         // 130 实测 154 个台标里 107 个一个都读不出来，用户看到还是色块。
         // 这里建一份「只留字母数字、去掉开头 tv」的索引，按索引再兜一次。
-        for n in names {
-            if let i = Self.indexedLoad(dir: dir, name: n) {
-                return i
+        for dir in ["actors_a", "logos_tv", "logos_series"] {
+            for n in names {
+                if let i = Self.indexedLoad(dir: dir, name: n) {
+                    return i
+                }
             }
         }
         return nil
