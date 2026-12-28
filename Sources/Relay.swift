@@ -2129,8 +2129,15 @@ final class PlaylistRelay {
         let already = Tunnel.bestNodeLabel(for: host)
         let cands = SsPool.order(forHost: host).filter { $0.label != already }
         guard !cands.isEmpty else { endMavScan(host); return }
-        let picks = Array(cands.prefix(4))
-        Diag.shared.addThrottled("MissAV 片源被挡（\(why)）→ 换节点试 \(picks.count) 个 · \(host)",
+        // **131：只从「家宽」里挑线。**
+        // 131 真机日志那轮换的 4 个全是「香港-Pro专线-01…04」（机房出口），4 个全 404；
+        // 家宽（住宅出口）一个都没试 —— 而这批 CDN 恰恰只认住宅出口。
+        // 原来 `SsPool.order(forHost:)` 不带 MissAV 的家宽偏好（偏好只写在 openTunnel 的打分里），
+        // 所以专线排在前面，扫线扫的就是必然不过的那几个。
+        let home = cands.filter { $0.label.contains("家宽") }
+        let rest = cands.filter { !$0.label.contains("家宽") }
+        let picks = Array((home + rest).prefix(home.isEmpty ? 4 : 8))
+        Diag.shared.addThrottled("MissAV 片源被挡（\(why)）→ 换节点试 \(picks.count) 个（家宽 \(home.count) 个先用）· \(host)",
                                  key: "mav.scan.start.\(host)", seconds: 300)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let me = self else { return }
@@ -2153,6 +2160,37 @@ final class PlaylistRelay {
     }
 
 
+    /// 单条片源「已被源站撤掉」的记录（1.10.80 / 131）。
+    ///
+    /// 131 真机日志 18:38 那一片：进区预检拿的是**区里第一部**片的清单地址，
+    /// 那一部在源站已经撤了（同一地址从干净出口取也是 `404 · 27150 字节 · <title>Not Found</title>`
+    /// · `cf-cache-status: EXPIRED`），于是：
+    /// ① 预检判「整台 CDN 被挡」→ ② 换 4 个节点白试一遍（同一条死地址）→
+    /// ③ 把钉住的节点清掉 → ④ 后面点任何一部都先按「被挡」处理。
+    /// 一条死片把整区 2408 部带下水。这里把「这条网址死了」和「这台主机被挡」分开记。
+    private var mavGoneSrc: [String: Date] = [:]
+
+    private func mavSrcIsGone(_ u: URL) -> Bool {
+        let k = u.absoluteString
+        lock.lock(); defer { lock.unlock() }
+        guard let t = mavGoneSrc[k] else { return false }
+        if Date().timeIntervalSince(t) > 1800 { mavGoneSrc.removeValue(forKey: k); return false }
+        return true
+    }
+
+    private func markMavSrcGone(_ u: URL) {
+        let k = u.absoluteString
+        lock.lock(); mavGoneSrc[k] = Date(); lock.unlock()
+    }
+
+    /// 这份结果是不是「源站真撤了这条」（CDN 的 Not Found 页，而不是按出口拦的那种）。
+    private static func mavGone(_ r: FetchResult) -> Bool {
+        guard r.status == 404, !r.body.isEmpty else { return false }
+        let t = decodeText(r.body) ?? ""
+        if t.contains("#EXTM3U") { return false }
+        return t.contains("<title>Not Found</title>") || r.body.count == 27150
+    }
+
     /// 记下「这台主机最近一次真取到东西走的是哪条路」（起播成功那一下拿它定出口锁）
     private var goodEgress: [String: (viaTunnel: Bool, at: Date)] = [:]
 
@@ -2174,6 +2212,10 @@ final class PlaylistRelay {
     private func fetchMissav(_ u: URL, direct: Double = 3.0, viaTunnel: Double = 8.0,
                              range: String? = nil, retryDirect: Bool = false,
                              playlist: Bool = true) -> FetchResult {
+        if playlist, mavSrcIsGone(u) {
+            return FetchResult(status: 410, body: Data(), finalURL: u,
+                               error: "这条源已被源站撤掉（404 Not Found）")
+        }
         func build(_ secs: Double) -> URLRequest {
             var r = URLRequest(url: u)
             r.timeoutInterval = secs
@@ -2229,6 +2271,15 @@ final class PlaylistRelay {
                                      key: "mav.node.\(host)", seconds: 300)
             return viaRes
         }
+        // **131：先分清「这条源死了」和「这台主机被挡」**
+        // 死片（源站撤片）长这样：两路都回 `<title>Not Found</title>` + 27150 字节，头里是 `cf-cache-status: EXPIRED`。
+        // 这种不是出口问题，换几个节点都是这个页 —— 记下来，别拿它判整台 CDN、也别浪费 8 秒扫节点。
+        if playlist, Self.mavGone(directRes) || Self.mavGone(viaRes) {
+            markMavSrcGone(u)
+            Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（直连\(Self.mavGone(directRes) ? "是" : "否") / 节点\(Self.mavGone(viaRes) ? "是" : "否") · 404 Not Found）→ 换下一条候选，不算整台不通",
+                                     key: "mav.gone.\(u.path)", seconds: 120)
+            return directRes
+        }
         Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(missavBrief(directRes)) / 节点 \(missavBrief(viaRes))）· \(host)",
                                  key: "mav.bothfail.\(host)", seconds: 60)
         // 这台 CDN 按出口挡，钉死在一个节点上就永远不通 —— 后台换节点再找一条（不占当前这次的时间）
@@ -2240,9 +2291,23 @@ final class PlaylistRelay {
     ///
     /// 每次进区都**重新试一次直连**（retryDirect）——通了就改回直连、记下来；
     /// 不通才把主机记成走节点，之后点开第一部就是通的。
-    func prewarmMissav(_ urlString: String) {
-        guard let u = URL(string: urlString) else { return }
-        let host = u.host ?? ""
+    ///
+    /// **131：一条片判不了整台 CDN。** 131 真机日志里预检只拿了区里第一部
+    /// （那部在源站已经撤了，同地址从干净出口也是 `404 Not Found`），
+    /// 于是整台被判「被挡」、还白扫 4 个节点、把钉住的线也清了。
+    /// 现在抽最多 3 条（不同地址）试，**任意一条拿到真清单就算这台通**；
+    /// 全都失败才算不通，而且扫线用的是第一条「还活着」的地址。
+    func prewarmMissav(_ urlStrings: [String]) {
+        // 同一部的 1080P/720P 算一条：按 uuid（路径里第一段）去重
+        var seen = Set<String>()
+        let cands: [URL] = urlStrings.compactMap { s in
+            guard let u = URL(string: s) else { return nil }
+            let key = u.path.split(separator: "/").first.map(String.init) ?? u.path
+            guard !seen.contains(key) else { return nil }
+            seen.insert(key)
+            return u
+        }.filter { !mavSrcIsGone($0) }
+        guard let host = cands.first?.host else { return }
         // 正在播（出口已锁）时预检一律跳过：预检只该在「还没人用这条线」时给个提示，
         // 用户已经点开且在播了，它再去判一次就是捣乱（见 Tunnel.egressHint 注释）。
         if Tunnel.shared.lockedEgress(host) != nil {
@@ -2250,17 +2315,24 @@ final class PlaylistRelay {
                                      key: "mav.prewarm.skip", seconds: 600)
             return
         }
-        let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0)
-        guard missavAccept(got) else {
-            Diag.shared.addThrottled("MissAV 片源预检没通过（\(missavBrief(got))）· \(host)",
-                                     key: "mav.prewarm.fail", seconds: 300)
-            // 进区这几秒用户还没点片，正是换节点找线的好时机
-            scanMissavNodes(u, why: missavBrief(got))
+        var last: FetchResult?
+        for u in cands.prefix(3) {
+            if mavSrcIsGone(u) { continue }
+            let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0)
+            last = got
+            guard missavAccept(got) else { continue }
+            let via = (lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
+            Diag.shared.addThrottled("MissAV 片源预检通过 · \(host) · \(via) · \(missavBrief(got))（只作提示，不改判出口）",
+                                     key: "mav.prewarm", seconds: 300)
             return
         }
-        let via = (lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
-        Diag.shared.addThrottled("MissAV 片源预检通过 · \(host) · \(via) · \(missavBrief(got))（只作提示，不改判出口）",
-                                 key: "mav.prewarm", seconds: 300)
+        guard let last else { return }
+        Diag.shared.addThrottled("MissAV 片源预检没通过（抽 \(min(3, cands.count)) 条都不行 · 最后一条 \(missavBrief(last))）· \(host)",
+                                 key: "mav.prewarm.fail", seconds: 300)
+        // 进区这几秒用户还没点片，正是换节点找线的好时机
+        if let alive = cands.first(where: { !mavSrcIsGone($0) }) {
+            scanMissavNodes(alive, why: missavBrief(last))
+        }
     }
 
     /// MissAV 的分片：由中继带 Referer + 浏览器 UA 代取（直连不通自动换节点）。

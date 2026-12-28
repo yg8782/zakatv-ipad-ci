@@ -461,11 +461,16 @@ final class LiveStore: ObservableObject {
         // 片源清单本身是 HTTPS 直连，起播本来就快，这里直接不预热。
         if g.id.hasPrefix("missav") {
             Diag.shared.add("进 MissAV 区 · \(g.channels.count) 部 · 不整区探活（免得把片源 CDN 打成限流）")
-            // 顺手把这台片源 CDN 的走法定下来（直连 / 走节点），省掉第一片点开先白等一轮超时
-            if let first = g.channels.lazy.compactMap({ ch in
-                ch.sources.compactMap { $0.url }.first(where: { AppConfig.isMissavCDN(URL(string: $0)?.host ?? "") })
-            }).first {
-                Task.detached(priority: .utility) { PlaylistRelay.shared.prewarmMissav(first) }
+            // 顺手把这台片源 CDN 的走法定下来（直连 / 走节点），省掉第一片点开先白等一轮超时。
+            // **131：抽前几部（最多 3 个不同片源地址）**——单拿第一部会在「那一部被源站撤了」时
+            // 把整台判成被挡（131 日志就是这么把整区带下水的）。
+            let samples: [String] = g.channels.prefix(8).compactMap { ch -> String? in
+                ch.sources.compactMap { $0.url }.first { url in
+                    AppConfig.isMissavCDN(URL(string: url)?.host ?? "")
+                }
+            }
+            if !samples.isEmpty {
+                Task.detached(priority: .utility) { PlaylistRelay.shared.prewarmMissav(Array(samples.prefix(3))) }
             }
             return
         }
