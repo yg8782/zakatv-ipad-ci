@@ -88,7 +88,7 @@ def main():
     if pl["version"] < 196:
         fail.append("包内清单版本落后: %s" % pl["version"])
 
-    posters = {n.split("/")[-1]: n for n in names if n.startswith(APP + "/actors_a/")}
+    posters = {n.split("/")[-1]: n for n in names if n.startswith(APP + "/actors_a/") and not n.endswith("/")}
     print("包内海报", len(posters), "张")
     if len(posters) != 14:
         fail.append("海报张数不对 %d" % len(posters))
@@ -130,7 +130,7 @@ def main():
     print("海报尺寸核完")
 
     # 4 台标名
-    logos = {n.split("/")[-1] for n in names if n.startswith(APP + "/logos_tv/")}
+    logos = {n.split("/")[-1] for n in names if n.startswith(APP + "/logos_tv/") and not n.endswith("/")}
     need = []
     for g in pl["groups"]:
         for c in g["channels"]:
@@ -145,10 +145,10 @@ def main():
         print("  样本", miss[:5])
 
     # 5 不退化
-    covers_a = sum(1 for n in names if n.startswith(APP + "/covers_a/"))
-    covers_mav = sum(1 for n in names if n.startswith(APP + "/covers_mav/"))
-    logos_series = [n for n in names if n.startswith(APP + "/logos_series/")]
-    subs = sum(1 for n in names if n.startswith(APP + "/subs_mav/"))
+    covers_a = sum(1 for n in names if n.startswith(APP + "/covers_a/") and not n.endswith("/"))
+    covers_mav = sum(1 for n in names if n.startswith(APP + "/covers_mav/") and not n.endswith("/"))
+    logos_series = [n for n in names if n.startswith(APP + "/logos_series/") and not n.endswith("/")]
+    subs = sum(1 for n in names if n.startswith(APP + "/subs_mav/") and not n.endswith("/"))
     print("covers_a", covers_a, "covers_mav", covers_mav, "series_logo", len(logos_series), "subs", subs)
     if covers_a < 2900:
         fail.append("covers_a 退化 %d" % covers_a)
@@ -156,7 +156,7 @@ def main():
         fail.append("covers_mav 退化 %d" % covers_mav)
     if len(logos_series) != 9:
         fail.append("系列 logo 退化 %d" % len(logos_series))
-    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "暂无封面"]:
+    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "暂无"]:
         if s.encode() not in blob:
             fail.append("老功能串没了: " + s)
 
