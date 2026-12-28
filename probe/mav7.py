@@ -116,6 +116,14 @@ if probes:
         "same": bool(uu) and bool(old) and uu[0] == old.group(1),
         "all_on_page": sorted(set(uu))[:6],
     }
+    raw_only = raw
+    out["resolve"]["uuid_in_raw_html"] = bool(re.search(
+        r"c\.surrit\.com/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", raw_only))
+    out["resolve"]["uuid_any_in_raw"] = sorted(set(re.findall(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", raw_only)))[:4]
+    out["resolve"]["m3u8_in_raw"] = sorted(set(re.findall(r"https?://[^\"'<>\s]+\.m3u8[^\"'<>\s]*", raw_only)))[:4]
+    out["resolve"]["has_eval_pack"] = "eval(function(p,a,c,k,e,d)" in raw_only
+    out["resolve"]["surrit_mentions_raw"] = raw_only.count("surrit")
     # 页面里给出的路径形态
     paths = sorted(set(re.findall(r"c\.surrit\.com/[0-9a-f-]{36}/([a-z0-9/]+\.m3u8)", blob)))
     out["resolve"]["paths_on_page"] = paths[:8]
