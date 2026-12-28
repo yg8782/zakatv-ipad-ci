@@ -13,20 +13,22 @@ concurrency:
 jobs:
   p:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: 抓官网女优页原文
         run: python3 daily/probe_models.py
+      - name: 抓 14 位女优官方名 + 官方海报
+        run: python3 daily/probe_actors.py
       - name: 提交回仓库
         run: |
           set -e
           git config user.name "zaka-probe"
           git config user.email "probe@local"
-          git add -A probe/models
+          git add -A probe/models probe/actors
           if git diff --cached --quiet; then
             echo "无变化"
           else
-            git commit -m "probe: 官网女优页原文 $(date -u +%m%d-%H%M)"
+            git commit -m "probe: 官网女优页 + 女优官方海报 $(date -u +%m%d-%H%M)"
             git push
           fi
