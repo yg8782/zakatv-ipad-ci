@@ -2087,7 +2087,11 @@ final class PlaylistRelay {
                 tag = " · 源站拒绝"
             }
         }
-        return "HTTP \(r.status) · \(r.body.count) 字节 · \(has ? "含 #EXTM3U" : "无 #EXTM3U")\(tag)"
+        var where_ = ""
+        if let ray = r.headers["cf-ray"] { where_ += " · ray \(ray)" }
+        if let srv = r.headers["server"], !srv.isEmpty { where_ += " · \(srv)" }
+        if let cc = r.headers["cf-cache-status"] { where_ += " · \(cc)" }
+        return "HTTP \(r.status) · \(r.body.count) 字节 · \(has ? "含 #EXTM3U" : "无 #EXTM3U")\(tag)\(where_)"
     }
 
     /// 正在换节点扫的片源主机（同一台别并发扫，扫一轮就够了）
@@ -2916,6 +2920,13 @@ final class PlaylistRelay {
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
                 if let fu = h.url { out.finalURL = fu }
+                for (k, v) in h.allHeaderFields {
+                    let key = String(describing: k).lowercased()
+                    if key == "cf-ray" || key == "server" || key == "cf-cache-status"
+                        || key == "content-type" || key == "x-cache" {
+                        out.headers[key] = String(describing: v)
+                    }
+                }
             }
             if let d = data { out.body = d }
             if let err { out.error = err.localizedDescription }
@@ -3054,6 +3065,9 @@ final class PlaylistRelay {
         var body = Data()
         var finalURL: URL
         var error: String?
+        /// 上游响应头（小写键）。CDN 拦截时靠 cf-ray / server / cf-cache-status 分辨
+        /// 「是这台边缘没这条路」还是「源站真 404」——只看字节数和状态码分不出来。
+        var headers: [String: String] = [:]
     }
 
     /// 同步打一次上游。`r` 传 nil 表示按地址自己造请求（换协议重试时用）。
@@ -3073,6 +3087,13 @@ final class PlaylistRelay {
             if let h = resp as? HTTPURLResponse {
                 out.status = h.statusCode
                 if let fu = h.url { out.finalURL = fu }
+                for (k, v) in h.allHeaderFields {
+                    let key = String(describing: k).lowercased()
+                    if key == "cf-ray" || key == "server" || key == "cf-cache-status"
+                        || key == "content-type" || key == "x-cache" {
+                        out.headers[key] = String(describing: v)
+                    }
+                }
             }
             if let d = data { out.body = d }
             if let err { out.error = err.localizedDescription }
