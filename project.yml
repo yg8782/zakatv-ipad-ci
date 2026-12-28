@@ -82,6 +82,9 @@ targets:
         OTHER_LDFLAGS: "-ObjC"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
     dependencies:
+      # MissAV 片源重新解析要开真浏览器内核（WKWebView）：页面自己的播放器
+      # 去要清单，我们把它在用的那条 m3u8 抄下来（夜匣同款路子）。
+      - sdk: WebKit.framework
       - package: MPVKit
         product: MPVKit-GPL
       - framework: Frameworks/TorrentKit.xcframework

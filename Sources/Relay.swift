@@ -410,6 +410,13 @@ final class PlaylistRelay {
     ///
     /// 真机 102 日志里的 `上游不通 · 115.com · HTTP 403` 就是这里只写了
     /// `User-Agent: ZakaTV-iPad/1.0`、一个 Cookie 都没带。
+    /// 真浏览器内核取到的 surrit cookie（`MavResolve` 写进来）。清单和分片都带上。
+    private static var mavCookie = ""
+
+    func setMavCookie(_ c: String) {
+        Self.mavCookie = c
+    }
+
     static func decorate(_ req: inout URLRequest) {
         let us = req.url?.absoluteString ?? ""
         // **MissAV 片源（1.10.64 / 115）**：c.surrit.com / d.surrit.com 只认
@@ -426,6 +433,9 @@ final class PlaylistRelay {
             req.setValue("cross-site", forHTTPHeaderField: "Sec-Fetch-Site")
             req.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
             req.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
+            // 131：真浏览器内核跑片源页时收下的 surrit cookie（有就带上，没有就不带）
+            let ck = Self.mavCookie
+            if !ck.isEmpty { req.setValue(ck, forHTTPHeaderField: "Cookie") }
             return
         }
         guard C115.isCloudHost(us) else {

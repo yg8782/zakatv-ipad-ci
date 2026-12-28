@@ -1378,6 +1378,12 @@ final class LiveStore: ObservableObject {
         }
 
         if gen != playGen { return }
+        // **MissAV（131）：清单地址失效 → 用真浏览器内核把片源页跑一遍，重新抓一条。**
+        // 片单里的地址是当时的快照：源站撤片、或者站点换了签名，原地址就永远是 404 / 拦截页。
+        // 夜匣那边（同一台 iPad、同一条联通网、不挂代理）就是这么播的：
+        // 真 WKWebView 跑页面，让页面自己的播放器去要清单，把它在用的那条抄下来。
+        if await resolveMavAndReplay(ch, gen) { return }
+        if gen != playGen { return }
         // 线上清单要是真换了地址，就跟一次（有明确状态提示，不是莫名重开）
         if await refreshThenReplay(ch, gen) { return }
         if gen != playGen { return }
@@ -1740,6 +1746,37 @@ final class LiveStore: ObservableObject {
     /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
     /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
     @discardableResult
+    /// 这一条 MissAV 片已经用真浏览器重新解析过了（每条只解析一次，别进来回死循环）
+    private var mavResolved: Set<String> = []
+
+    /// MissAV 片源地址失效 → 真浏览器重新解析 → 换上新地址再播一次。
+    /// 返回 true 表示「已经重开」，调用方直接收手（和网关重问、线上刷新同一套语义）。
+    private func resolveMavAndReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
+        guard MavResolve.slug(ch.id) != nil else { return false }
+        guard !mavResolved.contains(ch.id) else {
+            Diag.shared.add("\(ch.name)：这条已经重新解析过了，不再重跑")
+            return false
+        }
+        mavResolved.insert(ch.id)
+        status = "片源地址失效，正在用真浏览器重新解析（十几秒）…"
+        Diag.shared.add("\(ch.name)：清单取不到 → 开真浏览器内核跑片源页重新解析")
+        guard let slug = MavResolve.slug(ch.id),
+              let fresh = await MavResolve.shared.freshStream(slug: slug) else {
+            Diag.shared.add("\(ch.name)：重新解析没拿到可播地址（源站可能真没这部了）")
+            status = "这部在源站已经没有可用片源了 · 换一部试试"
+            return false
+        }
+        if gen != playGen { return true }
+        var nc = ch
+        var srcs: [SrcDTO] = [SrcDTO(url: fresh, label: "重新解析", verified: true)]
+        srcs.append(contentsOf: ch.sources.filter { ($0.url ?? "") != fresh })
+        nc.sources = srcs
+        Fast.shared.clearBads(for: ch.id)
+        Diag.shared.add("\(ch.name)：重新解析到清单 \(fresh.prefix(80)) → 重开")
+        play(nc)
+        return true
+    }
+
     private func refreshThenReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
         guard await maybeRefreshRemote(ch) else { return false }
         guard gen == playGen else { return true }
