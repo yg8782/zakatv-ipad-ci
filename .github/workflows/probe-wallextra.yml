@@ -1,0 +1,23 @@
+name: ProbeWallExtra
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 daily/probe_wall_extra.py
+      - name: 提交
+        run: |
+          set -e
+          git config user.name "zaka-probe"
+          git config user.email "probe@local"
+          git add -A probe/actors
+          git diff --cached --quiet || git commit -m "probe: 其余女优模特墙海报 $(date -u +%m%d-%H%M)"
+          git push
