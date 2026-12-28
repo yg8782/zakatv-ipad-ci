@@ -8,27 +8,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: net probe
+      - name: missav structure
         run: |
           UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
           curl -s -m 30 -A "$UA" --compressed -H "Accept-Language: zh-CN,zh;q=0.9" -o /tmp/m.html -w "list code=%{http_code} size=%{size_download}\n" "https://missav.ws/dm817/uncensored-leak"
           echo "thumbnail count: $(grep -o 'thumbnail group' /tmp/m.html | wc -l)"
-          echo "title tag: $(grep -o '<title>[^<]*' /tmp/m.html | head -2)"
-          echo "--- first links"
-          grep -o 'href="https://missav.ws/[a-z0-9-]*"' /tmp/m.html | sort -u | head -10
-          echo "--- sample block"
-          python3 - <<'PY'
-import re
-h=open('/tmp/m.html',encoding='utf-8',errors='ignore').read()
-print('len',len(h))
-print('blocks',len(re.split(r'<div[^>]*class="thumbnail group"',h))-1)
-m=re.search(r'<div[^>]*class="thumbnail group"',h)
-if m: print(h[m.start():m.start()+800])
-PY
-          SLUG=$(grep -o 'href="https://missav.ws/[a-z0-9-]*"' /tmp/m.html | head -1 | sed 's/.*missav.ws\///;s/"//')
-          echo "--- detail $SLUG"
-          curl -s -m 30 -A "$UA" --compressed -H "Accept-Language: zh-CN,zh;q=0.9" -o /tmp/d.html -w "code=%{http_code} size=%{size_download}\n" "https://missav.ws/$SLUG"
-          echo "time: $(grep -o '<time[^>]*>' /tmp/d.html | head -2)"
+          grep -o '<title>[^<]*' /tmp/m.html | head -2
+          grep -o 'https://missav.ws/[a-z0-9-]*' /tmp/m.html | sort -u | head -12
+          SLUG=$(grep -o 'https://missav.ws/[a-z0-9-]*' /tmp/m.html | sort -u | head -1 | sed 's#.*/##')
+          echo "slug=$SLUG"
+          curl -s -m 30 -A "$UA" --compressed -H "Accept-Language: zh-CN,zh;q=0.9" -o /tmp/d.html -w "detail code=%{http_code} size=%{size_download}\n" "https://missav.ws/$SLUG"
+          grep -o '<time[^>]*>' /tmp/d.html | head -2
           echo "evalcount: $(grep -o 'eval(function' /tmp/d.html | wc -l)"
-          echo "surrit: $(grep -o 'https://c.surrit.com[^\"\\\\]*' /tmp/d.html | head -3)"
-          echo "cover: $(grep -o 'cover-n.jpg' /tmp/d.html | wc -l)"
+          grep -o 'c\.surrit\.com[^"]*' /tmp/d.html | head -3
+          echo "covern: $(grep -o 'cover-n.jpg' /tmp/d.html | wc -l)"
+          grep -o 'chinese-subtitle' /tmp/d.html | head -2
