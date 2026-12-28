@@ -23,6 +23,8 @@ NEW = [
     "MissAV 换节点通了",
     "CDN 拦截页",
     "MissAV 片源被挡时自动换节点",
+    "直播台换成真台标",
+    "系列区窄字标按比例放大",
 ]
 GONE = ["1.10.76 (127)"]
 WANT_VER, WANT_BUILD, WANT_TAG = "1.10.77", "128", "b128"
@@ -155,6 +157,18 @@ subs = [x for x in os.listdir(sp) if x.lower().endswith((".srt", ".vtt", ".ass")
 print(f"  subs_mav：{len(subs)} 条")
 if len(subs) < WANT_SUBS_MIN:
     fail.append(f"subs_mav 只有 {len(subs)} 条")
+
+# 台标：清单里每一个 logo 字段都要在包里真有这个文件，缺一张就不算过
+tvdir = os.path.join(app, "logos_tv")
+tv_have = set(os.listdir(tvdir)) if os.path.isdir(tvdir) else set()
+tv_ref = [(c["id"], c["logo"]) for g in d["groups"] for c in g["channels"]
+          if (c.get("logo") or "").startswith("bundle:")]
+tv_miss = [x for x in tv_ref if x[1][7:] not in tv_have]
+print(f"  台标：包里 {len(tv_have)} 张 · 清单引用 {len(tv_ref)} 条 · 缺 {len(tv_miss)}")
+if len(tv_have) < 140:
+    fail.append(f"包里台标只有 {len(tv_have)} 张（应 ≥140）")
+if tv_miss:
+    fail.append(f"清单引用的台标有 {len(tv_miss)} 张不在包里：{tv_miss[:5]}")
 
 for s in ["javzimu.com", "/api/captcha/challenge", "还原比例", "铺满", "拉伸",
           "115 新片自动更新", "直播台台标", "cdn.jsdelivr.net/gh/yg8782/zakatv-ipad-ci",

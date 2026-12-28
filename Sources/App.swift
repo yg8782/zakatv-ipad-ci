@@ -694,19 +694,26 @@ struct PosterCover: View {
                     lineWidth: active ? 1.8 : 0.6))
     }
 
+    /// 主地址取不到时换上的镜像地址（jsDelivr 整包超限就 403）
+    @State private var mirrorURL: URL?
+
     @ViewBuilder
     private var content: some View {
         if let img = local {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-        } else if let u = posterURL {
+        } else if let u = (mirrorURL ?? posterURL) {
             AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                 switch phase {
                 case .success(let img):
                     img.resizable().aspectRatio(contentMode: .fill)
                 case .failure:
-                    Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+                    if mirrorURL == nil, let alt = CoverMirror.alt(u) {
+                        Color.clear.onAppear { mirrorURL = alt }
+                    } else {
+                        Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+                    }
                 default:
                     ProgressView().scaleEffect(0.7)
                 }
@@ -714,6 +721,30 @@ struct PosterCover: View {
         } else {
             Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
         }
+    }
+}
+
+
+/// 封面远程地址的镜像兜底（1.10.77 / 128）
+///
+/// 127 起清单里的 `coverRemote` 走 jsDelivr。但 jsDelivr 对 GitHub 仓库有个
+/// **整包 50MB** 的上限，这个仓库早就超了 —— 结果只有被 CDN 缓存过的老封面还能出，
+/// 每天流水线新收进来的封面一律 403（`Package size exceeded the configured limit of 50 MB`），
+/// App 就拿不到 → 新片封面全是黑的（用户原话：「新加入的片子封面都是黑的」）。
+/// 所以主地址失败时，换 GitHub raw 再取一次（实测同一个文件 200 / 151KB，不受包大小限制）。
+enum CoverMirror {
+    static func alt(_ u: URL?) -> URL? {
+        guard let s = u?.absoluteString else { return nil }
+        var t = s
+        if t.contains("cdn.jsdelivr.net/gh/") {
+            t = t.replacingOccurrences(of: "cdn.jsdelivr.net/gh/", with: "raw.githubusercontent.com/")
+        } else if t.contains("fastly.jsdelivr.net/gh/") {
+            t = t.replacingOccurrences(of: "fastly.jsdelivr.net/gh/", with: "raw.githubusercontent.com/")
+        } else {
+            return nil
+        }
+        t = t.replacingOccurrences(of: "@main/", with: "/main/")
+        return URL(string: t)
     }
 }
 
@@ -934,6 +965,8 @@ struct CoverThumb: View {
 
     /// `bundle:` 且在包里找不到时改用的地址（1.10.76 / 127）
     let remoteURL: URL?
+    /// 主地址 403 时换上的镜像（1.10.77 / 128）：jsDelivr 整包超 50MB 会拒新文件
+    @State private var mirrorURL: URL?
 
     init(url: URL, remote: String? = nil) {
         self.url = url
@@ -967,14 +1000,20 @@ struct CoverThumb: View {
     }
 
     private var remote: some View {
-        AsyncImage(url: remoteURL ?? url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+        let primary = remoteURL ?? url
+        let shown = mirrorURL ?? primary
+        return AsyncImage(url: shown, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
             switch phase {
             case .success(let img):
                 img.resizable().aspectRatio(contentMode: .fill)
             case .failure:
-                ZStack {
-                    Color(white: 0.18)
-                    Image(systemName: "photo").font(.system(size: 14)).foregroundColor(Color(white: 0.45))
+                if mirrorURL == nil, let alt = CoverMirror.alt(primary) {
+                    Color.clear.onAppear { mirrorURL = alt }
+                } else {
+                    ZStack {
+                        Color(white: 0.18)
+                        Image(systemName: "photo").font(.system(size: 14)).foregroundColor(Color(white: 0.45))
+                    }
                 }
             default:
                 ZStack {
