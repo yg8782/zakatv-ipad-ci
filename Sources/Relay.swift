@@ -418,6 +418,14 @@ final class PlaylistRelay {
             req.setValue(AppConfig.missavUA, forHTTPHeaderField: "User-Agent")
             req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
             req.setValue("zh-TW,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+            // 128：把「真浏览器会带、App 原来没带」的那几个补上。
+            // 同一地址机房出口 200 真清单、App 这边回 CDN 的拦截页，除了出口，
+            // 请求特征是最可能被拿去做二次判定的地方 —— 补齐它，成本低、不伤别的源。
+            req.setValue("*/*", forHTTPHeaderField: "Accept")
+            req.setValue("https://missav.ws", forHTTPHeaderField: "Origin")
+            req.setValue("cross-site", forHTTPHeaderField: "Sec-Fetch-Site")
+            req.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
+            req.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
             return
         }
         guard C115.isCloudHost(us) else {
