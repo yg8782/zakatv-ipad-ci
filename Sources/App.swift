@@ -893,12 +893,12 @@ struct CoverThumb: View {
     /// 列表一滚出来就有图，不用等网络。
     @State private var local: UIImage?
 
-    /// `remote`：`bundle:` 且在包里找不到时改用它（1.10.76 / 127）
-    let remote: URL?
+    /// `bundle:` 且在包里找不到时改用的地址（1.10.76 / 127）
+    let remoteURL: URL?
 
     init(url: URL, remote: String? = nil) {
         self.url = url
-        self.remote = URL(string: remote ?? "")
+        self.remoteURL = URL(string: remote ?? "")
         let raw = url.absoluteString
         guard raw.hasPrefix("bundle:") else { return }
         let fn = String(raw.dropFirst("bundle:".count))
@@ -928,7 +928,7 @@ struct CoverThumb: View {
     }
 
     private var remote: some View {
-        AsyncImage(url: remote ?? url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+        AsyncImage(url: remoteURL ?? url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
             switch phase {
             case .success(let img):
                 img.resizable().aspectRatio(contentMode: .fill)
