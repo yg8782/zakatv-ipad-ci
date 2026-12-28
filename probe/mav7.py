@@ -85,9 +85,13 @@ if r["size"] > 10000:
         live = json.loads(open("/tmp/b.bin", "rb").read().decode("utf-8", "replace"))
     except Exception:
         live = {}
-chal = [c for g in live.get("groups", []) if "mav" in g.get("id", "")
-        for c in g.get("channels", [])]
-out["live"] = {"version": live.get("version"), "mav_items": len(chal)}
+gs = live.get("groups") or []
+if isinstance(gs, dict):
+    gs = list(gs.values())
+out["live"] = {"version": live.get("version"), "groups": len(gs),
+               "ids": [str(g.get("id")) for g in gs][:40],
+               "counts": {str(g.get("id")): len(g.get("channels") or []) for g in gs if "mav" in str(g.get("id"))}}
+chal = [c for g in gs if "mav" in str(g.get("id")) for c in (g.get("channels") or [])]
 
 probes = []
 for c in chal[:8]:
