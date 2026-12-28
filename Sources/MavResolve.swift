@@ -80,7 +80,7 @@ final class MavResolve {
                 Diag.shared.add("MissAV 重新解析 · 真浏览器取到 · \(slug)")
                 return u
             }
-            if probe.sawChallenge {
+            if await probe.sawChallenge {
                 Diag.shared.add("MissAV 重新解析 · 撞上人机校验页（\(host)）· \(slug)")
                 break
             }
@@ -104,22 +104,40 @@ final class MavResolve {
     }
 
     /// 从一批文本里挑一条清单地址：1080P 优先，其次 720P，再其次任意 m3u8。
-    /// 页面里只写了 uuid（没写完整路径）时按 CDN 的老规矩拼回 1080P/720P 两条。
+    ///
+    /// 131 实测（GitHub runner 真机取页面）：片源页原文里**没有**完整的 m3u8，
+    /// 但有一串 JSON 转义过的 CDN 地址 ——
+    /// `"https:\/\/c.surrit.com\/c544a778-…\/seek\/_0.jpg"`。
+    /// 所以先把 `\/` 还原成 `/`，再从 `c.surrit.com/<uuid>` 里把 uuid 提出来，
+    /// 按 CDN 的老规矩拼回 1080P/720P 两条。页面正文里还有两三个广告 iframe 的 uuid，
+    /// 只看挂在 surrit 上的那个，别的不要。
     static func pick(from texts: [String]) -> String? {
         var urls: [String] = []
-        var uuids: [String] = []
+        var cdnUUIDs: [String] = []
+        var anyUUIDs: [String] = []
         let urlRe = try? NSRegularExpression(pattern: "https?://[^\"'<>\\s]+?\\.m3u8[^\"'<>\\s]*")
+        let cdnRe = try? NSRegularExpression(
+            pattern: "c\\.surrit\\.com/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
         let uuidRe = try? NSRegularExpression(
             pattern: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-        for t in texts {
+        for raw in texts {
+            // JSON / JS 里转义的斜杠先还原，不然 \/ 把地址切碎了（131 就是被这个骗过去的）
+            let t = raw.replacingOccurrences(of: "\\/", with: "/")
             let ns = t as NSString
-            for m in urlRe?.matches(in: t, range: NSRange(location: 0, length: ns.length)) ?? [] {
-                let s = ns.substring(with: m.range)
-                if !urls.contains(s) { urls.append(s) }
+            let all = NSRange(location: 0, length: ns.length)
+            for m in urlRe?.matches(in: t, range: all) ?? [] {
+                let v = ns.substring(with: m.range)
+                if !urls.contains(v) { urls.append(v) }
             }
-            for m in uuidRe?.matches(in: t, range: NSRange(location: 0, length: ns.length)) ?? [] {
-                let s = ns.substring(with: m.range)
-                if !uuids.contains(s) { uuids.append(s) }
+            for m in cdnRe?.matches(in: t, range: all) ?? [] {
+                if m.numberOfRanges > 1 {
+                    let v = ns.substring(with: m.range(at: 1))
+                    if !cdnUUIDs.contains(v) { cdnUUIDs.append(v) }
+                }
+            }
+            for m in uuidRe?.matches(in: t, range: all) ?? [] {
+                let v = ns.substring(with: m.range)
+                if !anyUUIDs.contains(v) { anyUUIDs.append(v) }
             }
         }
         func rank(_ u: String) -> Int {
@@ -132,9 +150,11 @@ final class MavResolve {
             return 0
         }
         if let best = urls.max(by: { rank($0) < rank($1) }) { return best }
-        if let u = uuids.first {
+        // 只认挂在 surrit 上的 uuid；页面里别的 uuid 是广告位
+        if let u = cdnUUIDs.first {
             return "https://c.surrit.com/\(u)/1080p/video.m3u8"
         }
+        _ = anyUUIDs
         return nil
     }
 }
@@ -145,6 +165,9 @@ final class MavResolve {
 final class MavProbe {
     private var web: WKWebView?
     private(set) var sawChallenge = false
+
+    /// 从后台任务里造实例是安全的（真正的 WebKit 操作都在 MainActor 的 capture 里）
+    nonisolated init() {}
 
     func capture(page: String, timeout: Double = 14) async -> String? {
         guard let url = URL(string: page) else { return nil }
