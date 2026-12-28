@@ -1,0 +1,58 @@
+{
+ "master": {
+  "1080p/video.m3u8": {
+   "code": "200",
+   "size": "60641",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TOKEN=AOlVWMygTO3UjY2MWZwcTY8VzNwgDfyMTMugzNuADOuAjM\n#EXTINF:4.004000,\nvideo0.jpeg\n#EXTINF:4.004011,\nvideo1.jpeg\n#EXTINF:4.004000,\nvideo2.jpeg\n#EXTINF:4.004000,\nvideo3.jpeg\n#EXTINF:4.004011,\nvideo4.jpeg\n#EXTINF:4.004000,\nvideo5.jpeg\n#EXTINF:4.004011,\nvideo6.jpeg\n#EXTINF:4.004000,\nvideo7.jpeg\n#EXTINF:3.970633,\nvideo8.jpeg\n#EXTINF:4.004011,\nvideo9.jpeg\n#EXTINF:4.004000,\nvideo10.jpeg\n#EXTINF:4.004000,\nvideo11.jpeg\n#EXTINF:4.004011,\nvideo12.jpeg\n#EXTINF:4.004000,\nvideo13.jpeg\n#EXTINF:4.004000,\nvideo14.jpeg\n#EXTINF:4.004011,\nvideo15.jpeg\n#EXTINF:3.970633,\nvideo16.jpeg\n#EXTINF:4.004000,\nvideo17.jpeg\n#EXTINF:4.004011,\nvideo18.jpeg\n#EXTINF:4.004000,\nvideo19.jpeg\n#EXTINF:4.004011,\nvideo20.jpeg\n#EXTINF:4.004000,\nvideo21.jpeg\n#EXTINF:4.004000,\nvideo22.jpeg\n#EXTINF:4.004011,\nvideo23.jpeg\n#EXTINF:"
+  },
+  "720p/video.m3u8": {
+   "code": "200",
+   "size": "60641",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TOKEN=QM0EmNyYDZkVjY2MWZwcTY8VzNwgDfyMTMugzNuADOuAjM\n#EXTINF:4.004000,\nvideo0.jpeg\n#EXTINF:4.004011,\nvideo1.jpeg\n#EXTINF:4.004000,\nvideo2.jpeg\n#EXTINF:4.004000,\nvideo3.jpeg\n#EXTINF:4.004011,\nvideo4.jpeg\n#EXTINF:4.004000,\nvideo5.jpeg\n#EXTINF:4.004011,\nvideo6.jpeg\n#EXTINF:4.004000,\nvideo7.jpeg\n#EXTINF:3.970633,\nvideo8.jpeg\n#EXTINF:4.004011,\nvideo9.jpeg\n#EXTINF:4.004000,\nvideo10.jpeg\n#EXTINF:4.004000,\nvideo11.jpeg\n#EXTINF:4.004011,\nvideo12.jpeg\n#EXTINF:4.004000,\nvideo13.jpeg\n#EXTINF:4.004000,\nvideo14.jpeg\n#EXTINF:4.004011,\nvideo15.jpeg\n#EXTINF:3.970633,\nvideo16.jpeg\n#EXTINF:4.004000,\nvideo17.jpeg\n#EXTINF:4.004011,\nvideo18.jpeg\n#EXTINF:4.004000,\nvideo19.jpeg\n#EXTINF:4.004011,\nvideo20.jpeg\n#EXTINF:4.004000,\nvideo21.jpeg\n#EXTINF:4.004000,\nvideo22.jpeg\n#EXTINF:4.004011,\nvideo23.jpeg\n#EXTINF:"
+  },
+  "480p/video.m3u8": {
+   "code": "200",
+   "size": "60641",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TOKEN=gNlRTOiFmYyYjY2MWZwcTY8VzNwgDfyMTMugzNuADOuAjM\n#EXTINF:4.004000,\nvideo0.jpeg\n#EXTINF:4.004011,\nvideo1.jpeg\n#EXTINF:4.004000,\nvideo2.jpeg\n#EXTINF:4.004000,\nvideo3.jpeg\n#EXTINF:4.004011,\nvideo4.jpeg\n#EXTINF:4.004000,\nvideo5.jpeg\n#EXTINF:4.004011,\nvideo6.jpeg\n#EXTINF:4.004000,\nvideo7.jpeg\n#EXTINF:3.970633,\nvideo8.jpeg\n#EXTINF:4.004011,\nvideo9.jpeg\n#EXTINF:4.004000,\nvideo10.jpeg\n#EXTINF:4.004000,\nvideo11.jpeg\n#EXTINF:4.004011,\nvideo12.jpeg\n#EXTINF:4.004000,\nvideo13.jpeg\n#EXTINF:4.004000,\nvideo14.jpeg\n#EXTINF:4.004011,\nvideo15.jpeg\n#EXTINF:3.970633,\nvideo16.jpeg\n#EXTINF:4.004000,\nvideo17.jpeg\n#EXTINF:4.004011,\nvideo18.jpeg\n#EXTINF:4.004000,\nvideo19.jpeg\n#EXTINF:4.004011,\nvideo20.jpeg\n#EXTINF:4.004000,\nvideo21.jpeg\n#EXTINF:4.004000,\nvideo22.jpeg\n#EXTINF:4.004011,\nvideo23.jpeg\n#EXTINF:"
+  }
+ },
+ "seg": {
+  "name": "video0.jpeg",
+  "hd": {
+   "code": "206",
+   "size": "4096",
+   "type": "video/MP2T",
+   "magic": "G@\\x11\\x10"
+  },
+  "ua_only": {
+   "code": "403",
+   "size": "4544",
+   "type": "text/html; charset=UTF-8",
+   "magic": "<!DO"
+  },
+  "none": {
+   "code": "403",
+   "size": "4544",
+   "type": "text/html; charset=UTF-8",
+   "magic": "<!DO"
+  },
+  "ipad": {
+   "code": "206",
+   "size": "4096",
+   "type": "video/MP2T",
+   "magic": "G@\\x11\\x10"
+  },
+  "with_token": {
+   "code": "206",
+   "size": "2048",
+   "type": "video/MP2T"
+  }
+ },
+ "token": "ANhNGNlZmZ3YjY2MWZwcTY8VzNwgDfyMTMugzNuA"
+}
