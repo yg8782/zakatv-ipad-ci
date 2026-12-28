@@ -1,0 +1,530 @@
+{
+ "ok": {
+  "tw_cti": "tw_cti.png",
+  "tw_ctv": "tw_ctv.png",
+  "tw_ebcnews": "tw_ebcnews.png",
+  "tw_ftvnews": "tw_ftvnews.png",
+  "tw_setnews": "tw_setnews.png",
+  "tw_cts": "tw_cts.png",
+  "tw_ftv": "tw_ftv.png",
+  "tw_ttv": "tw_ttv.png",
+  "tw_ctvmain": "tw_ctvmain.png",
+  "tw_tvbsmain": "tw_tvbsmain.png",
+  "tw_jtkt": "tw_jtkt.png",
+  "tw_jykt": "tw_jykt.png",
+  "tw_jtrb": "tw_jtrb.png",
+  "tw_lhkt": "tw_lhkt.png",
+  "tw_lhyp": "tw_lhyp.png",
+  "tw_lhrh": "tw_lhrh.png",
+  "tw_lhox": "tw_lhox.png",
+  "tw_38": "tw_38.png",
+  "tw_39": "tw_39.png",
+  "tw_40": "tw_40.png",
+  "tw_ftvtw": "tw_ftvtw.png",
+  "tw_ebcmoney": "tw_ebcmoney.png",
+  "tw_settw": "tw_settw.png",
+  "tw_settw2": "tw_settw2.png",
+  "tw_travel": "tw_travel.png",
+  "tw_ebc_zonghe": "tw_ebc_zonghe.png",
+  "tw_ebc_chaoshi": "tw_ebc_chaoshi.png",
+  "tw_ebc_dianying": "tw_ebc_dianying.png",
+  "tw_cgntv": "tw_cgntv.png",
+  "tw_wxtv": "tw_wxtv.png",
+  "tw_ebcnews_taiwan_news": "tw_ebcnews_taiwan_news.png",
+  "tw_cti_taiwan_news": "tw_cti_taiwan_news.png",
+  "tw_ftvnews_taiwan_news": "tw_ftvnews_taiwan_news.png",
+  "tw_setnews_taiwan_news": "tw_setnews_taiwan_news.png",
+  "tw_ctv_taiwan_news": "tw_ctv_taiwan_news.png",
+  "tw_cts_taiwan_news": "tw_cts_taiwan_news.png",
+  "tw_ebcmoney_taiwan_news": "tw_ebcmoney_taiwan_news.png",
+  "yt_ebc": "yt_ebc.png",
+  "yt_ebcmoney": "yt_ebcmoney.png",
+  "yt_cti": "yt_cti.png",
+  "yt_ftv": "yt_ftv.png",
+  "yt_ctv": "yt_ctv.png",
+  "yt_cts": "yt_cts.png",
+  "yt_ghtv2": "yt_ghtv2.png",
+  "yt_seti": "yt_seti.png",
+  "yt_ftvent": "yt_ftvent.png",
+  "ln-辽宁卫视": "ln-辽宁卫视.png",
+  "uni-CCTV-1 综合": "uni-CCTV-1 综合.png",
+  "uni-CCTV-10 科教": "uni-CCTV-10 科教.png",
+  "uni-CCTV-11 戏曲": "uni-CCTV-11 戏曲.png",
+  "uni-CCTV-12 社会与法": "uni-CCTV-12 社会与法.png",
+  "uni-CCTV-13 新闻": "uni-CCTV-13 新闻.png",
+  "uni-CCTV-14 少儿": "uni-CCTV-14 少儿.png",
+  "uni-CCTV-15 音乐": "uni-CCTV-15 音乐.png",
+  "uni-CCTV-16 奥林匹克": "uni-CCTV-16 奥林匹克.png",
+  "uni-CCTV-17 农业农村": "uni-CCTV-17 农业农村.png",
+  "uni-CCTV-2 财经": "uni-CCTV-2 财经.png",
+  "uni-CCTV-3 综艺": "uni-CCTV-3 综艺.png",
+  "uni-CCTV-4 中文国际": "uni-CCTV-4 中文国际.png",
+  "uni-CCTV-5 体育": "uni-CCTV-5 体育.png",
+  "uni-CCTV-6 电影": "uni-CCTV-6 电影.png",
+  "uni-CCTV-7 国防军事": "uni-CCTV-7 国防军事.png",
+  "uni-CCTV-8 电视剧": "uni-CCTV-8 电视剧.png",
+  "uni-CCTV-9 纪录": "uni-CCTV-9 纪录.png",
+  "uni-CCTV-兵器科技": "uni-CCTV-兵器科技.png",
+  "uni-CCTV-女性时尚": "uni-CCTV-女性时尚.png",
+  "uni-CCTV-怀旧剧场": "uni-CCTV-怀旧剧场.png",
+  "uni-CCTV-第一剧场": "uni-CCTV-第一剧场.png",
+  "uni-CCTV-风云剧场": "uni-CCTV-风云剧场.png",
+  "uni-辽宁卫视": "uni-辽宁卫视.png",
+  "cctv1": "cctv1.png",
+  "cctv2": "cctv2.png",
+  "cctv3": "cctv3.png",
+  "cctv4": "cctv4.png",
+  "cctv5": "cctv5.png",
+  "cctv6": "cctv6.png",
+  "cctv7": "cctv7.png",
+  "cctv8": "cctv8.png",
+  "cctv9": "cctv9.png",
+  "cctv10": "cctv10.png",
+  "cctv11": "cctv11.png",
+  "cctv12": "cctv12.png",
+  "cctv13": "cctv13.png",
+  "cctv14": "cctv14.png",
+  "cctv15": "cctv15.png",
+  "cctv16": "cctv16.png",
+  "cctv17": "cctv17.png",
+  "cctv5p": "cctv5p.png",
+  "cctv-dyjc": "cctv-dyjc.png",
+  "cctv-fyjc": "cctv-fyjc.png",
+  "cctv-hjjc": "cctv-hjjc.png",
+  "cctv-bqkj": "cctv-bqkj.png"
+ },
+ "miss": [
+  [
+   "tw_6",
+   "寰宇新闻台"
+  ],
+  [
+   "tw_tvbs",
+   "TVBS新闻"
+  ],
+  [
+   "tw_tvbshuan",
+   "TVBS歡樂台"
+  ],
+  [
+   "tw_ustvnews",
+   "非凡新闻"
+  ],
+  [
+   "tw_ttvnews2",
+   "台视新闻"
+  ],
+  [
+   "tw_dali",
+   "大立电视台"
+  ],
+  [
+   "tw_ccm",
+   "CCM 天映經典"
+  ],
+  [
+   "tw_bltv",
+   "美丽人生台"
+  ],
+  [
+   "tw_titv",
+   "原视"
+  ],
+  [
+   "tw_tvbsasia",
+   "TVBS Asia"
+  ],
+  [
+   "tw_tvbs_taiwan_news",
+   "TVBS新闻"
+  ],
+  [
+   "tw_ttvnews2_taiwan_news",
+   "台视新闻"
+  ],
+  [
+   "tw_6_taiwan_news",
+   "寰宇新闻台"
+  ],
+  [
+   "tw_ustvnews_taiwan_news",
+   "非凡新闻"
+  ],
+  [
+   "yt_tvbs",
+   "TVBS新闻"
+  ],
+  [
+   "yt_ttv",
+   "台视新闻"
+  ],
+  [
+   "yt_ghtv",
+   "寰宇新闻台"
+  ],
+  [
+   "yt_ustv",
+   "非凡新闻"
+  ],
+  [
+   "yt_setnews",
+   "三立新闻台"
+  ],
+  [
+   "yt_ctv2",
+   "中视新闻2"
+  ],
+  [
+   "yt_ebcvar",
+   "东森综合台"
+  ],
+  [
+   "yt_ustv2",
+   "非凡商业台"
+  ],
+  [
+   "yt_ctsdrama",
+   "华视戏剧台"
+  ],
+  [
+   "yt_tvbsn",
+   "TVBS选新闻"
+  ],
+  [
+   "yt_ctsvariety",
+   "华视综艺台"
+  ],
+  [
+   "yt_ttvtaigi",
+   "台视台语台"
+  ],
+  [
+   "yt_tvbsmoney",
+   "TVBS财经台"
+  ],
+  [
+   "yt_ftvdrama",
+   "民视戏剧台"
+  ],
+  [
+   "yt_4gtv",
+   "四季线上4gTV"
+  ],
+  [
+   "yt_ctvdrama",
+   "中视戏剧台"
+  ],
+  [
+   "yt_ttvold",
+   "台视时光机"
+  ],
+  [
+   "yt_setent",
+   "三立娱乐台"
+  ],
+  [
+   "yt_setdrama",
+   "三立戏剧台"
+  ],
+  [
+   "yt_ctvvar",
+   "中视综艺台"
+  ],
+  [
+   "yt_daai",
+   "大爱电视"
+  ],
+  [
+   "yt_ptsnews",
+   "公视新闻"
+  ],
+  [
+   "yt_momokids",
+   "momo亲子台"
+  ],
+  [
+   "yt_mirror",
+   "镜新闻"
+  ],
+  [
+   "yt_yoyo",
+   "YOYO幼幼台"
+  ],
+  [
+   "yt_hotdoor",
+   "综艺大热门"
+  ],
+  [
+   "ln-辽宁都市",
+   "辽宁都市"
+  ],
+  [
+   "ln-辽宁影视剧",
+   "辽宁影视剧"
+  ],
+  [
+   "ln-辽宁体育",
+   "辽宁体育"
+  ],
+  [
+   "ln-辽宁公共",
+   "辽宁公共"
+  ],
+  [
+   "ln-辽宁生活",
+   "辽宁生活"
+  ],
+  [
+   "ln-辽宁教育青少",
+   "辽宁教育青少"
+  ],
+  [
+   "ln-辽宁经济",
+   "辽宁经济"
+  ],
+  [
+   "uni-CCTV-世界地理",
+   "CCTV-世界地理"
+  ],
+  [
+   "uni-CCTV-央视台球",
+   "CCTV-央视台球"
+  ],
+  [
+   "uni-CCTV-央视文化精品",
+   "CCTV-央视文化精品"
+  ],
+  [
+   "uni-CCTV-风云足球",
+   "CCTV-风云足球"
+  ],
+  [
+   "uni-CCTV-风云音乐",
+   "CCTV-风云音乐"
+  ],
+  [
+   "uni-辽宁体育",
+   "辽宁体育"
+  ],
+  [
+   "uni-辽宁公共",
+   "辽宁公共"
+  ],
+  [
+   "uni-辽宁北方",
+   "辽宁北方"
+  ],
+  [
+   "uni-辽宁影视剧",
+   "辽宁影视剧"
+  ],
+  [
+   "uni-辽宁教育青少",
+   "辽宁教育青少"
+  ],
+  [
+   "uni-辽宁生活",
+   "辽宁生活"
+  ],
+  [
+   "uni-辽宁经济",
+   "辽宁经济"
+  ],
+  [
+   "uni-辽宁都市",
+   "辽宁都市"
+  ],
+  [
+   "cctv-fyyy",
+   "CCTV-风云音乐"
+  ],
+  [
+   "cctv-fyzq",
+   "CCTV-风云足球"
+  ],
+  [
+   "cctv-sjdl",
+   "CCTV-世界地理"
+  ],
+  [
+   "cctv-whjp",
+   "CCTV-央视文化精品"
+  ],
+  [
+   "cctv-wsjk",
+   "CCTV-卫生健康"
+  ],
+  [
+   "cctv4k",
+   "CCTV-4K 超高清"
+  ],
+  [
+   "cctv8k",
+   "CCTV-8K 超高清"
+  ],
+  [
+   "ad_88",
+   "松视1台"
+  ],
+  [
+   "ad_89",
+   "松视2台"
+  ],
+  [
+   "ad_90",
+   "松视3台"
+  ],
+  [
+   "ad_87",
+   "香蕉台 HD"
+  ],
+  [
+   "ad_87_adult",
+   "香蕉"
+  ],
+  [
+   "ad_86",
+   "潘朵拉完美"
+  ],
+  [
+   "ad_85",
+   "Amazing 彩虹台（惊艳）"
+  ],
+  [
+   "ad_aw2",
+   "奧視2台"
+  ],
+  [
+   "ad_aw3",
+   "奧視3台"
+  ],
+  [
+   "ad_sg",
+   "Sex girl"
+  ],
+  [
+   "eu_0",
+   "Playboy"
+  ],
+  [
+   "eu_1",
+   "DORCEL TV"
+  ],
+  [
+   "eu_2",
+   "HUSTLER TV"
+  ],
+  [
+   "eu_3",
+   "Private"
+  ],
+  [
+   "eu_4",
+   "Redlight HD"
+  ],
+  [
+   "eu_6",
+   "Penthouse Gold"
+  ],
+  [
+   "eu_7",
+   "Brazzers"
+  ],
+  [
+   "eu_8",
+   "EROX"
+  ],
+  [
+   "eu_9",
+   "Passion XXX"
+  ],
+  [
+   "eu_10",
+   "21 Sextury"
+  ],
+  [
+   "eu_11",
+   "Pierre Woodman"
+  ],
+  [
+   "eu_12",
+   "Vivid Red"
+  ],
+  [
+   "eu_14",
+   "Pink Club TV"
+  ],
+  [
+   "eu_15",
+   "Evil Angel"
+  ],
+  [
+   "eu_16",
+   "Babes TV"
+  ],
+  [
+   "eu_17",
+   "Blacked Raw"
+  ],
+  [
+   "eu_105",
+   "BLACKED"
+  ],
+  [
+   "eu_107",
+   "VIXEN"
+  ],
+  [
+   "eu_106",
+   "BLACKED 24/7"
+  ],
+  [
+   "eu_18",
+   "Dusk"
+  ],
+  [
+   "eu_19",
+   "Balkan Erotic"
+  ],
+  [
+   "eu_20",
+   "Alba XXX"
+  ],
+  [
+   "eu_21",
+   "Erotic 1"
+  ],
+  [
+   "eu_22",
+   "Erotic 2"
+  ],
+  [
+   "eu_23",
+   "Erotic 8"
+  ],
+  [
+   "eu_95",
+   "EROXXX"
+  ],
+  [
+   "eu_96",
+   "EXTASY"
+  ],
+  [
+   "eu_101",
+   "Blue Hustler"
+  ],
+  [
+   "eu_102",
+   "Sexy Hot"
+  ],
+  [
+   "eu_103",
+   "Meiden Van Holland Hard"
+  ],
+  [
+   "eu_104",
+   "Playhouse"
+  ]
+ ]
+}

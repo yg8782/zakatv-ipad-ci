@@ -340,6 +340,8 @@ enum AppConfig {
 enum BundleStats {
     static var mavCovers: Int { count("covers_mav") }
     static var mavSubs: Int { count("subs_mav") }
+    /// 包里内置的直播台台标张数（1.10.78 / 129）
+    static var tvLogos: Int { count("logos_tv") }
 
     private static func count(_ dir: String) -> Int {
         guard let d = Bundle.main.resourceURL?.appendingPathComponent(dir),
