@@ -720,7 +720,8 @@ struct SeriesLogo: View {
 
     static func load(_ raw: String?) -> UIImage? {
         guard let raw, raw.hasPrefix("bundle:") else { return nil }
-        let ns = (raw.dropFirst("bundle:".count) as String) as NSString
+        let fn = String(raw.dropFirst("bundle:".count))
+        let ns = fn as NSString
         let name = ns.deletingPathExtension
         let ext = ns.pathExtension
         // 先按 folder reference 的目录找，再按拍平的路径兜底
