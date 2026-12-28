@@ -1982,8 +1982,20 @@ final class PlaylistRelay {
     /// 通用那套是**直播**用的滑动窗口（会删 `#EXT-X-ENDLIST`、只留最近 90 秒），
     /// 而 MissAV 每部片是完整点播表（几百片 + ENDLIST）。走直播那套的结果是
     /// 点开从片尾起播、想拖进度也没片 —— 115 转码清单那次就是这么废掉的。
-    private func serveMissavPlaylist(_ fd: Int32, text rawText: String, base: URL, id: String, depth: Int = 0) {
+    private func serveMissavPlaylist(_ fd: Int32, text rawText: String, base: URL, id: String,
+                                     depth: Int = 0, root: URL? = nil) {
         let text = C115.normalize(rawText)
+        let rootURL = root ?? base
+
+        // ⓿ **清单本地化（131）**：这一部抓到过一次真清单，就把它存本机。
+        // 12 小时内再点开直接拿本机这份，只把分片交给中继去取 ——
+        // 等于「m3u8 内置到本机」，省掉取清单那一跳；CDN 那边只是换签名/抽风也不会一次点开就死。
+        if depth == 0, let hit = Self.mavCacheLoad(rootURL) {
+            Diag.shared.addThrottled("MissAV 用本机存的清单 · \(hit.text.count) 字节（不用再跟 CDN 要一遍）· \(rootURL.lastPathComponent)",
+                                     key: "relay.mavcache.\(id)", seconds: 30)
+            serveMissavCache(fd, text: hit.text, base: hit.base, id: id, root: rootURL)
+            return
+        }
 
         // ① master：按 BANDWIDTH 从高到低试，取到第一份带分片的子清单
         let variants = variantList(text, base: base)
@@ -1995,7 +2007,7 @@ final class PlaylistRelay {
                 if t2.contains("#EXTINF") {
                     Diag.shared.addThrottled("MissAV 子清单取回 HTTP \(got.status) · \(got.body.count) 字节 · \(v.label)",
                                              key: "relay.mavvar.\(id)", seconds: 20)
-                    serveMissavPlaylist(fd, text: t2, base: vURL, id: id, depth: depth + 1)
+                    serveMissavPlaylist(fd, text: t2, base: vURL, id: id, depth: depth + 1, root: rootURL)
                     return
                 }
             }
@@ -2008,6 +2020,8 @@ final class PlaylistRelay {
 
         // ② 媒体清单（点播全片表）：整表原样保留，只把分片地址换成本机 /sgc/
         if text.contains("#EXTINF") {
+            // 抓到真清单就存本机一份（下次点开直接用，见 ⓿）
+            Self.mavCacheSave(rootURL, listURL: base, text: text)
             _ = finishCloudPlaylist(fd, text: text, base: base, id: id)
             return
         }
@@ -2015,13 +2029,62 @@ final class PlaylistRelay {
         // ③ 空壳：原地址再取一次（源站偶发只回一行 #EXTM3U）
         if depth < 1, let got = tryGet(base), (200..<400).contains(got.status),
            let t2 = Self.decodeText(got.body), t2.contains("#EXTINF") {
-            serveMissavPlaylist(fd, text: t2, base: base, id: id, depth: depth + 1)
+            serveMissavPlaylist(fd, text: t2, base: base, id: id, depth: depth + 1, root: rootURL)
             return
         }
         markFailId(id)
         Diag.shared.addThrottled("MissAV 清单是空壳（\(text.count) 字节 / \(Self.m3uPreview(text))）· 判这条不通",
                                  key: "relay.mavempty.\(id)", seconds: 20)
         reply(fd, 502, "text/plain", Data("missav empty playlist".utf8))
+    }
+
+    /// 用本机存的清单起播（分片仍然是中继去 CDN 取）
+    private func serveMissavCache(_ fd: Int32, text: String, base: URL, id: String, root: URL) {
+        if text.contains("#EXTINF") {
+            let ok = finishCloudPlaylist(fd, text: text, base: base, id: id)
+            if !ok { Self.mavCacheDrop(root) }
+            return
+        }
+        Self.mavCacheDrop(root)
+        reply(fd, 502, "text/plain", Data("missav cached playlist bad".utf8))
+    }
+
+    // MARK: - 清单本机缓存（131）
+
+    private static func mavCachePath(_ u: URL) -> String {
+        let dir = NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()
+        let d = (dir as NSString).appendingPathComponent("mav_pl")
+        try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
+        let host = (u.host ?? "x").replacingOccurrences(of: ".", with: "_")
+        // 1080P / 720P 是同一个 uuid、不同路径：键里要带上整条路径，不然两档会互相覆盖
+        let path = u.path.replacingOccurrences(of: "/", with: "-")
+        return (d as NSString).appendingPathComponent("\(host)\(path).m3u8")
+    }
+
+    /// 读本机那份清单：返回（清单原文, 这份清单自己的地址）。超过 12 小时就当没有。
+    static func mavCacheLoad(_ root: URL) -> (text: String, base: URL)? {
+        let p = mavCachePath(root)
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: p),
+              let mtime = attrs[.modificationDate] as? Date,
+              Date().timeIntervalSince(mtime) < 12 * 3600,
+              let raw = try? String(contentsOfFile: p, encoding: .utf8) else { return nil }
+        var lines = raw.components(separatedBy: "\n")
+        guard lines.count > 1, lines[0].hasPrefix("# ZAKA-BASE "),
+              let base = URL(string: String(lines[0].dropFirst("# ZAKA-BASE ".count))) else { return nil }
+        lines.removeFirst()
+        let text = lines.joined(separator: "\n")
+        guard text.contains("#EXTINF") else { return nil }
+        return (text, base)
+    }
+
+    static func mavCacheSave(_ root: URL, listURL: URL, text: String) {
+        guard text.contains("#EXTINF") else { return }
+        let body = "# ZAKA-BASE " + listURL.absoluteString + "\n" + text
+        try? body.write(toFile: mavCachePath(root), atomically: true, encoding: .utf8)
+    }
+
+    static func mavCacheDrop(_ root: URL) {
+        try? FileManager.default.removeItem(atPath: mavCachePath(root))
     }
 
     /// master 里的档位列表（BANDWIDTH 从高到低）。`absolute()` 会把相对地址补全。

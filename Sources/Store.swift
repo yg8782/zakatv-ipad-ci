@@ -1743,14 +1743,14 @@ final class LiveStore: ObservableObject {
         return false
     }
 
-    /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
-    /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
-    @discardableResult
     /// 这一条 MissAV 片已经用真浏览器重新解析过了（每条只解析一次，别进来回死循环）
     private var mavResolved: Set<String> = []
+    /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
+    /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
 
     /// MissAV 片源地址失效 → 真浏览器重新解析 → 换上新地址再播一次。
     /// 返回 true 表示「已经重开」，调用方直接收手（和网关重问、线上刷新同一套语义）。
+    @discardableResult
     private func resolveMavAndReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
         guard MavResolve.slug(ch.id) != nil else { return false }
         guard !mavResolved.contains(ch.id) else {
@@ -1777,6 +1777,7 @@ final class LiveStore: ObservableObject {
         return true
     }
 
+    @discardableResult
     private func refreshThenReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
         guard await maybeRefreshRemote(ch) else { return false }
         guard gen == playGen else { return true }
