@@ -186,8 +186,11 @@ jobs:
       - name: 失败也留日志
         if: failure()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
-          if-no-files-found: ignore
+        run: |
+          mkdir -p ci-logs
+          cp build.log ci-logs/last-build.log 2>/dev/null || echo "no build.log" > ci-logs/last-build.log
+          git config user.name "zaka-ci"
+          git config user.email "ci@local"
+          git add -f ci-logs/last-build.log
+          git commit -q -m "ci: 失败日志 $(date -u +%m%d-%H%M)" || true
+          for i in 1 2 3; do git push -q && break || sleep 5; done || true
