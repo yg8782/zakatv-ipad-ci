@@ -1,0 +1,23 @@
+name: ProbeActorPage
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 daily/probe_actor_page.py
+      - name: 提交
+        run: |
+          set -e
+          git config user.name "zaka-probe"
+          git config user.email "probe@local"
+          git add -A probe/actors/html
+          git diff --cached --quiet || git commit -m "probe: 女优页结构 $(date -u +%m%d-%H%M)"
+          git push
