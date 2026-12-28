@@ -2136,7 +2136,9 @@ final class PlaylistRelay {
         // 所以专线排在前面，扫线扫的就是必然不过的那几个。
         let home = cands.filter { $0.label.contains("家宽") }
         let rest = cands.filter { !$0.label.contains("家宽") }
-        let picks = Array((home + rest).prefix(home.isEmpty ? 4 : 8))
+        // 131 实测：这批节点对 c.surrit.com 全是 403（CF 按出口 ASN 挡），
+        // 所以扫线最多试 3 个，别拿 8 个把首帧预算吃干净。
+        let picks = Array((home + rest).prefix(3))
         Diag.shared.addThrottled("MissAV 片源被挡（\(why)）→ 换节点试 \(picks.count) 个（家宽 \(home.count) 个先用）· \(host)",
                                  key: "mav.scan.start.\(host)", seconds: 300)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -2191,6 +2193,49 @@ final class PlaylistRelay {
         return t.contains("<title>Not Found</title>") || r.body.count == 27150
     }
 
+    /// 这台 CDN 的某种出口被 Cloudflare 直接挡了（131）。
+    ///
+    /// 131 实测（vmg-probe ssprobe 起 SOCKS，curl 走节点打 c.surrit.com）：
+    /// 台湾/香港/日本 家宽、美国直连、美国 IEPL、新加坡 —— **全部 403**
+    /// （`Attention Required! | Cloudflare` / `Sorry, you have been blocked`）。
+    /// 同一批地址从 GitHub runner（不被当成代理的 IP）取，是 200 真清单。
+    /// 也就是说「换节点」这条路对这台 CDN 是死的：换 8 个也是 8 个 403，
+    /// 白花十几秒、还把首帧预算吃干净。所以：证过一次就记 30 分钟，之后不再走这条。
+    private var mavNodeBlocked: [String: Date] = [:]
+    private var mavDirectBlocked: [String: Date] = [:]
+
+    private func mavEgressBlocked(_ host: String, viaTunnel: Bool) -> Bool {
+        let k = host.lowercased()
+        lock.lock(); defer { lock.unlock() }
+        let t = viaTunnel ? mavNodeBlocked[k] : mavDirectBlocked[k]
+        guard let t else { return false }
+        if Date().timeIntervalSince(t) > 1800 {
+            if viaTunnel { mavNodeBlocked.removeValue(forKey: k) } else { mavDirectBlocked.removeValue(forKey: k) }
+            return false
+        }
+        return true
+    }
+
+    private func noteMavEgressBlocked(_ host: String, viaTunnel: Bool) {
+        guard !host.isEmpty else { return }
+        let k = host.lowercased()
+        lock.lock()
+        let first = (viaTunnel ? mavNodeBlocked[k] : mavDirectBlocked[k]) == nil
+        if viaTunnel { mavNodeBlocked[k] = Date() } else { mavDirectBlocked[k] = Date() }
+        lock.unlock()
+        if first {
+            Diag.shared.add("MissAV 出口被挡 · \(viaTunnel ? "节点" : "直连") · \(host) —— CF 拦页面（403 Attention Required），30 分钟内不再走这条")
+        }
+    }
+
+    /// 这一份结果是不是 Cloudflare 的「你被拦了」页。
+    private static func mavCFBlocked(_ r: FetchResult) -> Bool {
+        guard r.status == 403 || r.status == 451 else { return false }
+        let t = decodeText(r.body) ?? ""
+        return t.contains("Attention Required") || t.contains("you have been blocked")
+            || t.contains("cf-error-details") || r.body.count == 4545
+    }
+
     /// 记下「这台主机最近一次真取到东西走的是哪条路」（起播成功那一下拿它定出口锁）
     private var goodEgress: [String: (viaTunnel: Bool, at: Date)] = [:]
 
@@ -2209,7 +2254,7 @@ final class PlaylistRelay {
         return e.viaTunnel
     }
 
-    private func fetchMissav(_ u: URL, direct: Double = 3.0, viaTunnel: Double = 8.0,
+    private func fetchMissav(_ u: URL, direct: Double = 8.0, viaTunnel: Double = 8.0,
                              range: String? = nil, retryDirect: Bool = false,
                              playlist: Bool = true) -> FetchResult {
         if playlist, mavSrcIsGone(u) {
@@ -2227,6 +2272,9 @@ final class PlaylistRelay {
         }
         let host = u.host ?? ""
         let tunnelUp = Tunnel.shared.port != 0 && Tunnel.shared.proxiedSession != nil
+        // 131：这两条出口有没有被 CF 证过「一律挡」——证过就不再往那条路上撞
+        let nodeDead = mavEgressBlocked(host, viaTunnel: true)
+        let directDead = mavEgressBlocked(host, viaTunnel: false)
 
         // **出口锁（1.10.70 / 121）**：起播成功后这台主机的出口已经定死，这里只照它走，
         // 不探、不改判。120 真机日志：后台预检把正在播的直连好线改判成走节点 → 3 秒后断流。
@@ -2235,6 +2283,9 @@ final class PlaylistRelay {
             if missavAccept(r, playlist: playlist) {
                 noteGoodEgress(host, viaTunnel: locked)
                 return r
+            }
+            if playlist, Self.mavCFBlocked(r) {
+                noteMavEgressBlocked(host, viaTunnel: locked)
             }
             if playlist {
                 Diag.shared.addThrottled("MissAV 清单没取到（锁定\(locked ? "走节点" : "直连") · \(missavBrief(r))）· \(host)",
@@ -2245,46 +2296,56 @@ final class PlaylistRelay {
 
         // 没锁（没在播 / 换台了）：先按预检提示走；没提示就走直连优先（用户要的不挂代理也能播）
         let hint = Tunnel.shared.egressHint(host)
-        if hint == true, tunnelUp, !retryDirect {
+        if hint == true, tunnelUp, !nodeDead, !retryDirect {
             let via = fetch(u, using: build(viaTunnel))
             if missavAccept(via, playlist: playlist) {
                 noteGoodEgress(host, viaTunnel: true)
                 return via
             }
+            if playlist, Self.mavCFBlocked(via) { noteMavEgressBlocked(host, viaTunnel: true) }
         }
-        let directRes = fetch(u, using: build(direct))
-        if missavAccept(directRes, playlist: playlist) {
-            noteGoodEgress(host, viaTunnel: false)
-            if hint == true {
-                Tunnel.shared.setEgressHint(host, viaTunnel: false)
-                Diag.shared.addThrottled("MissAV 片源直连通了 → 改回直连 · \(host)",
-                                         key: "mav.direct.ok.\(host)", seconds: 300)
+        if !directDead {
+            let directRes = fetch(u, using: build(direct))
+            if missavAccept(directRes, playlist: playlist) {
+                noteGoodEgress(host, viaTunnel: false)
+                if hint == true {
+                    Tunnel.shared.setEgressHint(host, viaTunnel: false)
+                    Diag.shared.addThrottled("MissAV 片源直连通了 → 改回直连 · \(host)",
+                                             key: "mav.direct.ok.\(host)", seconds: 300)
+                }
+                return directRes
+            }
+            if playlist, Self.mavCFBlocked(directRes) { noteMavEgressBlocked(host, viaTunnel: false) }
+            guard !host.isEmpty, tunnelUp, !nodeDead else { return directRes }
+            let viaRes = fetch(u, using: build(viaTunnel))
+            if missavAccept(viaRes, playlist: playlist) {
+                Tunnel.shared.setEgressHint(host, viaTunnel: true)
+                noteGoodEgress(host, viaTunnel: true)
+                Diag.shared.addThrottled("MissAV 片源直连不通（\(missavBrief(directRes))）→ 走节点取到 · \(host)",
+                                         key: "mav.node.\(host)", seconds: 300)
+                return viaRes
+            }
+            if playlist, Self.mavCFBlocked(viaRes) {
+                noteMavEgressBlocked(host, viaTunnel: true)
+            } else if playlist, Self.mavGone(directRes) || Self.mavGone(viaRes) {
+                // 源站真撤了这一条（不是挡）：记下来，别拿它判整台 CDN，也别浪费一趟扫线
+                markMavSrcGone(u)
+                Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（直连\(Self.mavGone(directRes) ? "是" : "否") / 节点\(Self.mavGone(viaRes) ? "是" : "否") · 404 Not Found）→ 换下一条候选，不算整台不通",
+                                         key: "mav.gone.\(u.path)", seconds: 120)
+                return directRes
+            }
+            Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(missavBrief(directRes)) / 节点 \(missavBrief(viaRes))）· \(host)",
+                                     key: "mav.bothfail.\(host)", seconds: 60)
+            if playlist, !nodeDead, !mavEgressBlocked(host, viaTunnel: true) {
+                scanMissavNodes(u, why: missavBrief(directRes))
             }
             return directRes
         }
-        guard !host.isEmpty, tunnelUp else { return directRes }
-        let viaRes = fetch(u, using: build(viaTunnel))
-        if missavAccept(viaRes, playlist: playlist) {
-            Tunnel.shared.setEgressHint(host, viaTunnel: true)
-            noteGoodEgress(host, viaTunnel: true)
-            Diag.shared.addThrottled("MissAV 片源直连不通（\(missavBrief(directRes))）→ 走节点取到 · \(host)",
-                                     key: "mav.node.\(host)", seconds: 300)
-            return viaRes
-        }
-        // **131：先分清「这条源死了」和「这台主机被挡」**
-        // 死片（源站撤片）长这样：两路都回 `<title>Not Found</title>` + 27150 字节，头里是 `cf-cache-status: EXPIRED`。
-        // 这种不是出口问题，换几个节点都是这个页 —— 记下来，别拿它判整台 CDN、也别浪费 8 秒扫节点。
-        if playlist, Self.mavGone(directRes) || Self.mavGone(viaRes) {
-            markMavSrcGone(u)
-            Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（直连\(Self.mavGone(directRes) ? "是" : "否") / 节点\(Self.mavGone(viaRes) ? "是" : "否") · 404 Not Found）→ 换下一条候选，不算整台不通",
-                                     key: "mav.gone.\(u.path)", seconds: 120)
-            return directRes
-        }
-        Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(missavBrief(directRes)) / 节点 \(missavBrief(viaRes))）· \(host)",
-                                 key: "mav.bothfail.\(host)", seconds: 60)
-        // 这台 CDN 按出口挡，钉死在一个节点上就永远不通 —— 后台换节点再找一条（不占当前这次的时间）
-        if playlist { scanMissavNodes(u, why: missavBrief(directRes)) }
-        return directRes
+        // 直连被证过是被 CF 挡的：只剩节点这条路（节点也被挡的话上面已经拦掉，这里返回空结果让上层换候选）
+        guard tunnelUp, !nodeDead else { return FetchResult(status: 403, body: Data(), finalURL: u, error: "出口都被挡") }
+        let viaOnly = fetch(u, using: build(viaTunnel))
+        if missavAccept(viaOnly, playlist: playlist) { noteGoodEgress(host, viaTunnel: true) }
+        return viaOnly
     }
 
     /// 进 MissAV 区时先把「这台片源 CDN 该直连还是走节点」定下来。
@@ -2318,7 +2379,7 @@ final class PlaylistRelay {
         var last: FetchResult?
         for u in cands.prefix(3) {
             if mavSrcIsGone(u) { continue }
-            let got = fetchMissav(u, direct: 3.0, viaTunnel: 8.0)
+            let got = fetchMissav(u, direct: 8.0, viaTunnel: 8.0)
             last = got
             guard missavAccept(got) else { continue }
             let via = (lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
@@ -2340,7 +2401,8 @@ final class PlaylistRelay {
     /// 内核自己连 c.surrit.com 会被 403（少 Referer），而它又改不了请求头，
     /// 所以这一小段字节必须由中继替它取。
     private func servePlainSegment(_ fd: Int32, url: URL) {
-        let res = fetchMissav(url, direct: 2.0, viaTunnel: 10.0, playlist: false)
+        // 131：直连 2 秒太紧（一片 1~6MB），给到 8 秒；出口被证过挡的那条会自动跳过
+        let res = fetchMissav(url, direct: 8.0, viaTunnel: 10.0, playlist: false)
         guard (200..<400).contains(res.status), !res.body.isEmpty else {
             Diag.shared.addThrottled("MissAV 分片取不到（\(res.error ?? "HTTP \(res.status)")）· \(url.lastPathComponent)",
                                      key: "seg.mav.fail.\(url.lastPathComponent)", seconds: 20)
@@ -3179,7 +3241,9 @@ final class PlaylistRelay {
             if let err { out.error = err.localizedDescription }
             sem.signal()
         }.resume()
-        _ = sem.wait(timeout: .now() + 9)
+        // 131：上限 9 秒 → 12 秒。原来 9 秒是硬顶，请求自己定的 8~10 秒根本没机会跑完，
+        // 日志里就一律是「超时」。现在 3 秒/8 秒那套预算才真的按写的那样生效。
+        _ = sem.wait(timeout: .now() + 12)
         if out.status == 0, out.error == nil { out.error = "超时" }
         return out
     }
