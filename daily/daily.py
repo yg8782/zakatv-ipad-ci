@@ -210,14 +210,25 @@ def deob(h):
     return out
 
 
+def mav_fetch(path, need="thumbnail group", tries=4):
+    """missav 会间歇性给 Cloudflare 挑战页，换域名 + 重试碰运气，认带内容的真页面。"""
+    for i in range(tries):
+        for dom in ("missav.ws", "missav.ai", "missav.live"):
+            h = curl("https://%s/%s" % (dom, path), timeout=40, referer="https://%s/" % dom)
+            if h and "Just a moment" not in h and (need in h):
+                return h
+        time.sleep(4 + i * 3)
+    return ""
+
+
 def mav_list():
     """抓 missav 無碼流出 列表前两页 → [{slug,title,dur,cover}]"""
     out, seen = [], set()
     for page in (1, 2):
-        u = "%s/dm817/uncensored-leak" % MAV if page == 1 else "%s/dm817/uncensored-leak?page=%d" % (MAV, page)
-        h = curl(u, timeout=40, referer=MAV + "/")
-        if len(h) < 5000:
-            log("missav list 抓不到 p%d len=%d" % (page, len(h)))
+        path = "dm817/uncensored-leak" if page == 1 else "dm817/uncensored-leak?page=%d" % page
+        h = mav_fetch(path)
+        if not h:
+            log("missav list 抓不到 p%d" % page)
             continue
         blocks = re.split(r'<div[^>]*class="thumbnail group"', h)[1:]
         for blk in blocks:
@@ -235,13 +246,14 @@ def mav_list():
             title = (ti.group(1).strip() if ti else None) or (html.unescape(alt.group(1)) if alt else "")
             out.append({"slug": slug, "title": clean_name(title), "dur": dur.group(1) if dur else "",
                         "cover_t": cov.group(0) if cov else ""})
+        log("missav list p%d blocks=%d total=%d" % (page, len(blocks), len(out)))
         time.sleep(0.8)
     return out
 
 
 def mav_detail(slug):
-    h = curl("%s/%s" % (MAV, slug), timeout=40, referer=MAV + "/")
-    if len(h) < 5000:
+    h = mav_fetch(slug, need="d.surrit.com")
+    if not h:
         return {}
     rel = re.search(r'<time datetime="([^"]+)"', h)
     release = rel.group(1)[:10] if rel else ""
@@ -316,10 +328,9 @@ def main():
 
     log("本轮候选（未处理过的）%d 条" % len(cand))
 
-    # ───── 2. 详情 & 判重 & 推 115 & 进清单 ─────
-    added_xc = []      # 本次真正新增的
+    # ───── 2. 详情（拿磁力指纹）─────
+    rows_ok = []
     dup_ih = 0
-    night_pushed = 0
     for i, r in enumerate(cand.values()):
         seen.add(r["id"])
         d = xc_detail("%s/torrents/details/%s" % (XC, r["path"]))
@@ -331,88 +342,75 @@ def main():
             dup_ih += 1
             continue
         q, rank = quality_of(r["title"])
-        ymd = r.get("date") or ""
         r.update(ih=ih, q=q, rank=rank, magnet=d.get("magnet"), poster=d.get("poster"))
-        added_xc.append(r)
+        rows_ok.append(r)
         have_ih.add(ih)
-
-        # 推 115 离线：系列 / 女优 各自的文件夹
-        targets = []
-        if r["series"]:
-            targets.append(r["series"])
-        if r["actor"]:
-            targets.append(r["actor"])
-        pushed_ok = 0
-        for tgt in targets:
-            cid = cidmap.get(tgt)
-            if not cid:
-                continue
-            if (ih, tgt) in pushed or not r.get("magnet"):
-                continue
-            if DRY:
-                log("  [dry] 推115", tgt, r["title"][:50])
-                pushed_ok += 1
-                continue
-            ok, msg = push115(r["magnet"], cid)
-            pushed["%s|%s" % (ih, tgt)] = {"at": time.strftime("%Y-%m-%d %H:%M"),
-                                           "folder": tgt, "title": r["title"][:90],
-                                           "state": "pushed" if ok else "fail", "msg": msg}
-            if ok:
-                pushed_ok += 1
-            else:
-                log("  115 推送失败", tgt, msg)
-            time.sleep(3.0)
-        night_pushed += 1 if pushed_ok else 0
         if (i + 1) % 5 == 0:
             log("  详情 %d/%d" % (i + 1, len(cand)))
         time.sleep(0.25)
 
-    log("XXXClub 新增 %d 条（重复指纹 %d，推送 115 %d 条）" % (len(added_xc), dup_ih, night_pushed))
+    log("候选详情到手 %d 条（指纹重复 %d）" % (len(rows_ok), dup_ih))
 
-    # 同一部片多个画质：按 (目标区, 规范化片名) 只留最高画质
-    def put_in(zone_name, r):
-        gid = gid_by_name.get(zone_name)
-        if not gid:
-            log("  找不到分区:", zone_name)
-            return False
-        g = groups[gid]
-        ch = {
-            "id": "vmgv_" + r["ih"][:16],
-            "name": clean_name(r["title"]),
-            "sources": [{"url": "vmg:" + r["ih"], "verified": True,
-                         "label": "磁力 · %s" % r["q"]}],
-            "note": "%s · %s · %s · %s" % (zone_name.replace("⭐ ", ""), r.get("date") or "",
-                                          r["q"], r.get("size") or ""),
-        }
-        if r.get("poster"):
-            ch["cover"] = r["poster"]
-        if r.get("date"):
-            ch["released"] = r["date"]
-        # 去重（同 id 已在区里就跳过）
-        if any(c["id"] == ch["id"] for c in g["channels"]):
-            return False
-        g["channels"].insert(0, ch)
-        return True
+    # ───── 3. 按区去重（同名已有 → 跳过；批内同名 → 留最高画质）→ 推 115 → 进清单 ─────
+    def norm_key(s):
+        return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
 
     n_xc_added = 0
-    # 每个区内部再按片名去重取最高画质
+    n_pushed_ok = 0
     for zone_key in [s[1] for s in SERIES] + list(ACTORS):
-        rows = [r for r in added_xc
-                if (r.get("series") == zone_key) or (r.get("actor") == zone_key)]
+        zone_name = zone_key if zone_key in gid_by_name else ("⭐ " + zone_key)
+        gid = gid_by_name.get(zone_name)
+        if not gid:
+            continue
+        g = groups[gid]
+        existing = {norm_key(c.get("name") or "") for c in g["channels"]}
+        rows = [r for r in rows_ok if (r.get("series") == zone_key) or (r.get("actor") == zone_key)]
         if not rows:
             continue
-        # 规范化片名 → 留 rank 最高的
         best = {}
         for r in rows:
-            key = re.sub(r"[^a-z0-9]+", "", (r["title"].lower()))
-            key = key[:48]
-            if key not in best or r["rank"] > best[key]["rank"]:
-                best[key] = r
-        zone_name = zone_key if zone_key in gid_by_name else ("⭐ " + zone_key)
+            k = norm_key(r["title"])
+            if k in existing:
+                continue
+            if k not in best or r["rank"] > best[k]["rank"]:
+                best[k] = r
         for r in best.values():
-            if put_in(zone_name, r):
-                n_xc_added += 1
-    log("进清单 %d 条" % n_xc_added)
+            ih = r["ih"]
+            cid = cidmap.get(zone_key)
+            if cid and r.get("magnet"):
+                pk = "%s|%s" % (ih, zone_key)
+                if pk not in pushed or pushed[pk].get("state") == "fail":
+                    if DRY:
+                        log("  [dry] 推115", zone_key, r["title"][:50])
+                    else:
+                        ok, msg = push115(r["magnet"], cid)
+                        if not ok and "已存在" in (msg or ""):
+                            ok, msg = True, "已存在"
+                        pushed[pk] = {"at": time.strftime("%Y-%m-%d %H:%M"),
+                                      "folder": zone_key, "title": r["title"][:90],
+                                      "state": "pushed" if ok else "fail", "msg": msg}
+                        if ok:
+                            n_pushed_ok += 1
+                        else:
+                            log("  115 推送失败", zone_key, msg)
+                        time.sleep(3.0)
+            ch = {
+                "id": "vmgv_" + ih[:16],
+                "name": clean_name(r["title"]),
+                "sources": [{"url": "vmg:" + ih, "verified": True,
+                             "label": "磁力 · %s" % r["q"]}],
+                "note": "%s · %s · %s · %s" % (zone_name.replace("⭐ ", ""), r.get("date") or "",
+                                              r["q"], r.get("size") or ""),
+            }
+            if r.get("poster"):
+                ch["cover"] = r["poster"]
+            if r.get("date"):
+                ch["released"] = r["date"]
+            if any(c["id"] == ch["id"] for c in g["channels"]):
+                continue
+            g["channels"].insert(0, ch)
+            n_xc_added += 1
+    log("XXXClub 进清单 %d 条 · 推 115 成功 %d 条" % (n_xc_added, n_pushed_ok))
 
     # ───── 3. MissAV 新片 ─────
     mg = groups.get(MAV_GROUP)
