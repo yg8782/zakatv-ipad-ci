@@ -740,10 +740,17 @@ enum CoverMirror {
             t = t.replacingOccurrences(of: "cdn.jsdelivr.net/gh/", with: "raw.githubusercontent.com/")
         } else if t.contains("fastly.jsdelivr.net/gh/") {
             t = t.replacingOccurrences(of: "fastly.jsdelivr.net/gh/", with: "raw.githubusercontent.com/")
+        } else if t.contains("raw.githubusercontent.com/") {
+            // 反过来也兜一次：raw 在某些网络下不通，换 jsDelivr 的 fastly 节点
+            // （实测同一个文件 200 / 151KB，那边没吃整包 50MB 的限制）
+            t = t.replacingOccurrences(of: "raw.githubusercontent.com/",
+                                       with: "fastly.jsdelivr.net/gh/")
+            t = t.replacingOccurrences(of: "/main/", with: "@main/")
         } else {
             return nil
         }
-        t = t.replacingOccurrences(of: "@main/", with: "/main/")
+        t = t.replacingOccurrences(of: "@main/@main/", with: "@main/")
+        t = t.replacingOccurrences(of: "/main/", with: "/main/")
         return URL(string: t)
     }
 }
