@@ -692,7 +692,7 @@ struct PosterCover: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.15))
+            RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.18))
             content
         }
         .aspectRatio(ratio, contentMode: .fit)
@@ -727,7 +727,14 @@ struct PosterCover: View {
                 }
             }
         } else {
-            Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+            // 132：清单里没封面（新收进来的片子还没抓图）时别只丢一块黑，
+            // 明写「暂无封面」，用户一眼知道是缺图，不是加载失败、也不是片坏了。
+            VStack(spacing: 5) {
+                Image(systemName: "photo").font(.system(size: 20))
+                    .foregroundColor(Color(white: 0.50))
+                Text("暂无封面").font(.system(size: 9))
+                    .foregroundColor(Color(white: 0.45))
+            }
         }
     }
 }

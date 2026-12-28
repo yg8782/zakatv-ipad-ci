@@ -85,7 +85,7 @@ def main():
     pl = json.loads(z.read(APP + "/sources.json"))
     print("包内清单 v", pl["version"], "区", len(pl["groups"]),
           "台", sum(len(g["channels"]) for g in pl["groups"]))
-    if pl["version"] < 195:
+    if pl["version"] < 196:
         fail.append("包内清单版本落后: %s" % pl["version"])
 
     posters = {n.split("/")[-1]: n for n in names if n.startswith(APP + "/actors_a/")}
@@ -156,9 +156,21 @@ def main():
         fail.append("covers_mav 退化 %d" % covers_mav)
     if len(logos_series) != 9:
         fail.append("系列 logo 退化 %d" % len(logos_series))
-    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "直播台标"]:
+    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "暂无封面"]:
         if s.encode() not in blob:
             fail.append("老功能串没了: " + s)
+
+    # LTX 区不许再有无封面的条目（用户点名：新加入的片子封面还是黑的）
+    ltx = next((g for g in pl["groups"] if g["id"] == "ltx_nomosaic"), None)
+    if not ltx:
+        fail.append("清单里没有 LTX 区")
+    else:
+        no_cover = [c["id"] for c in ltx["channels"]
+                    if not (c.get("cover") or "").startswith("bundle:")
+                    or c["cover"].split("bundle:")[1] not in {n.split("/")[-1] for n in names if "/covers_a/" in n}]
+        print("LTX", len(ltx["channels"]), "部，无封面", len(no_cover))
+        if no_cover:
+            fail.append("LTX 还有无封面: %s" % no_cover[:5])
 
     print()
     if fail:
