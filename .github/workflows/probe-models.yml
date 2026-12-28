@@ -1,0 +1,32 @@
+name: ProbeModels
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: probe-models
+  cancel-in-progress: true
+
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 抓官网女优页原文
+        run: python3 daily/probe_models.py
+      - name: 提交回仓库
+        run: |
+          set -e
+          git config user.name "zaka-probe"
+          git config user.email "probe@local"
+          git add -A probe/models
+          if git diff --cached --quiet; then
+            echo "无变化"
+          else
+            git commit -m "probe: 官网女优页原文 $(date -u +%m%d-%H%M)"
+            git push
+          fi
