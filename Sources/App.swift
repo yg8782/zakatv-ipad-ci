@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -734,6 +734,28 @@ struct SeriesLogo: View {
         _img = State(initialValue: SeriesLogo.load(raw))
     }
 
+    /// 文件名（不带扩展名），按它查高度补偿
+    private var fileKey: String {
+        guard let raw, raw.hasPrefix("bundle:") else { return "" }
+        return ((raw.dropFirst("bundle:".count)) as NSString).deletingPathExtension
+    }
+
+    /// 各品牌字标的画布宽度差得太远（DEEPER 470×144，BLACKED RAW 1526×144），
+    /// 统一按高度缩放时，窄的那个看着就「小一号」—— 用户原话：「Deeper 怎么做的那么小」。
+    ///
+    /// 所以按「画布宽高比」给窄字标补一点高度，宽的那些一律不动（它们本来够长）：
+    /// 只放大不缩，最多 +32%，别把整行撑变形。
+    private static func heightScale(for fn: String) -> CGFloat {
+        switch fn {
+        case "logo_deeper":    return 1.32   // 3.26:1，最窄
+        case "logo_milfy":     return 1.15   // 4.22:1
+        case "logo_wifey":     return 1.11   // 4.36:1
+        case "logo_tushy":     return 1.11   // 4.54:1
+        case "logo_slayed":    return 1.08   // 4.78:1
+        default:               return 1.0    // blacked / vixen / 两个 RAW 已经够长
+        }
+    }
+
     static func load(_ raw: String?) -> UIImage? {
         guard let raw, raw.hasPrefix("bundle:") else { return nil }
         let fn = String(raw.dropFirst("bundle:".count))
@@ -755,8 +777,8 @@ struct SeriesLogo: View {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(height: height)
-                .frame(maxWidth: 170, alignment: .leading)
+                .frame(height: height * SeriesLogo.heightScale(for: fileKey))
+                .frame(maxWidth: 176, alignment: .leading)
         } else {
             EmptyView()
         }
@@ -772,6 +794,9 @@ struct SeriesLogo: View {
 /// 颜色按台名哈希固定，同一个台每次都是同一个色，不闪不乱。
 struct ChannelLogo: View {
     let name: String
+    /// 台标图（1.10.77 / 128）：清单下发 `bundle:tv_<台id>.png`，包里读。
+    /// 没给的台（成人台这类没有公开台标源的）照旧回落到色块+缩写。
+    var raw: String? = nil
 
     /// 台名简称：拉丁开头取前 4 个字母/数字（TVBS → TVBS），中文取前两个字
     /// （辽宁都市台 → 辽宁 · 东森新闻 → 东森 · 松视1台 → 松视 · 香蕉台 HD → 香蕉）
@@ -797,9 +822,23 @@ struct ChannelLogo: View {
     }
 
     var body: some View {
+        if let img = SeriesLogo.load(raw) {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 46, height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 0.5))
+        } else {
+            colorBlock
+        }
+    }
+
+    private var colorBlock: some View {
         let t = abbr
         let fs: CGFloat = t.count >= 4 ? 12 : (t.count == 3 ? 13.5 : 16)
-        ZStack {
+        return ZStack {
             RoundedRectangle(cornerRadius: 9)
                 .fill(Color(hue: hue, saturation: 0.58, brightness: 0.70))
             Text(t.isEmpty ? "台" : t)
@@ -828,7 +867,7 @@ struct ChannelRow: View {
                         CoverThumb(url: u, remote: channel.coverRemote)
                     } else {
                         // 直播台：彩色台标 + 台名（18pt 加粗，一眼看清）
-                        ChannelLogo(name: channel.name)
+                        ChannelLogo(name: channel.name, raw: channel.logo)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(channel.name)

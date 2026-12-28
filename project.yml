@@ -42,6 +42,12 @@ targets:
       - path: Resources/logos_series
         type: folder
         buildPhase: resources
+      # 直播台的真实台标（1.10.77 / 128）：用户原话「直播台要的是每个电视台的
+      # 台标做成图标」。146 个台各一张 96×96 PNG，包里读、不联网；
+      # 没公开台标源的台（成人台、部分付费频道）清单不给 logo，照旧回落到色块。
+      - path: Resources/logos_tv
+        type: folder
+        buildPhase: resources
       # 注：MissAV 页面那条 chinese-subtitle.vtt 实测 2399 部全部 404（模板占位），
       # 官方字幕源已经没有了。现在的中文字幕来自 Javzimu（按番号取 srt），
       # 抓下来的这批打进包，点开直接挂上、不走网络。

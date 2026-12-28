@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""1.10.77(128) 逐字节核包。
+
+128 这一版只改 MissAV 取数一条链路（清单取不到时不再死守一个出口）：
+1. 版本 1.10.77 / 128；旧串 1.10.76 (127) 已消失；包标识 b128
+2. 新标记：换节点 / CDN 拦截页 / 浏览器特征头 三条都在二进制里
+3. 包内清单：34 区、条目数与线上一致
+4. 封面仍全部内置、系列区 logo 仍内置（128 没动这些，必须没退化）
+5. 老功能串全在（字幕 / 磁力 / 115 / 台标 / 远程兜底地址）
+"""
+import json
+import os
+import plistlib
+import sys
+import tempfile
+import zipfile
+
+IPA = sys.argv[1] if len(sys.argv) > 1 else "dl-128/ZakaTV.ipa"
+
+# 这版必须能在这三个地方看到改动（少一条就是没编进去）
+NEW = [
+    "MissAV 换节点通了",
+    "CDN 拦截页",
+    "MissAV 片源被挡时自动换节点",
+]
+GONE = ["1.10.76 (127)"]
+WANT_VER, WANT_BUILD, WANT_TAG = "1.10.77", "128", "b128"
+WANT_GROUPS = 34
+WANT_ITEMS = 5570        # 线上 v191：34 区 / 5570 条
+EXPECT = {"covers_a": 2960, "covers_cn": 195, "covers_mav": 2395}
+WANT_SUBS_MIN = 18
+
+SERIES = {
+    "vmg_b_blacked_raw", "vmg_b_blacked", "vmg_b_tushy_raw", "vmg_b_tushy",
+    "vmg_b_deeper", "vmg_b_vixen", "vmg_b_slayed", "vmg_b_milfy", "vmg_b_wifey",
+}
+
+tmp = tempfile.mkdtemp()
+with zipfile.ZipFile(IPA) as z:
+    z.extractall(tmp)
+
+app = None
+for root, dirs, _ in os.walk(tmp):
+    for d in dirs:
+        if d.endswith(".app"):
+            app = os.path.join(root, d)
+if not app:
+    sys.exit("找不到 .app")
+
+with open(os.path.join(app, "Info.plist"), "rb") as f:
+    pl = plistlib.load(f)
+ver = pl.get("CFBundleShortVersionString")
+build = pl.get("CFBundleVersion")
+print(f"版本：{ver} ({build})")
+fail = []
+if ver == WANT_VER and str(build) == WANT_BUILD:
+    print("版本核对：OK")
+else:
+    fail.append(f"版本不对：{ver}({build})，应为 {WANT_VER}({WANT_BUILD})")
+
+bins = []
+for root, dirs, files in os.walk(app):
+    for fn in files:
+        p = os.path.join(root, fn)
+        if os.path.isfile(p) and os.path.getsize(p) > 500_000:
+            bins.append(p)
+blob = b""
+for p in bins:
+    with open(p, "rb") as f:
+        blob += f.read()
+print("二进制：", [os.path.basename(b) for b in bins], f"合计 {len(blob)/1048576:.1f}MB")
+
+
+def has(s):
+    return s.encode("utf-8") in blob or s.encode("utf-16-le") in blob
+
+
+for s in NEW:
+    if has(s):
+        print(f"  新标记「{s[:40]}」 OK")
+    else:
+        fail.append(f"新标记不在包里：{s}")
+
+for s in GONE:
+    if has(s):
+        fail.append(f"旧串还在包里：{s}")
+    else:
+        print(f"  旧串「{s}」已消失 OK")
+
+if has(WANT_TAG):
+    print(f"  包标识 {WANT_TAG} OK")
+else:
+    fail.append(f"包标识 {WANT_TAG} 不在包里（版本串没法唯一确认）")
+
+pl_path = os.path.join(app, "sources.json")
+if not os.path.exists(pl_path):
+    fail.append("包里没有 sources.json")
+    d = {"groups": []}
+else:
+    d = json.load(open(pl_path, encoding="utf-8"))
+    n_items = sum(len(g["channels"]) for g in d["groups"])
+    print(f"  包内清单：v{d.get('version')} · {len(d['groups'])} 区 · {n_items} 条")
+    if len(d["groups"]) != WANT_GROUPS:
+        fail.append(f"包内清单 {len(d['groups'])} 区，应为 {WANT_GROUPS}")
+    if n_items != WANT_ITEMS:
+        fail.append(f"包内清单 {n_items} 条，应为 {WANT_ITEMS}")
+
+# MissAV 区：这次改的就是它，条目数和封面引用必须完好
+mav = next((g for g in d["groups"] if g["id"] == "missav_unc"), None)
+if not mav:
+    fail.append("清单里没有 MissAV 区")
+else:
+    urls = [s.get("url", "") for c in mav["channels"] for s in c.get("sources", [])]
+    cdn = [u for u in urls if "surrit.com" in u]
+    print(f"  MissAV 区：{len(mav['channels'])} 部 · 片源 {len(urls)} 条 · c.surrit 域 {len(cdn)} 条")
+    if len(mav["channels"]) < 2000:
+        fail.append(f"MissAV 区只剩 {len(mav['channels'])} 部")
+    if len(cdn) < len(urls) * 0.9:
+        fail.append(f"MissAV 片源有 {len(urls) - len(cdn)} 条不在 CDN 域上")
+
+have = set()
+for dn in ("covers_a", "covers_cn", "covers_mav"):
+    dp = os.path.join(app, dn)
+    if os.path.isdir(dp):
+        have |= set(os.listdir(dp))
+missing = [(g["id"], c["id"]) for g in d["groups"] for c in g["channels"]
+           if (c.get("cover") or "").startswith("bundle:") and c["cover"][7:] not in have]
+print(f"  bundle 封面缺 {len(missing)} 张")
+if missing:
+    fail.append(f"bundle 封面缺 {len(missing)} 张：{missing[:5]}")
+
+for gid in SERIES:
+    g = next((x for x in d["groups"] if x["id"] == gid), None)
+    if not g:
+        fail.append(f"清单里没有系列区 {gid}")
+        continue
+    lg = g.get("logo") or ""
+    if not lg.startswith("bundle:"):
+        fail.append(f"{gid} 的 logo 不是内置（{lg!r}）")
+
+for name, minn in EXPECT.items():
+    p = os.path.join(app, name)
+    if not os.path.isdir(p):
+        fail.append(f"包里没有 {name} 目录")
+        continue
+    names = [x for x in os.listdir(p) if x.lower().endswith((".jpg", ".jpeg", ".png"))]
+    mb = sum(os.path.getsize(os.path.join(p, x)) for x in names) / 1048576
+    print(f"  {name}：{len(names)} 张 / {mb:.1f}MB")
+    if len(names) < minn:
+        fail.append(f"{name} 只有 {len(names)} 张（应 ≥ {minn}）")
+
+sp = os.path.join(app, "subs_mav")
+subs = [x for x in os.listdir(sp) if x.lower().endswith((".srt", ".vtt", ".ass"))] if os.path.isdir(sp) else []
+print(f"  subs_mav：{len(subs)} 条")
+if len(subs) < WANT_SUBS_MIN:
+    fail.append(f"subs_mav 只有 {len(subs)} 条")
+
+for s in ["javzimu.com", "/api/captcha/challenge", "还原比例", "铺满", "拉伸",
+          "115 新片自动更新", "直播台台标", "cdn.jsdelivr.net/gh/yg8782/zakatv-ipad-ci",
+          "MissAV 片源走中继带 Referer", "起播成功锁死出口"]:
+    if not has(s):
+        fail.append(f"上版功能串不见了：{s}")
+
+print()
+if fail:
+    print("VERIFY_FAIL")
+    for f in fail:
+        print("  ✗", f)
+    sys.exit(1)
+print("VERIFY_OK")
