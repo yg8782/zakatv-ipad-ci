@@ -824,6 +824,44 @@ struct SeriesLogo: View {
                 }
             }
         }
+        // 132 兜底（真机上 130 的坑）：清单和包里的台标名写法不一致 ——
+        // 清单 `tv_tw_cti.png` / 包里 `tv-tw-cti.png`，清单 `tv_uni_cctv1.png` / 包里 `cctv1.png`。
+        // 130 实测 154 个台标里 107 个一个都读不出来，用户看到还是色块。
+        // 这里建一份「只留字母数字、去掉开头 tv」的索引，按索引再兜一次。
+        for n in names {
+            if let i = Self.indexedLoad(dir: dir, name: n) {
+                return i
+            }
+        }
+        return nil
+    }
+
+    /// 台标索引：把目录里所有 png 按「字母数字小写 + 去掉开头 tv」建表。
+    /// 键撞了（同一个台两种写法）保留先出现的那个，图是一样的。
+    private static func looseKey(_ s: String) -> String {
+        var t = s.precomposedStringWithCanonicalMapping.lowercased()
+        if t.hasPrefix("tv_") || t.hasPrefix("tv-") { t = String(t.dropFirst(3)) }
+        return t.filter { $0.isLetter || $0.isNumber }
+    }
+
+    private static func indexedLoad(dir: String, name: String) -> UIImage? {
+        guard let base = Bundle.main.resourceURL?.appendingPathComponent(dir),
+              let items = try? FileManager.default.contentsOfDirectory(atPath: base.path) else { return nil }
+        let want = looseKey(name)
+        guard !want.isEmpty else { return nil }
+        // 先找键完全相等的
+        for f in items where f.lowercased().hasSuffix(".png") {
+            if looseKey((f as NSString).deletingPathExtension) == want {
+                return UIImage(contentsOfFile: base.appendingPathComponent(f).path)
+            }
+        }
+        // 再找「清单名是包里文件名的一段」的情况（tv_tw_ttvnews2 / tw_ttvnews2_taiwan_news）
+        for f in items where f.lowercased().hasSuffix(".png") {
+            let key = looseKey((f as NSString).deletingPathExtension)
+            if !key.isEmpty && (key == want || want.hasPrefix(key) || key.hasPrefix(want)) {
+                return UIImage(contentsOfFile: base.appendingPathComponent(f).path)
+            }
+        }
         return nil
     }
 

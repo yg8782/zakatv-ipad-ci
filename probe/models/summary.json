@@ -1,0 +1,132 @@
+{
+ "sites": {
+  "vixen": {
+   "url": "https://www.vixen.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "blacked": {
+   "url": "https://www.blacked.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "tushy": {
+   "url": "https://www.tushy.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "deeper": {
+   "url": "https://www.deeper.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "slayed": {
+   "url": "https://www.slayed.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "milfy": {
+   "url": "https://www.milfy.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "wifey": {
+   "url": "https://www.wifey.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "blackedraw": {
+   "url": "https://www.blackedraw.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  },
+  "tushyraw": {
+   "url": "https://www.tushyraw.com/models",
+   "bytes": 0,
+   "title": null,
+   "nextData": false,
+   "buildId": null,
+   "modelHrefs": [],
+   "modelHrefCount": 0,
+   "imgCount": 0,
+   "imgSample": []
+  }
+ },
+ "endpoints": {
+  "vixen/api/models": "200 text/html; charset=utf-8 349787",
+  "vixen/api/v1/models": "200 text/html; charset=utf-8 349873",
+  "vixen/api/models?limit=500": "200 text/html; charset=utf-8 350806",
+  "blacked/api/models": "200 text/html; charset=utf-8 353647",
+  "blacked/api/v1/models": "200 text/html; charset=utf-8 353604",
+  "blacked/api/models?limit=500": "200 text/html; charset=utf-8 353581",
+  "tushy/api/models": "200 text/html; charset=utf-8 351335",
+  "tushy/api/v1/models": "200 text/html; charset=utf-8 351292",
+  "tushy/api/models?limit=500": "200 text/html; charset=utf-8 351312",
+  "deeper/api/models": "200 text/html; charset=utf-8 353001",
+  "deeper/api/v1/models": "200 text/html; charset=utf-8 353087",
+  "deeper/api/models?limit=500": "200 text/html; charset=utf-8 353021",
+  "slayed/api/models": "200 text/html; charset=utf-8 349342",
+  "slayed/api/v1/models": "200 text/html; charset=utf-8 349256",
+  "slayed/api/models?limit=500": "200 text/html; charset=utf-8 349362",
+  "milfy/api/models": "200 text/html; charset=utf-8 348831",
+  "milfy/api/v1/models": "200 text/html; charset=utf-8 348874",
+  "milfy/api/models?limit=500": "200 text/html; charset=utf-8 348851",
+  "wifey/api/models": "200 text/html; charset=utf-8 347630",
+  "wifey/api/v1/models": "200 text/html; charset=utf-8 347673",
+  "wifey/api/models?limit=500": "200 text/html; charset=utf-8 347564",
+  "blackedraw/api/models": "200 text/html; charset=utf-8 346877",
+  "blackedraw/api/v1/models": "200 text/html; charset=utf-8 346920",
+  "blackedraw/api/models?limit=500": "200 text/html; charset=utf-8 346811",
+  "tushyraw/api/models": "200 text/html; charset=utf-8 337877",
+  "tushyraw/api/v1/models": "200 text/html; charset=utf-8 337791",
+  "tushyraw/api/models?limit=500": "200 text/html; charset=utf-8 337811"
+ }
+}
