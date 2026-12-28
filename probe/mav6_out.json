@@ -1,0 +1,30 @@
+{
+ "curl": {
+  "code": "200",
+  "size": 60645,
+  "hls": true,
+  "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #"
+ },
+ "urllib": {
+  "code": 200,
+  "size": 60645,
+  "hls": true,
+  "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #"
+ },
+ "wget": {
+  "code": 0,
+  "size": 60645,
+  "hls": true,
+  "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #"
+ },
+ "ffmpeg": {
+  "rc": 8,
+  "err": "[in#0 @ 0x55a8fe899d40] Error opening input: Server returned 403 Forbidden (access denied) Error opening input file https://c.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/1080p/video.m3u8. Error op"
+ },
+ "curl_ipv4": {
+  "code": "200",
+  "size": 60645,
+  "hls": true,
+  "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #"
+ }
+}
