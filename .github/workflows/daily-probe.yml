@@ -1,0 +1,29 @@
+name: DailyProbe
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: net probe
+        run: |
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+          echo "== xxxclub"
+          curl -s -m 25 -A "$UA" --compressed -H "Accept-Language: en-US,en;q=0.9" -e "https://xxxclub.to/" -o /tmp/x.html -w "code=%{http_code} size=%{size_download}\n" "https://xxxclub.to/torrents/browse/4/" || true
+          head -c 200 /tmp/x.html 2>/dev/null; echo
+          echo "== missav.ws"
+          curl -s -m 25 -A "$UA" --compressed -o /tmp/m.html -w "code=%{http_code} size=%{size_download}\n" "https://missav.ws/dm817/uncensored-leak" || true
+          head -c 200 /tmp/m.html 2>/dev/null; echo
+          echo "== missav.ai"
+          curl -s -m 25 -A "$UA" --compressed -o /tmp/m2.html -w "code=%{http_code} size=%{size_download}\n" "https://missav.ai/dm817/uncensored-leak" || true
+          echo "== 115 lixian"
+          curl -s -m 25 -A "$UA" -o /tmp/1.txt -w "code=%{http_code} size=%{size_download}\n" "https://115.com/web/lixian/?ct=lixian&ac=add_task_url" || true
+          head -c 200 /tmp/1.txt 2>/dev/null; echo
+          echo "== 115 webapi files"
+          curl -s -m 25 -A "$UA" -o /tmp/2.txt -w "code=%{http_code} size=%{size_download}\n" "https://webapi.115.com/files?aid=1&cid=0&limit=1" || true
+          head -c 200 /tmp/2.txt 2>/dev/null; echo
+          echo "== zakatv-src"
+          curl -s -m 25 -o /dev/null -w "code=%{http_code} size=%{size_download}\n" "https://zakatv-src.web.zaka.live/sources.json" || true
