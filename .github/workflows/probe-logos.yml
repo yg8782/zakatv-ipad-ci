@@ -13,3 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 daily/probe_logos.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logo-html
+          path: logo_html
+          retention-days: 3

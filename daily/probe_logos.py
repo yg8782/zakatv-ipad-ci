@@ -50,8 +50,15 @@ def main():
         if len(body) < 2000:
             print("  (空/被挡)", body[:200].replace("\n", " "))
             continue
-        path = f"/tmp/html_{key}.html"
+        import os
+        os.makedirs("logo_html", exist_ok=True)
+        path = f"logo_html/{key}.html"
         open(path, "w").write(body)
+
+        # 0) 把所有自引用的 svg / logo 字样都记下来（logo 多半是 inline svg）
+        svgs = set(re.findall(r'''(?:src|href)=["']([^"']+\.svg[^"']*)["']''', body, re.I))
+        for u in sorted(svgs)[:20]:
+            print("   svg:", u)
 
         # 1) 显式带 logo / brand 的图片地址
         cand = set()
