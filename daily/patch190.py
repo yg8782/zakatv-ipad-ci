@@ -20,6 +20,7 @@ SRC = os.path.join(HERE, "sources.json")
 DONOR = ("fill_e2cifxojiteupzs1b.jpg",)  # PenthouseGold 23 04 03 官方原图
 
 dirs = {"covers_a": os.path.join(ROOT, "Resources", "covers_a"),
+        "covers_cn": os.path.join(ROOT, "Resources", "covers_cn"),
         "covers_mav": os.path.join(ROOT, "Resources", "covers_mav")}
 
 
