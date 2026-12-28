@@ -11,19 +11,24 @@ jobs:
       - name: net probe
         run: |
           UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-          echo "== xxxclub"
-          curl -s -m 25 -A "$UA" --compressed -H "Accept-Language: en-US,en;q=0.9" -e "https://xxxclub.to/" -o /tmp/x.html -w "code=%{http_code} size=%{size_download}\n" "https://xxxclub.to/torrents/browse/4/" || true
-          head -c 200 /tmp/x.html 2>/dev/null; echo
-          echo "== missav.ws"
-          curl -s -m 25 -A "$UA" --compressed -o /tmp/m.html -w "code=%{http_code} size=%{size_download}\n" "https://missav.ws/dm817/uncensored-leak" || true
-          head -c 200 /tmp/m.html 2>/dev/null; echo
-          echo "== missav.ai"
-          curl -s -m 25 -A "$UA" --compressed -o /tmp/m2.html -w "code=%{http_code} size=%{size_download}\n" "https://missav.ai/dm817/uncensored-leak" || true
-          echo "== 115 lixian"
-          curl -s -m 25 -A "$UA" -o /tmp/1.txt -w "code=%{http_code} size=%{size_download}\n" "https://115.com/web/lixian/?ct=lixian&ac=add_task_url" || true
-          head -c 200 /tmp/1.txt 2>/dev/null; echo
-          echo "== 115 webapi files"
-          curl -s -m 25 -A "$UA" -o /tmp/2.txt -w "code=%{http_code} size=%{size_download}\n" "https://webapi.115.com/files?aid=1&cid=0&limit=1" || true
-          head -c 200 /tmp/2.txt 2>/dev/null; echo
-          echo "== zakatv-src"
-          curl -s -m 25 -o /dev/null -w "code=%{http_code} size=%{size_download}\n" "https://zakatv-src.web.zaka.live/sources.json" || true
+          curl -s -m 30 -A "$UA" --compressed -H "Accept-Language: zh-CN,zh;q=0.9" -o /tmp/m.html -w "list code=%{http_code} size=%{size_download}\n" "https://missav.ws/dm817/uncensored-leak"
+          echo "thumbnail count: $(grep -o 'thumbnail group' /tmp/m.html | wc -l)"
+          echo "title tag: $(grep -o '<title>[^<]*' /tmp/m.html | head -2)"
+          echo "--- first links"
+          grep -o 'href="https://missav.ws/[a-z0-9-]*"' /tmp/m.html | sort -u | head -10
+          echo "--- sample block"
+          python3 - <<'PY'
+import re
+h=open('/tmp/m.html',encoding='utf-8',errors='ignore').read()
+print('len',len(h))
+print('blocks',len(re.split(r'<div[^>]*class="thumbnail group"',h))-1)
+m=re.search(r'<div[^>]*class="thumbnail group"',h)
+if m: print(h[m.start():m.start()+800])
+PY
+          SLUG=$(grep -o 'href="https://missav.ws/[a-z0-9-]*"' /tmp/m.html | head -1 | sed 's/.*missav.ws\///;s/"//')
+          echo "--- detail $SLUG"
+          curl -s -m 30 -A "$UA" --compressed -H "Accept-Language: zh-CN,zh;q=0.9" -o /tmp/d.html -w "code=%{http_code} size=%{size_download}\n" "https://missav.ws/$SLUG"
+          echo "time: $(grep -o '<time[^>]*>' /tmp/d.html | head -2)"
+          echo "evalcount: $(grep -o 'eval(function' /tmp/d.html | wc -l)"
+          echo "surrit: $(grep -o 'https://c.surrit.com[^\"\\\\]*' /tmp/d.html | head -3)"
+          echo "cover: $(grep -o 'cover-n.jpg' /tmp/d.html | wc -l)"
