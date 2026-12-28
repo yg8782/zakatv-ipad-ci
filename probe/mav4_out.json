@@ -1,0 +1,129 @@
+{
+ "cases": [
+  {
+   "case": "referer+macUA+al",
+   "code": "200",
+   "size": "60642",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #EXT-X-MEDI"
+  },
+  {
+   "case": "referer+macUA",
+   "code": "200",
+   "size": "60642",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #EXT-X-MEDI"
+  },
+  {
+   "case": "macUA only",
+   "code": "403",
+   "size": "4545",
+   "type": "text/html; charset=UTF-8",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]> <html class=\"no-js ie6 old"
+  },
+  {
+   "case": "referer only",
+   "code": "403",
+   "size": "4545",
+   "type": "text/html; charset=UTF-8",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]> <html class=\"no-js ie6 old"
+  },
+  {
+   "case": "none",
+   "code": "403",
+   "size": "4545",
+   "type": "text/html; charset=UTF-8",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]> <html class=\"no-js ie6 old"
+  },
+  {
+   "case": "ipadUA+referer",
+   "code": "200",
+   "size": "60642",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #EXT-X-MEDI"
+  },
+  {
+   "case": "vlcUA+referer",
+   "code": "200",
+   "size": "60642",
+   "type": "audio/x-mpegurl",
+   "hls": true,
+   "head": "#EXTM3U #EXT-X-VERSION:3 #EXT-X-TARGETDURATION:4 #EXT-X-MEDI"
+  },
+  {
+   "case": "curlUA+referer",
+   "code": "403",
+   "size": "4545",
+   "type": "text/html; charset=UTF-8",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]> <html class=\"no-js ie6 old"
+  },
+  {
+   "case": "referer.com+macUA",
+   "code": "403",
+   "size": "4545",
+   "type": "text/html; charset=UTF-8",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]> <html class=\"no-js ie6 old"
+  },
+  {
+   "case": "origin+macUA",
+   "code": "403",
+   "size": "4545",
+   "type": "text/html; charset=UTF-8",
+   "hls": false,
+   "head": "<!DOCTYPE html> <!--[if lt IE 7]> <html class=\"no-js ie6 old"
+  }
+ ],
+ "master": {
+  "code": "200",
+  "size": "60642",
+  "text": "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TOKEN=YjZ0M2N1IWMlVDNjVGM3EGf1cDM4wXM3EjLzYjL5YTMuAjM\n#EXTINF:4.004000,\nvideo0.jpeg\n#EXTINF:4.004011,\nvideo1.jpeg\n#EXTINF:4.004000,\nvideo2.jpeg\n#EXTINF:4.004000,\nvideo3.jpeg\n#EXTINF:4.004011,\nvideo4.jpeg\n#EXTINF:4.004000,\nvideo5.jpeg\n#EXTINF:4.004011,\nvideo6.jpeg\n#EXTINF:4.004000,\nvideo7.jpeg\n#EXTINF:3.970633,\nvideo8.jpeg\n#EXTINF:4.004011,\nvideo9.jpeg\n#EXTINF:4.004000,\nvideo10.jpeg\n#EXTINF:4.004000,\nvideo11.jpeg\n#EXTINF:4.004011,\nvideo12.jpeg\n#EXTINF:4.004000,\nvideo13.jpeg\n#EXTINF:4.004000,\nvideo14.jpeg\n#EXTINF:4.004011,\nvideo15.jpeg\n#EXTINF:3.970633,\nvideo16.jpeg\n#EXTINF:4.004000,\nvideo17.jpeg\n#EXTINF:4.004011,\nvideo18.jpeg\n#EXTINF:4.004000,\nvideo19.jpeg\n#EXTINF:4.004011,\nvideo20.jpeg\n"
+ },
+ "variant": {
+  "url": "https://c.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/video0.jpeg",
+  "code": "404",
+  "size": "27150",
+  "text": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <link rel=\"icon\" href=\"https://www.cloudflare.com/favicon.ico\" />\n    <title>Not Found</title>\n    <style>\n      body {\n        font-family: system-ui;\n        font-weight: 300;\n        font-size: 1.25rem;\n        color: #36393a;\n        display: flex;\n        align-items: center;\n        justify-content: center;\n      }\n      main {\n        max-width: 1200px;\n        margin-top: 120px;\n        display: flex;\n        flex-wrap: wrap;\n        align-items: center;\n        justify-content: center;\n      }\n      #text {\n        max-width: 60%;\n        margin-left: 1rem;\n        margin-right: 1rem;\n      }\n      main > section > div {\n        margin-bottom: 3.25rem;\n      }\n      svg {\n        margin-left: 2rem;\n      }\n      @keyframes eye-1 {\n        0% {\n          transform: translateX(0);\n        }\n        10%,\n        50% {\n          transform: translateX(-5px);\n        }\n        60% {\n          transform: translateX(0);\n        }\n        100% {\n          transform: translateX(0px);\n        }\n      }\n      @keyframes eye-2 {\n       "
+ },
+ "segs": [
+  "<!doctype html>",
+  "<html lang=\"en\">",
+  "<head>",
+  "<meta charset=\"UTF-8\" />"
+ ],
+ "seg_fetch": [
+  {
+   "url": "https://c.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/<!doctype html>",
+   "with_referer": {
+    "code": "000",
+    "size": "0",
+    "type": ""
+   },
+   "no_referer": {
+    "code": "000",
+    "size": "0",
+    "type": ""
+   }
+  },
+  {
+   "url": "https://c.surrit.com/adaa96ab-b639-441c-b266-05d3bd84c6de/<html lang=\"en\">",
+   "with_referer": {
+    "code": "000",
+    "size": "0",
+    "type": ""
+   },
+   "no_referer": {
+    "code": "000",
+    "size": "0",
+    "type": ""
+   }
+  }
+ ]
+}
