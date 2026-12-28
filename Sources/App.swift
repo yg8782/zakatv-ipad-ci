@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片）")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -179,7 +179,10 @@ struct Sidebar: View {
             onGroup(g)
         } label: {
             HStack(spacing: 6) {
-                if g.logo != nil {
+                if let poster = g.image {
+                    // 女优专区（132）：官网那张竖版女优海报，按官网原比例摆，不裁不拉
+                    ActorPoster(raw: poster, width: store.groupId == g.id ? 34 : 30)
+                } else if g.logo != nil {
                     // 8 大系列区：显示品牌官网的英文 logo（1.10.75 / 126）
                     SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 17 : 15)
                 } else {
@@ -385,6 +388,11 @@ struct ChannelList: View {
             .background(Color(white: 0.14))
             .cornerRadius(8)
             .padding(10)
+
+            // 女优专区头图（132）：官网竖版海报 + 官网名字，按官网比例，一眼认出是谁。
+            if let g = store.currentGroup, let poster = g.image {
+                ActorPosterHeader(raw: poster, name: g.name, count: g.channels.count)
+            }
 
             // **点播片区顶上一排排序（1.10.64 / 115）**：最近更新 / 发行日期 / 名称。
             // 纯本地重排，点一下立刻换序，不联网、不转圈。
@@ -807,7 +815,7 @@ struct SeriesLogo: View {
         let ext = ns.pathExtension.isEmpty ? "png" : ns.pathExtension
         var names = [name]
         if name.hasPrefix("tv_") { names.append(String(name.dropFirst(3))) }
-        for dir in ["logos_tv", "logos_series", nil] as [String?] {
+        for dir in ["actors_a", "logos_tv", "logos_series", nil] as [String?] {
             for n in names {
                 if let p = Bundle.main.url(forResource: n, withExtension: ext, subdirectory: dir),
                    let i = UIImage(contentsOfFile: p.path) {
@@ -817,7 +825,7 @@ struct SeriesLogo: View {
         }
         // 130 兜底：万一还有中文名文件（ipa 里可能被存成 NFD / 别的编码形式），
         // 直接按目录枚举，名字做 Unicode 归一化 + 忽略大小写再比一次。
-        for dir in ["logos_tv", "logos_series"] {
+        for dir in ["actors_a", "logos_tv", "logos_series"] {
             for n in names {
                 if let i = Self.looseLoad(dir: dir, name: n, ext: ext) {
                     return i
@@ -890,6 +898,86 @@ struct SeriesLogo: View {
         } else {
             EmptyView()
         }
+    }
+}
+
+/// 女优专区海报（132）
+///
+/// 用户原话：「女优海报+名字尺寸也按官网的来，让人看海报一眼就知道是哪个女优的专区」。
+/// 图是 Vixen Group 官网模特墙那张竖版海报（官网 150×256，包里存 300×512），
+/// 按宽给的等比高度摆，不裁不拉 —— 官网怎么显示的，这里就怎么显示。
+struct ActorPoster: View {
+    let raw: String
+    let width: CGFloat
+    @State private var img: UIImage?
+
+    /// 官网模特墙海报的比例：150 : 256
+    static let ratio: CGFloat = 256.0 / 150.0
+
+    init(raw: String, width: CGFloat) {
+        self.raw = raw
+        self.width = width
+        _img = State(initialValue: SeriesLogo.load(raw))
+    }
+
+    var body: some View {
+        Group {
+            if let img {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.22))
+                    .overlay(Image(systemName: "person.fill").font(.system(size: width * 0.4))
+                        .foregroundColor(Color(white: 0.45)))
+            }
+        }
+        .frame(width: width, height: width * Self.ratio)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4)
+            .stroke(Color(white: 0.28), lineWidth: 0.5))
+    }
+}
+
+/// 女优专区头图：官网竖版海报 + 官网名字（进区第一眼就知道站在谁的专区里）
+struct ActorPosterHeader: View {
+    let raw: String
+    let name: String
+    let count: Int
+    @State private var img: UIImage?
+
+    init(raw: String, name: String, count: Int) {
+        self.raw = raw
+        self.name = name
+        self.count = count
+        _img = State(initialValue: SeriesLogo.load(raw))
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let img {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 52, height: 52 * ActorPoster.ratio)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color(white: 0.30), lineWidth: 0.6))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name)
+                    .font(.system(size: 19, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("\(count) 部")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(white: 0.55))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 }
 

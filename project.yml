@@ -45,6 +45,11 @@ targets:
       # 直播台的真实台标（1.10.77 / 128）：用户原话「直播台要的是每个电视台的
       # 台标做成图标」。146 个台各一张 96×96 PNG，包里读、不联网；
       # 没公开台标源的台（成人台、部分付费频道）清单不给 logo，照旧回落到色块。
+      # 女优专区的官网人物海报（132）：Vixen Group 官网演员墙那张竖版海报
+      # （官网 620×1060，包里存 300×513，比例不动），左栏和区头都直接读包内。
+      - path: Resources/actors_a
+        type: folder
+        buildPhase: resources
       - path: Resources/logos_tv
         type: folder
         buildPhase: resources
@@ -60,8 +65,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
         PRODUCT_NAME: ZakaTV
-        MARKETING_VERSION: "1.10.80"
-        CURRENT_PROJECT_VERSION: "131"
+        MARKETING_VERSION: "1.10.81"
+        CURRENT_PROJECT_VERSION: "132"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"

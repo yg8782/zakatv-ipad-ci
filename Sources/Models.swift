@@ -131,6 +131,10 @@ struct GroupDTO: Codable, Identifiable, Hashable {
     /// "landscape" = 横版官方海报（1.78:1，如新女优区的 XXXClub 原图）、"portrait" = 竖版。
     /// 不给就按老规则推（见 Store.postersArePortrait）。比例用错封面会被裁掉半张。
     var poster: String?
+    /// 女优专区的人物海报（132）。清单下发 "bundle:isa-bella.jpg"，
+    /// 用 Vixen Group 官网模特墙那张竖版海报（150x256），包内读、不走网络。
+    /// 用户原话：「女优海报+名字尺寸也按官网的来，让人看海报一眼就知道是哪个女优的专区。
+    var image: String?
     /// 这个区的官方英文 logo（1.10.75 / 126）。清单下发 "bundle:logo_blacked.png"
     /// 就表示用包里内置的那张，不走网络。8 大系列区用它顶掉以前的 emoji + 中文台数那行。
     var logo: String?
@@ -142,7 +146,7 @@ struct GroupDTO: Codable, Identifiable, Hashable {
         self.section = section; self.poster = poster; self.logo = logo
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, channels, section, poster, logo }
+    enum CodingKeys: String, CodingKey { case id, name, channels, section, poster, logo, image }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -157,6 +161,8 @@ struct GroupDTO: Codable, Identifiable, Hashable {
         poster = (ps?.isEmpty ?? true) ? nil : ps
         let lg = (try? c.decodeIfPresent(String.self, forKey: .logo)) ?? nil
         logo = (lg?.isEmpty ?? true) ? nil : lg
+        let im = (try? c.decodeIfPresent(String.self, forKey: .image)) ?? nil
+        image = (im?.isEmpty ?? true) ? nil : im
     }
 
     static func == (a: GroupDTO, b: GroupDTO) -> Bool { a.id == b.id }
