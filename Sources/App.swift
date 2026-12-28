@@ -739,7 +739,7 @@ struct SeriesLogo: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: height)
-                .frame(maxWidth: 132, alignment: .leading)
+                .frame(maxWidth: 170, alignment: .leading)
         } else {
             EmptyView()
         }
