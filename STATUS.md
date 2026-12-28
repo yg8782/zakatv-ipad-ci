@@ -947,3 +947,70 @@ peer：peers=1 seeds=1 half=40 pending=141
 1. 真机起播秒数：只能用户点一部看（本机出口对 115 CDN 不稳）。
 2. 115 原档 4K 直连：115 侧恒 403，改不了；4K 只能走转码清单的 3840x2160 档。
 3. 磁力批：做种端速率问题，本版未动。
+
+---
+
+## 2026-12-28 · 1.10.70(121) b121
+
+### 一、120 真机日志（05:39）里的问题 → 本版改动
+
+| # | 120 日志现象 | 121 改法 |
+|---|---|---|
+| ① | 05:40:05 / 05:40:19 / 05:40:33 点直播台（ad_88/ad_87/ad_90）都在「在线字幕自动加载没成（没搜到）」 | `ChannelDTO.isVod`（有 released/added、`mav_` id、`c115:`/`vmg:` 源才算点播）；直播台 `setAutoCode(nil)`，不再打字幕站（那站按 IP 记罚） |
+| ② | 05:41:45.870 MissAV 直连出画面 ✔ → 05:41:46.978 后台预检判「走节点」→ 05:41:54 断流 | `Tunnel.lockEgress/lockedEgress`：出画面后把这台主机出口锁死（10 分钟 / 换台解锁），`fetchMissav` 只照锁走；预检改 `Tunnel.egressHint`（内存提示，不 forceHost/releaseHost），锁着时预检直接跳过 |
+| ③ | 「预检通过 · 80575 字节」两秒后「直连和节点都没取到（直连 HTTP 200 / 节点 HTTP 200）」 | 新增 `missavBrief()`：日志统一写 `HTTP 状态 · 字节数 · 含/无 #EXTM3U`（bothfail / prewarm / lockfail 三处） |
+| ④ | 05:41:54.058 「中继 ∞ 秒前还在收上游数据 · 上游清单 ∞ 秒没出新片」8 秒就判断流 | monitor：`viaRelay && !isRelayHeavy` 才用中继统计；云盘点播、内核直连的流只按内核 bufferedTo / buffering 判（20 秒不动 / 缓冲 25 秒） |
+| ⑤ | 台湾成人 7 台每台 `h264: non-existing SPS` + **全没声音** | `AppConfig.kernelDirectHosts = ["15.204.105.50"]`：从 `rawRelayHosts` 移除（rawKey 换 v121 防旧值回灌）、`Tunnel.forceHost/isForcedHost` 对它不生效 → 这些 `.ts` 直接交内核直连（自己从 PAT/PMT 起读，音轨全） |
+| ⑥ | 05:41:08 「流给完了，原地续播（第 1 次）· …/85.ts」—— 已经换到奧視3台，底下还在续旧台 | Player 加 `loadedChannelID/staleStream`：setChannelID 检测换台、stop() 标 stale；`ended()` 见 stale 只记一行「旧台流已结束（已换台，不再续播）」不 reload |
+| ⑦ | 05:39:31 东森新闻第 1 条 4.5 秒没出画面被跳；丢掉重签 1.2 秒就出画 | `GwResolver.dropStale(gw, maxAge: 300)` 点开前丢 5 分钟前的预签缓存；YouTube 直播首帧预算 4.5 → 9 秒（死链仍 1 秒跳） |
+| ⑧ | 用户：直播台区要「台标 + 中文名」、要一眼看清 | `ChannelLogo`（彩色方块，台名简称：辽宁都市台→辽宁 / 东森新闻→东森 / TVBS→TVBS）+ 台名 18pt semibold、行高 46 |
+| ⑨ | 用户：115 各区要「新片更新」按钮 / 115 更新要自动的 | 新增 `AutoUpdate.swift`：区→115 文件夹 cid 表；`webapi.115.com/files?...` 扫前两页（100/页），新 pickcode 变 `c115n_<pc>` 条目并入 overlay（UserDefaults）。每 24h 自动一轮（`autoNewPicksIfDue`）+ 封面墙 SortBar 上「新片更新」按钮（扫当前区） |
+
+### 二、用户另外两条（本版没做，如实记）
+- **MissAV 每日自动更新**：missav.ws 列表页被 Cloudflare 挡（本机实测 403 `Just a moment`），App 侧爬不了。
+  App 每次启动会拉线上清单（这步已自动）；新片列表仍要这边抓完发新清单。
+- **新片封面自动内置本地**：115 没有可用的缩略图接口（`/files/thumb` 回「服务器开小差了」）；
+  115 新片目前 cover=nil，封面墙显示占位图。
+
+### 三、构建与核验
+- 提交 `4b05283` 推 main → build-intel 自动开编（run 52178401733）
+- 核验脚本 `verify121.py`：版本 1.10.70(121)、21 条新标记在二进制、旧串「1.10.69 (120)」消失、
+  清单 v181（28 区）、封面三个目录、字幕 ≥18、磁力引擎静态链入
+
+### 四、用户新提（→ 122 待办）
+1. **磁力站每天自动更新 8 大系列 + 女优专区新片**：有新片自动离线下载到 115 对应文件夹；
+   封面自动收（内置本地）；同片多档画质取最高档（4K 优先）。
+   → 计划：GitHub Actions 每日定时任务（cron）跑 daily_update.py：抓磁力站新片 → p115 推离线 →
+   下封面 → 更新 sources 并推到 `update/sources.json`；App 端 remoteURLs 加 jsDelivr/json 源。
+2. **女优专区新增 Isa Bella**（新建区 + 115 对应文件夹 + 封面）。
+3. MissAV 每日自动更新（App 侧爬不了，CF 挡；只能这边定时抓 → 同上 daily 任务一起做）。
+4. 新片封面自动内置本地（同 1）。
+5. 女优专区新增 **Ambar Lapiedra**、**Nicole Vaunt**（各建区 + 115 文件夹 + 封面）。
+6. 女优专区新增 **Bonni Gee**（同 5）。
+7. **分区视觉（122）**：8 大系列区 → 显示官网英文 logo 图标；女优区 → 显示「女优海报 + 名字」组合；
+   海报可从 Vixen Group 官网的女优介绍页取。
+
+## 2026-12-28 09:5x · 1.10.72(123) b123 已核验并交付（121+122+123 三代合一）
+
+### 一、构建
+- 提交 `e0529b8` → build-intel run 52201818696 **success**（01:23 → 01:47，编译 0 error）
+- 产物：`dl-123/ZakaTV.ipa` 394278487 字节 → 交付 `output/ZakaTV-iPad-1.10.72_123.ipa`
+- MD5 `ec6a8beb810272e1f0a91ccff877d43d`
+
+### 二、核验（verify123.py · VERIFY_OK）
+- 版本 1.10.72 (123)；旧串 `1.10.71 (122)` 已从二进制消失
+- 4 条新标记在二进制：六区接新片更新 / 女优区横版 poster / 193 张封面全内置 / landscape
+- 包内清单 v183 · 34 区 · 5622 台
+- covers_a 2954 张 / covers_cn 202 张 / covers_mav 2399 张 / subs_mav 18 条
+- 六区实点：Isa 64 / Ambar 23 / Nicole 16 / Bonni 25 / Azul 65 / Ella 94 = **287 部，4K 153**（41/17/9/15/15/56）
+- 无封面 5 部（全在 Ella，2020 前后老片，站上无海报、115 无可取帧转码流）→ 占位图
+
+### 三、这一版覆盖的内容
+- 121：120 日志六处（直播台不搜字幕 / 出口锁 / 预检日志统一 / 断流判据 / 台湾成人内核直连修没声音 / 换台不续旧）+ 东森旧直链 + YouTube 首帧 9s + 台标方块 + 新片更新按钮 & 24h 自动扫
+- 122：5 位新女优区 193 部 + 封面内置 + 卡框按清单 poster 下发 + 清单 v182
+- 123：第 6 位 Ella Reese 94 部（4K 56）+ 新区接上新片更新 + 清单 v183
+
+### 四、仍开口
+1. **磁力站/MissAV 每日自动抓新片流水线没搭**：现在「抓新片→推 115 离线→收封面→出新清单」仍是手工。要做成每天自动（GitHub Actions cron + daily_update.py），还没写。
+2. 真机观感（台标字号、横版海报裁切、直连是否真出画面）只能用户看。
+3. Ella 5 部封面缺图源。
