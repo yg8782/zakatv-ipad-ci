@@ -1014,3 +1014,49 @@ peer：peers=1 seeds=1 half=40 pending=141
 1. **磁力站/MissAV 每日自动抓新片流水线没搭**：现在「抓新片→推 115 离线→收封面→出新清单」仍是手工。要做成每天自动（GitHub Actions cron + daily_update.py），还没写。
 2. 真机观感（台标字号、横版海报裁切、直连是否真出画面）只能用户看。
 3. Ella 5 部封面缺图源。
+
+## 2026-12-28 12:29-13:30 · 1.10.75(126) · 8 大系列区官网英文 logo + 主站清单同步
+
+### 一、这版做的两件（用户「开工」= 123 交付时我提的 126 计划）
+1. **8 大系列区显示品牌官网英文 logo（内置本地）**
+   - 官网（blacked/tushy/deeper/vixen/slayed/milfy/wifey/blackedraw/tushyraw）首页
+     都内嵌同一份 SVG sprite，9 个品牌字标是 `<symbol id="xxx-logo">`。
+   - 本地到不了这些域名（DNS 拿到占位页、curl 被 Cloudflare 403），
+     改在 **GitHub runner 上抓**（`daily/probe_logos.py` + `.github/workflows/probe-logos.yml`），
+     9 站全部 200，HTML 走 artifact 拉回。
+   - `daily/extract_logos.py` 从 sprite 抽出 symbol，viewBox 从引用处
+     （`<svg viewBox=".."><use href="#xxx-logo">`）取，落独立 SVG，无外部引用；
+     chromium 无头渲染成透明底 PNG（H=192 → trim → 统一 H=144）。
+   - VIXEN 用的是官网十周年版（VIXEN + 10 YEAR ANNIVERSARY），用户明确说「10周年版图标可以用」，
+     先裁过一版（纯 VIXEN 字标）又换回原版。
+   - 进包：`Resources/logos_series/`（9 张 / 244KB）→ project.yml folder reference →
+     包内路径 `ZakaTV.app/logos_series/`。
+   - 清单：9 个系列区下发 `logo: "bundle:logo_xxx.png"`（`daily/apply_logos.py`），
+     App 读包里那张，不走网络。daily.py 原地改 groups、不重建数组，字段会一直留着。
+   - UI 两处：左栏 groupRow（logo 顶掉 emoji，15pt，选中 17pt，宽度上限 170）+
+     封面墙 SortBar 最左（16pt + 分隔线）。
+2. **主站清单 v185 → v187**（`zakatv-src-live/deploy_v187` → deploy-site.sh = DEPLOY_OK），
+   回读 https://zakatv-src.web.zaka.live/sources.json = v187 · 34 区 · 5643 条 · 9 个 logo 字段。
+   注：v185→v186 条目其实没变（今天 daily 没抓到新片），只是版本号/时间不同。
+
+### 二、顺手改的
+- 磁力区（vmg_ 前缀）计数从「N 台」改「N 部」，直播台仍是「台」。
+
+### 三、构建与核验
+- 提交 `ac61761`（前两次：9be329d 主体、b9a919f3 放宽宽度）
+- build-intel run 52228247316 **success**（编磁力库 ~9min + xcodegen ~9min + 编 arm64）
+- 中途失败一次：`SeriesLogo.load` 里 `(raw.dropFirst(..) as String) as NSString`
+  → `String.SubSequence → String` coercion 报错（App.swift:723），
+  改成 `let fn = String(raw.dropFirst(..))` 后过。
+- 产物：dl-126/ZakaTV.ipa 396,730,728 B → output/ZakaTV-iPad-1.10.75_126.ipa
+  MD5 `3fbaad27912ed2c8aa8cb5fd7d29eef9`
+- `verify126.py` → **VERIFY_OK**：版本 1.10.75(126)、旧串消失、3 条新标记在二进制、
+  包内清单 v187·34 区·5643 条、**9 个系列区 logo 逐个核到包内真文件**、
+  系列区 0 条远程 logo、bundle 封面缺 0 / 远程 0、
+  covers_a 2966 / covers_cn 202 / covers_mav 2408 / subs 18。
+- 包内实测路径：`Payload/ZakaTV.app/logos_series/logo_*.png`（9 张都在）。
+
+### 四、仍开口
+1. Ella Reese 5 部老片（2020 前后）站上无官方海报、115 无可取帧转码流，仍占位图。
+2. 今天 daily 那轮没抓到新片（条目与 v185 一致），只涨版本号。
+3. 真机观感（logo 大小、宽字标缩放）只能用户看。
