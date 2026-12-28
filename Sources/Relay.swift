@@ -2070,12 +2070,76 @@ final class PlaylistRelay {
     ///
     /// 120 日志里「预检通过 · 80575 字节」两秒后又来一句「直连和节点都没取到（直连 HTTP 200 / 节点 HTTP 200）」
     /// —— 两个 200 却不说拿到的是什么，看日志的人根本分不清是空包、HTML 提示页还是清单。
+    ///
+    /// 127 之后 CDN 会按出口 IP 直接甩一页拦页面（实测：同一地址机房出口 200 真清单，
+    /// 被挡的出口回 404 + 27150 字节的 CDN "Not Found" 页）。这种要说清是「被挡」还是「真没片」。
     private func missavBrief(_ r: FetchResult) -> String {
         if r.status == 0 { return "连不上（\(r.error ?? "超时")）" }
         let t = Self.decodeText(r.body) ?? ""
         let has = t.contains("#EXTM3U") || t.contains("#EXTINF")
-        return "HTTP \(r.status) · \(r.body.count) 字节 · \(has ? "含 #EXTM3U" : "无 #EXTM3U")"
+        var tag = ""
+        if !has {
+            if t.contains("Just a moment") || t.contains("challenge-platform") || t.contains("cf-chl") {
+                tag = " · CDN 人机校验页"
+            } else if t.lowercased().contains("cloudflare") || t.contains("<title>Not Found</title>") {
+                tag = " · CDN 拦截页"
+            } else if t.contains("403 Forbidden") || t.contains("access denied") {
+                tag = " · 源站拒绝"
+            }
+        }
+        return "HTTP \(r.status) · \(r.body.count) 字节 · \(has ? "含 #EXTM3U" : "无 #EXTM3U")\(tag)"
     }
+
+    /// 正在换节点扫的片源主机（同一台别并发扫，扫一轮就够了）
+    private var mavScanning: Set<String> = []
+    private let mavScanLock = NSLock()
+
+    private func beginMavScan(_ host: String) -> Bool {
+        mavScanLock.lock(); defer { mavScanLock.unlock() }
+        let h = host.lowercased()
+        if mavScanning.contains(h) { return false }
+        mavScanning.insert(h)
+        return true
+    }
+
+    private func endMavScan(_ host: String) {
+        mavScanLock.lock(); mavScanning.remove(host.lowercased()); mavScanLock.unlock()
+    }
+
+    /// 这台片源被挡时，挨个换节点试（最多 4 个），谁能取到清单就把谁钉住。
+    ///
+    /// 背景：MissAV 的 CDN 按出口 IP 判，一旦当前的「最优节点」被挡，清单就永远是拦截页；
+    /// 而 App 原来只认那一个节点，从来不试第二个 —— 于是整区 2408 部全军覆没。
+    /// 这里不改出口锁、不动正在播的会话，只找一条能过的新线记下来。
+    private func scanMissavNodes(_ u: URL, why: String) {
+        let host = u.host ?? ""
+        guard !host.isEmpty, beginMavScan(host) else { return }
+        let already = Tunnel.bestNodeLabel(for: host)
+        let cands = SsPool.order(forHost: host).filter { $0.label != already }
+        guard !cands.isEmpty else { endMavScan(host); return }
+        let picks = Array(cands.prefix(4))
+        Diag.shared.addThrottled("MissAV 片源被挡（\(why)）→ 换节点试 \(picks.count) 个 · \(host)",
+                                 key: "mav.scan.start.\(host)", seconds: 300)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let me = self else { return }
+            defer { me.endMavScan(host) }
+            for n in picks {
+                Tunnel.shared.setBestNode(n.label, forHost: host)
+                Tunnel.shared.setEgressHint(host, viaTunnel: true)
+                let r = me.fetchMissav(u, direct: 1.5, viaTunnel: 6.0)
+                if me.missavAccept(r) {
+                    Diag.shared.add("MissAV 换节点通了 · \(n.label) · \(me.missavBrief(r)) · \(host)（点开就用这条线）")
+                    return
+                }
+                Diag.shared.addThrottled("MissAV 换到 \(n.label) 也没过（\(me.missavBrief(r))）· \(host)",
+                                         key: "mav.scan.try.\(host).\(n.label)", seconds: 300)
+            }
+            // 全军覆没：把记录清掉，回到按延迟/地区自动排，下次进区重新找
+            Tunnel.shared.setBestNode(nil, forHost: host)
+            Diag.shared.add("MissAV 换过 \(picks.count) 个节点都不通 · \(host)（已清掉钉住的节点，下次进区重试）")
+        }
+    }
+
 
     /// 记下「这台主机最近一次真取到东西走的是哪条路」（起播成功那一下拿它定出口锁）
     private var goodEgress: [String: (viaTunnel: Bool, at: Date)] = [:]
@@ -2155,6 +2219,8 @@ final class PlaylistRelay {
         }
         Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(missavBrief(directRes)) / 节点 \(missavBrief(viaRes))）· \(host)",
                                  key: "mav.bothfail.\(host)", seconds: 60)
+        // 这台 CDN 按出口挡，钉死在一个节点上就永远不通 —— 后台换节点再找一条（不占当前这次的时间）
+        if playlist { scanMissavNodes(u, why: missavBrief(directRes)) }
         return directRes
     }
 
@@ -2176,6 +2242,8 @@ final class PlaylistRelay {
         guard missavAccept(got) else {
             Diag.shared.addThrottled("MissAV 片源预检没通过（\(missavBrief(got))）· \(host)",
                                      key: "mav.prewarm.fail", seconds: 300)
+            // 进区这几秒用户还没点片，正是换节点找线的好时机
+            scanMissavNodes(u, why: missavBrief(got))
             return
         }
         let via = (lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
@@ -2192,6 +2260,11 @@ final class PlaylistRelay {
         guard (200..<400).contains(res.status), !res.body.isEmpty else {
             Diag.shared.addThrottled("MissAV 分片取不到（\(res.error ?? "HTTP \(res.status)")）· \(url.lastPathComponent)",
                                      key: "seg.mav.fail.\(url.lastPathComponent)", seconds: 20)
+            // 分片也被挡：顺手把同一部片的清单地址拿去换节点（清单过了分片一般也就过了）
+            let dir = url.deletingLastPathComponent()
+            if let pl = URL(string: dir.appendingPathComponent("video.m3u8").absoluteString) {
+                scanMissavNodes(pl, why: "分片取不到 HTTP \(res.status)")
+            }
             reply(fd, 502, "text/plain", Data("missav seg unavailable".utf8))
             return
         }

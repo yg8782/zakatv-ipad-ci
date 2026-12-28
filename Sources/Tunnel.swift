@@ -1003,6 +1003,26 @@ final class Tunnel {
         return v.isEmpty ? nil : v
     }
 
+    /// 把「这台主机体检出来的最优节点」钉成指定节点（或者清掉）。
+    ///
+    /// 为什么需要写入口：`bestNodeLabel` 一旦写进 UserDefaults，`openTunnel` 就按它排第一、
+    /// 别的节点全加 1.5 秒罚分 —— 等于**永远只走那一个**。而 MissAV 的 CDN 是按出口 IP 拦的：
+    /// 那个节点今天被挡，清单就永远是 CDN 的拦截页，App 一次都不会去试别的节点。
+    /// 所以取数失败时要能换一个、再换一个。
+    /// `nil` = 清掉主机级与区级两层记录，回到按延迟/地区自动排。
+    func setBestNode(_ label: String?, forHost host: String) {
+        let h = host.lowercased()
+        guard !h.isEmpty else { return }
+        if let label, !label.isEmpty {
+            UserDefaults.standard.set(label, forKey: "node.host.best.\(h)")
+            return
+        }
+        UserDefaults.standard.removeObject(forKey: "node.host.best.\(h)")
+        if let k = AppConfig.regionKey(for: h) {
+            UserDefaults.standard.removeObject(forKey: "node.best.\(k)")
+        }
+    }
+
     /// 从某个节点真发一个 HTTP 请求，量「套上节点之后第一个字节回来要多久」。
     ///
     /// 只量 TCP 握手没用：这台机场所有节点入口是同一个前置 IP（实测 9 个节点 42~55ms 全一样），
