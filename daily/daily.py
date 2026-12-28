@@ -333,8 +333,15 @@ def main():
     dup_ih = 0
     for i, r in enumerate(cand.values()):
         seen.add(r["id"])
-        d = xc_detail("%s/torrents/details/%s" % (XC, r["path"]))
+        du = "%s/torrents/details/%s" % (XC, r["path"])
+        d = xc_detail(du)
         ih = (d.get("infohash") or "").lower()
+        for _try in range(2):
+            if ih:
+                break
+            time.sleep(2.5)
+            d = xc_detail(du)
+            ih = (d.get("infohash") or "").lower()
         if not ih:
             log("  详情没拿到磁力:", r["title"][:60])
             continue
