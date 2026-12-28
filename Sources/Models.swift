@@ -34,6 +34,13 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     var sources: [SrcDTO] = []
     /// 封面图地址（4K 新片区 / 女优专区：取自磁力站同一条目的封面，自建图床）
     var cover: String?
+    /// 同一张封面的远程地址（1.10.76 / 127）。
+    ///
+    /// `cover` 写 `bundle:xxx.jpg` 时，这张图只在**打过它的那一版包**里。
+    /// 每日自动收进来的新片封面是跑完流水线才进包的，装着的旧包没有这张图 ——
+    /// 原先只能显示占位图标，得等下一版重装。现在清单同时给一个远程地址，
+    /// 包里找不到就按这个地址取，装旧包也能立刻看到新片封面。
+    var coverRemote: String?
     /// **点播片区的两个排序键（1.10.64 / 115）**
     ///
     /// 用户要「最近更新 / 发行日期」两个排序、手点立刻切换：
@@ -66,15 +73,17 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     init() {}
     init(id: String, name: String, gw: String? = nil, group: String? = nil,
          note: String? = nil, sources: [SrcDTO] = [], cover: String? = nil,
+         coverRemote: String? = nil,
          added: Int? = nil, released: String? = nil, sub: String? = nil) {
         self.id = id; self.name = name; self.gw = gw
         self.group = group; self.note = note; self.sources = sources
         self.cover = cover
+        self.coverRemote = coverRemote
         self.added = added; self.released = released; self.sub = sub
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, gw, group, note, sources, cover, added, released, sub
+        case id, name, gw, group, note, sources, cover, coverRemote, added, released, sub
     }
 
     // 缺字段只丢那一个，不让整份清单报废（v97 就死在「台湾新闻」少个 id 上）
@@ -90,6 +99,8 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
         sources = (try? c.decodeIfPresent([SrcDTO].self, forKey: .sources)) ?? []
         let cv = (try? c.decodeIfPresent(String.self, forKey: .cover)) ?? nil
         cover = (cv?.isEmpty ?? true) ? nil : cv
+        let cr = (try? c.decodeIfPresent(String.self, forKey: .coverRemote)) ?? nil
+        coverRemote = (cr?.isEmpty ?? true) ? nil : cr
         // 这三个都是「有就用、没有就算了」：老清单没这几个键，解不出来也不能整条丢掉
         added = try? c.decodeIfPresent(Int.self, forKey: .added)
         let rel = (try? c.decodeIfPresent(String.self, forKey: .released)) ?? nil

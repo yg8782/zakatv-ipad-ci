@@ -36,6 +36,8 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
 UA115 = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
          "Chrome/122.0.0.0 Safari/537.36 115Browser/27.0.6.3")
 XC = "https://xxxclub.to"
+# 封面在仓库里的远程地址：包里没有这张图时 App 按它取（1.10.76 / 127）
+CDN_COVER = "https://cdn.jsdelivr.net/gh/yg8782/zakatv-ipad-ci@main/Resources/%s/%s"
 MAV = "https://missav.ws"
 COOKIE = os.environ.get("C115_COOKIE", "").strip()
 
@@ -451,8 +453,12 @@ def main():
             }
             if r.get("poster"):
                 # 新片封面收进包里（covers_a/fill_<指纹>.jpg），装包后离线也能看；下不到才留远程地址
-                bc = bundle_cover(r["poster"], COVERS_A, "fill_%s.jpg" % ih[:16], XC + "/torrents/details/%s" % r["path"])
+                fn = "fill_%s.jpg" % ih[:16]
+                bc = bundle_cover(r["poster"], COVERS_A, fn, XC + "/torrents/details/%s" % r["path"])
                 ch["cover"] = bc or r["poster"]
+                if bc:
+                    # 同一个文件再给一个远程地址：装着的旧包里没这张图时按它取
+                    ch["coverRemote"] = CDN_COVER % ("covers_a", fn)
             if r.get("date"):
                 ch["released"] = r["date"]
             if any(c["id"] == ch["id"] for c in g["channels"]):
@@ -487,7 +493,8 @@ def main():
                 note += " · " + x["dur"]
             note += " · 1080P"
             cov_url = "https://d.surrit.com/%s/cover-n.jpg" % x["slug"]
-            bc = bundle_cover(cov_url, COVERS_MAV, "mav_%s.jpg" % x["slug"], MAV + "/")
+            mfn = "mav_%s.jpg" % x["slug"]
+            bc = bundle_cover(cov_url, COVERS_MAV, mfn, MAV + "/")
             ch = {
                 "id": "mav_" + x["slug"],
                 "name": d.get("title") or x.get("title") or x["slug"],
@@ -496,6 +503,8 @@ def main():
                 "added": -(len(mav_added) + 1),
                 "cover": bc or cov_url,
             }
+            if bc:
+                ch["coverRemote"] = CDN_COVER % ("covers_mav", mfn)
             if d.get("release"):
                 ch["released"] = d["release"]
             mg["channels"].insert(0, ch)

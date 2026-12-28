@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络）")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -581,7 +581,8 @@ struct PosterCard: View {
         ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 6) {
                 Button(action: onTap) {
-                    PosterCover(raw: channel.cover, portrait: portrait, active: active)
+                    PosterCover(raw: channel.cover, remote: channel.coverRemote,
+                                portrait: portrait, active: active)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -642,8 +643,16 @@ struct PosterCover: View {
     /// 内置封面的三个目录：成人A片区官方原图 / 欧美中文 / MissAV（本轮新增）
     static let bundleDirs = ["covers_a", "covers_cn", "covers_mav"]
 
-    init(raw: String?, portrait: Bool, active: Bool) {
+    /// `remote`：包里没有这张图时按它取（1.10.76 / 127）。
+    ///
+    /// 清单里的封面多是 `bundle:xxx.jpg` —— 图片打在**发出去那一版包**里。
+    /// 每日流水线新收进来的封面还没进包，装着的旧包找不到文件，
+    /// 原先只能一直显示占位图标；现在清单同时下发远程地址，包里找不到就走它。
+    let remote: String?
+
+    init(raw: String?, remote: String? = nil, portrait: Bool, active: Bool) {
         self.raw = raw
+        self.remote = remote
         self.portrait = portrait
         self.active = active
         _local = State(initialValue: PosterCover.loadBundled(raw))
@@ -661,6 +670,13 @@ struct PosterCover: View {
                 return img
             }
         }
+        return nil
+    }
+
+    /// 远程兜底地址：`cover` 本身是 URL 就用它；是 `bundle:` 且包里没这张图，用 `remote`。
+    private var posterURL: URL? {
+        if let raw, !raw.hasPrefix("bundle:"), let u = URL(string: raw) { return u }
+        if local == nil, let remote, let u = URL(string: remote) { return u }
         return nil
     }
 
@@ -684,7 +700,7 @@ struct PosterCover: View {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-        } else if let raw, !raw.hasPrefix("bundle:"), let u = URL(string: raw) {
+        } else if let u = posterURL {
             AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                 switch phase {
                 case .success(let img):
@@ -809,7 +825,7 @@ struct ChannelRow: View {
             Button(action: onTap) {
                 HStack(spacing: 10) {
                     if let cv = channel.cover, let u = URL(string: cv) {
-                        CoverThumb(url: u)
+                        CoverThumb(url: u, remote: channel.coverRemote)
                     } else {
                         // 直播台：彩色台标 + 台名（18pt 加粗，一眼看清）
                         ChannelLogo(name: channel.name)
@@ -877,8 +893,12 @@ struct CoverThumb: View {
     /// 列表一滚出来就有图，不用等网络。
     @State private var local: UIImage?
 
-    init(url: URL) {
+    /// `remote`：`bundle:` 且在包里找不到时改用它（1.10.76 / 127）
+    let remote: URL?
+
+    init(url: URL, remote: String? = nil) {
         self.url = url
+        self.remote = URL(string: remote ?? "")
         let raw = url.absoluteString
         guard raw.hasPrefix("bundle:") else { return }
         let fn = String(raw.dropFirst("bundle:".count))
@@ -908,7 +928,7 @@ struct CoverThumb: View {
     }
 
     private var remote: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+        AsyncImage(url: remote ?? url, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
             switch phase {
             case .success(let img):
                 img.resizable().aspectRatio(contentMode: .fill)
