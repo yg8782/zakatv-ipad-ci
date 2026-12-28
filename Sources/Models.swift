@@ -229,6 +229,8 @@ enum SourceRepo {
     static let remoteURLs: [String] = [
         "https://zakatv-src.web.zaka.live/sources.json",
         "http://zakatv-src.web.zaka.live/sources.json",
+        "https://cdn.jsdelivr.net/gh/yg8782/zakatv-ipad-ci@main/daily/sources.json",
+        "https://fastly.jsdelivr.net/gh/yg8782/zakatv-ipad-ci@main/daily/sources.json",
     ]
 
     /// 最近一次线上同步的结果（设置页直接显示——只写「没取到」，用户和我都看不出卡在哪）
@@ -239,6 +241,11 @@ enum SourceRepo {
 
     static func fetchRemote(retries: Int = 1) async -> PlaylistDTO? {
         var lastErr = "未知"
+        var best: PlaylistDTO? = nil
+        var bestData: Data? = nil
+        var bestTag = ""
+        // 四个源都试一遍，取版本号最大的那份（每日自动更新的清单走 jsDelivr，
+        // 原来那个站是手动发的，两边版本会差开，不能「谁先回就用谁」）。
         for attempt in 0...max(0, retries) {
             for addr in remoteURLs {
                 guard let url = URL(string: addr) else { continue }
@@ -247,22 +254,32 @@ enum SourceRepo {
                 req.timeoutInterval = 25
                 req.cachePolicy = .reloadIgnoringLocalCacheData
                 req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
-                let scheme = url.scheme ?? "?"
+                let host = url.host ?? addr
                 do {
                     let (data, resp) = try await URLSession.shared.data(for: req)
-                    guard let http = resp as? HTTPURLResponse else { lastErr = "\(scheme) 无响应"; continue }
-                    guard http.statusCode == 200 else { lastErr = "\(scheme) HTTP \(http.statusCode)"; continue }
-                    guard let p = decode(data) else { lastErr = "\(scheme) 解析失败 \(data.count) 字节"; continue }
-                    try? data.write(to: remoteCacheURL)
+                    guard let http = resp as? HTTPURLResponse else { lastErr = "\(host) 无响应"; continue }
+                    guard http.statusCode == 200 else { lastErr = "\(host) HTTP \(http.statusCode)"; continue }
+                    guard let p = decode(data) else { lastErr = "\(host) 解析失败 \(data.count) 字节"; continue }
                     let total = p.groups.reduce(0) { $0 + $1.channels.count }
-                    lastRemoteStatus = "线上清单 v\(p.version) · \(p.groups.count) 区 / \(total) 台 · 取到 \(data.count) 字节"
-                    Diag.shared.add("线上清单取到 v\(p.version) · \(p.groups.count) 组 / \(total) 台 · \(data.count) 字节 · \(scheme.uppercased())")
-                    return p
+                    Diag.shared.add("线上清单 v\(p.version) · \(p.groups.count) 组 / \(total) 台 · \(data.count) 字节 · \(host)")
+                    if best == nil || p.version > best!.version {
+                        best = p
+                        bestData = data
+                        bestTag = host
+                    }
                 } catch {
-                    lastErr = "\(scheme) \(error.localizedDescription)"
+                    lastErr = "\(host) \(error.localizedDescription)"
                 }
             }
+            if best != nil { break }
             if attempt < retries { try? await Task.sleep(nanoseconds: 800_000_000) }
+        }
+        if let b = best, let d = bestData {
+            try? d.write(to: remoteCacheURL)
+            let total = b.groups.reduce(0) { $0 + $1.channels.count }
+            lastRemoteStatus = "线上清单 v\(b.version) · \(b.groups.count) 区 / \(total) 台 · 取到 \(d.count) 字节 · \(bestTag)"
+            Diag.shared.add("线上清单选定 v\(b.version) · \(b.groups.count) 组 / \(total) 台 · 来源 \(bestTag)")
+            return b
         }
         lastRemoteStatus = "线上没取到 · \(lastErr)"
         Diag.shared.add("线上清单没取到 · \(lastErr)")

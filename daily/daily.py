@@ -369,7 +369,7 @@ def main():
             continue
         best = {}
         for r in rows:
-            k = norm_key(r["title"])
+            k = norm_key(clean_name(r["title"]))
             if k in existing:
                 continue
             if k not in best or r["rank"] > best[k]["rank"]:
@@ -471,7 +471,7 @@ def main():
     state["seen"] = sorted(seen)
     state["last"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     state["last_result"] = {"v": doc["version"], "xc": n_xc_added, "mav": len(mav_added),
-                            "pushed115": night_pushed}
+                            "pushed115": n_pushed_ok}
     if not DRY:
         json.dump(state, open(STATE, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     log("DONE", json.dumps(state["last_result"], ensure_ascii=False))
