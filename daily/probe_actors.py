@@ -19,6 +19,7 @@
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -87,8 +88,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     wall = {}
     pages = []
-    for page in range(1, 26):
-        url = "https://www.vixen.com/performers?pageNum=%d" % page
+    wanted = {norm(x) for x in ACTORS}
+    for page in range(1, 23):
+        url = "https://www.vixen.com/performers?page=%d" % page
         code, body, _ = get(url)
         if code != 200:
             print("page", page, "code", code)
@@ -112,6 +114,10 @@ def main():
         print("page", page, "models", len(models), "新增", new, "累计", len(wall))
         if not models or len(wall) >= (pp.get("totalCount") or 0):
             break
+        if wanted and wanted.issubset({norm(wall[k]["name"]) for k in wall}):
+            print("14 位都找到了，提前收工")
+            break
+        time.sleep(0.4)
 
     open(os.path.join(OUT, "wall.json"), "w").write(
         json.dumps({"pages": pages, "models": wall}, ensure_ascii=False, indent=1))

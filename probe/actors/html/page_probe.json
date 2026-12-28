@@ -1,0 +1,312 @@
+[
+ {
+  "url": "https://www.vixen.com/performers",
+  "code": 200,
+  "bytes": 257817,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers",
+  "query": {},
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "isHeaderPushingContent",
+   "featuredScene",
+   "models",
+   "totalCount",
+   "gender",
+   "pageNum",
+   "pageId",
+   "metadata",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 364,
+  "models": [
+   "Liv Lauren",
+   "Sumiko Smile",
+   "Jojo Austin"
+  ],
+  "modelCount": 18,
+  "name": null,
+  "hasAside": false,
+  "hasHero": false
+ },
+ {
+  "url": "https://www.vixen.com/performers?pageNum=2",
+  "code": 200,
+  "bytes": 257896,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers",
+  "query": {
+   "pageNum": "2"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "isHeaderPushingContent",
+   "featuredScene",
+   "models",
+   "totalCount",
+   "gender",
+   "pageNum",
+   "pageId",
+   "metadata",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 364,
+  "models": [
+   "Liv Lauren",
+   "Sumiko Smile",
+   "Jojo Austin"
+  ],
+  "modelCount": 18,
+  "name": null,
+  "hasAside": false,
+  "hasHero": false
+ },
+ {
+  "url": "https://www.vixen.com/performers?page=2",
+  "code": 200,
+  "bytes": 257968,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers",
+  "query": {
+   "page": "2"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "isHeaderPushingContent",
+   "featuredScene",
+   "models",
+   "totalCount",
+   "gender",
+   "pageNum",
+   "pageId",
+   "metadata",
+   "promotionalBanner"
+  ],
+  "pageNum": 2,
+  "totalCount": 364,
+  "models": [
+   "Aria Lee",
+   "Melanie Marie",
+   "Ava Amira"
+  ],
+  "modelCount": 18,
+  "name": null,
+  "hasAside": false,
+  "hasHero": false
+ },
+ {
+  "url": "https://www.vixen.com/performers?pageNum=1",
+  "code": 200,
+  "bytes": 257896,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers",
+  "query": {
+   "pageNum": "1"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "isHeaderPushingContent",
+   "featuredScene",
+   "models",
+   "totalCount",
+   "gender",
+   "pageNum",
+   "pageId",
+   "metadata",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 364,
+  "models": [
+   "Liv Lauren",
+   "Sumiko Smile",
+   "Jojo Austin"
+  ],
+  "modelCount": 18,
+  "name": null,
+  "hasAside": false,
+  "hasHero": false
+ },
+ {
+  "url": "https://www.vixen.com/performers?pageSize=500",
+  "code": 200,
+  "bytes": 257914,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers",
+  "query": {
+   "pageSize": "500"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "isHeaderPushingContent",
+   "featuredScene",
+   "models",
+   "totalCount",
+   "gender",
+   "pageNum",
+   "pageId",
+   "metadata",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 364,
+  "models": [
+   "Liv Lauren",
+   "Sumiko Smile",
+   "Jojo Austin"
+  ],
+  "modelCount": 18,
+  "name": null,
+  "hasAside": false,
+  "hasHero": false
+ },
+ {
+  "url": "https://www.vixen.com/performers?limit=500",
+  "code": 200,
+  "bytes": 257896,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers",
+  "query": {
+   "limit": "500"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "isHeaderPushingContent",
+   "featuredScene",
+   "models",
+   "totalCount",
+   "gender",
+   "pageNum",
+   "pageId",
+   "metadata",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 364,
+  "models": [
+   "Liv Lauren",
+   "Sumiko Smile",
+   "Jojo Austin"
+  ],
+  "modelCount": 18,
+  "name": null,
+  "hasAside": false,
+  "hasHero": false
+ },
+ {
+  "url": "https://www.vixen.com/performers/isa-bella",
+  "code": 200,
+  "bytes": 85937,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers/[slug]",
+  "query": {
+   "slug": "isa-bella"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "name",
+   "slug",
+   "biography",
+   "aside",
+   "hero",
+   "isHeaderPushingContent",
+   "latestVideo",
+   "videos",
+   "totalCount",
+   "pageNum",
+   "pageSize",
+   "pageId",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 2,
+  "models": [],
+  "modelCount": 0,
+  "name": "Isa Bella",
+  "hasAside": true,
+  "hasHero": true
+ },
+ {
+  "url": "https://www.vixen.com/models/isa-bella",
+  "code": 200,
+  "bytes": 85937,
+  "ctype": "text/html; charset=utf-8",
+  "blocked": false,
+  "route": "/performers/[slug]",
+  "query": {
+   "slug": "isa-bella"
+  },
+  "keys": [
+   "isSfw",
+   "isUS",
+   "isUSCanadaEU",
+   "sfwRegion",
+   "consent",
+   "lastRevalidation",
+   "name",
+   "slug",
+   "biography",
+   "aside",
+   "hero",
+   "isHeaderPushingContent",
+   "latestVideo",
+   "videos",
+   "totalCount",
+   "pageNum",
+   "pageSize",
+   "pageId",
+   "promotionalBanner"
+  ],
+  "pageNum": 1,
+  "totalCount": 2,
+  "models": [],
+  "modelCount": 0,
+  "name": "Isa Bella",
+  "hasAside": true,
+  "hasHero": true
+ }
+]
