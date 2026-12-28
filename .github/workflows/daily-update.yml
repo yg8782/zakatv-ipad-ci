@@ -32,6 +32,11 @@ jobs:
         run: python3 daily/backfill115.py
         continue-on-error: true
 
+      # 同一部片被列两条（短名/全名、大小写差异）时只留最高画质那条，防重复越积越多。
+      - name: 清单同片去重
+        run: python3 daily/dedupe.py
+        continue-on-error: true
+
       - name: 提交清单
         if: always()
         run: |
