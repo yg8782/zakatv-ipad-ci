@@ -29,7 +29,7 @@ jobs:
         run: |
           git config user.name "zakatv-daily"
           git config user.email "daily@local"
-          git add daily/sources.json daily/state.json
+          git add -A daily/sources.json daily/state.json Resources/covers_a Resources/covers_mav
           git diff --cached --quiet || git commit -q -m "daily: $(date -u +%m-%d) 自动更新 $(date -u +%H:%M)Z"
           for i in 1 2 3 4 5; do
             git pull -q --rebase origin main 2>/dev/null

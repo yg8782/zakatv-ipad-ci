@@ -24,9 +24,12 @@ import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 SRC = os.path.join(HERE, "sources.json")
 STATE = os.path.join(HERE, "state.json")
 CIDMAP = os.path.join(HERE, "cidmap.json")
+COVERS_A = os.path.join(ROOT, "Resources", "covers_a")
+COVERS_MAV = os.path.join(ROOT, "Resources", "covers_mav")
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
@@ -168,6 +171,43 @@ def clean_name(t):
     s = re.sub(r"[._\-]+", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s[:90]
+
+
+def fetch_img(url, dest, referer):
+    """下载一张图到 dest，返回 True/False（认 JPEG/PNG 头，别把 HTML 当图存下来）。"""
+    tmp = dest + ".part"
+    try:
+        p = subprocess.run(["curl", "-s", "--max-time", "30", "-A", UA, "-e", referer,
+                            "-o", tmp, "-w", "%{http_code}", url], capture_output=True)
+        code = (p.stdout or b"").decode("utf-8", "ignore").strip()
+        if code != "200" or not os.path.exists(tmp) or os.path.getsize(tmp) < 1500:
+            raise ValueError("http " + (code or "?"))
+        b = open(tmp, "rb").read(8)
+        if not (b[:2] == b"\xff\xd8" or b[:4] == b"\x89PNG"):
+            raise ValueError("不是图")
+        os.replace(tmp, dest)
+        return True
+    except Exception as e:
+        log("  封面下载失败", url[:70], e)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def bundle_cover(url, dest_dir, filename, referer):
+    """把新片封面收进包里（Resources/covers_a / covers_mav），返回 `bundle:<文件名>`。
+    下不到就返回 None，调用方回退用远程地址（至少还能显示）。"""
+    if not url or not os.path.isdir(os.path.join(ROOT, "Resources")):
+        return None
+    os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, filename)
+    if os.path.exists(path) and os.path.getsize(path) > 1500:
+        return "bundle:" + filename
+    if fetch_img(url, path, referer):
+        return "bundle:" + filename
+    return None
 
 
 def push115(magnet, cid):
@@ -410,7 +450,9 @@ def main():
                                               r["q"], r.get("size") or ""),
             }
             if r.get("poster"):
-                ch["cover"] = r["poster"]
+                # 新片封面收进包里（covers_a/fill_<指纹>.jpg），装包后离线也能看；下不到才留远程地址
+                bc = bundle_cover(r["poster"], COVERS_A, "fill_%s.jpg" % ih[:16], XC + "/torrents/details/%s" % r["path"])
+                ch["cover"] = bc or r["poster"]
             if r.get("date"):
                 ch["released"] = r["date"]
             if any(c["id"] == ch["id"] for c in g["channels"]):
@@ -444,13 +486,15 @@ def main():
             if x.get("dur"):
                 note += " · " + x["dur"]
             note += " · 1080P"
+            cov_url = "https://d.surrit.com/%s/cover-n.jpg" % x["slug"]
+            bc = bundle_cover(cov_url, COVERS_MAV, "mav_%s.jpg" % x["slug"], MAV + "/")
             ch = {
                 "id": "mav_" + x["slug"],
                 "name": d.get("title") or x.get("title") or x["slug"],
                 "sources": srcs,
                 "note": note,
                 "added": -(len(mav_added) + 1),
-                "cover": "https://d.surrit.com/%s/cover-n.jpg" % x["slug"],
+                "cover": bc or cov_url,
             }
             if d.get("release"):
                 ch["released"] = d["release"]
