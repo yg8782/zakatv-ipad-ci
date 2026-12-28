@@ -24,6 +24,14 @@ jobs:
           C115_COOKIE: ${{ secrets.C115_COOKIE }}
         run: python3 daily/daily.py --pages 3
 
+      # 上一轮推的片这时候多半已经在 115 下完了：把清单里只有磁力源的条目
+      # 补上 c115:<pick_code>（云盘直链，走中继带登录态），磁力留作兜底。
+      - name: 已下完的新片回填 115 直链
+        env:
+          C115_COOKIE: ${{ secrets.C115_COOKIE }}
+        run: python3 daily/backfill115.py
+        continue-on-error: true
+
       - name: 提交清单
         if: always()
         run: |
