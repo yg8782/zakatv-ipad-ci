@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""ZakaTV · 每日自动更新（GitHub Actions 每天固定时间跑，也可以本地手跑）
+
+一次跑完四件事：
+  1) XXXClub 最新几页（4K 分类 + 1080p 分类）→ 匹配 9 大系列 + 14 位女优
+  2) 新片取磁力 / 封面 → 推 115 离线到各自文件夹 → 立刻进清单（磁力可先播）
+  3) MissAV 無碼流出 列表 → 新片 → 进 missav_unc 分区
+  4) 清单版本 +1，写 daily/sources.json（App 从 jsDelivr / 线上站拿）
+
+去重：清单里已有的磁力指纹（vmg:）跳过；state.seen 记已处理过的种子 id。
+115 cookie 走环境变量 C115_COOKIE（格式 UID=..; CID=..; SEID=..; KID=..），不进仓库。
+
+用法: python3 daily/daily.py [--pages 3] [--dry]
+"""
+import json
+import os
+import re
+import sys
+import time
+import html
+import subprocess
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, "sources.json")
+STATE = os.path.join(HERE, "state.json")
+CIDMAP = os.path.join(HERE, "cidmap.json")
+
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+UA115 = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+         "Chrome/122.0.0.0 Safari/537.36 115Browser/27.0.6.3")
+XC = "https://xxxclub.to"
+MAV = "https://missav.ws"
+COOKIE = os.environ.get("C115_COOKIE", "").strip()
+
+SERIES = [("blackedraw", "BLACKED RAW"), ("blacked", "BLACKED"),
+          ("tushyraw", "TUSHY RAW"), ("tushy", "TUSHY"),
+          ("deeper", "DEEPER"), ("vixen", "VIXEN"),
+          ("slayed", "SLAYED"), ("milfy", "MILFY"), ("wifey", "WIFEY")]
+ACTORS = ["Melissa Stratton", "Sophia Locke", "Angel Youngs", "Jessi Rae",
+          "Lexi Luna", "Savvy Suxx", "Amber Moore", "Penny Barber",
+          "Isa Bella", "Ambar Lapiedra", "Nicole Vaunt", "Bonni Gee",
+          "Azul Hermosa", "Ella Reese"]
+MAV_GROUP = "missav_unc"
+
+DRY = "--dry" in sys.argv
+PAGES = 3
+for a in sys.argv[1:]:
+    if a.isdigit():
+        PAGES = int(a)
+
+DROP = re.compile(r'\[[^\]]*\]|\([^)]*\)|\b(XXX|MP4|MKV|M4V|P2P|XC|NBQ|WRB|VSEX|WATCH|SITERIP|'
+                  r'2160p|4320p|1440p|1080p|720p|480p|4K|8K|UHD|WEB-DL|WEBRip|HEVC|AVC|AAC|INTERNAL)\b', re.I)
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def curl(url, timeout=40, referer=None):
+    args = ["curl", "-s", "--max-time", str(timeout), "-A", UA, "--compressed",
+            "-H", "Accept-Language: zh-CN,zh;q=0.9"]
+    if referer:
+        args += ["-e", referer]
+    args.append(url)
+    try:
+        p = subprocess.run(args, capture_output=True)
+        return p.stdout.decode("utf-8", "ignore")
+    except Exception as e:
+        log("curl fail", url[:80], e)
+        return ""
+
+
+# ─────────────────────────── XXXClub ───────────────────────────
+
+LI = re.compile(r"<li>(.*?)</li>", re.S)
+
+
+def parse_xc_page(h):
+    rows, seen = [], set()
+    for m in LI.finditer(h):
+        blk = m.group(1)
+        dm = re.search(r"href=[\"']/torrents/details/(~?\d+)[\"']", blk)
+        if not dm:
+            continue
+        tid = dm.group(1)
+        if tid in seen:
+            continue
+        am = re.search(r"href=[\"']/torrents/details/~?%s[\"'][^>]*>(.*?)</a>" % tid.lstrip("~"), blk, re.S)
+        title = html.unescape(re.sub(r"<[^>]+>", " ", am.group(1))) if am else ""
+        title = re.sub(r"\s+", " ", title).strip()
+        if len(title) < 8:
+            continue
+        seen.add(tid)
+        dm2 = re.search(r"class=[\"'][^\"']*addedtable[^\"']*[\"'][^>]*>([^<]+)<", blk)
+        sm = re.search(r"class=[\"'][^\"']*\bsiz\b[^\"']*[\"'][^>]*>([^<]+)<", blk)
+        pm = re.search(r"class=[\"']floaterimg[\"'][^>]*src=['\"]([^'\"]+)", blk)
+        rows.append({
+            "id": tid.lstrip("~"),
+            "path": tid,
+            "title": title,
+            "date_raw": dm2.group(1).strip() if dm2 else "",
+            "size": sm.group(1).strip() if sm else "",
+            "cover": pm.group(1) if pm else "",
+        })
+    nxt = None
+    for m in re.finditer(r"<a[^>]*title=[\"']Next Page[\"'][^>]*data-no-instant", h):
+        am = re.search(r"href=[\"']([^\"']+)", m.group(0))
+        if am:
+            u = html.unescape(am.group(1))
+            nxt = XC + u if u.startswith("/") else u
+            break
+    return rows, nxt
+
+
+DATE_RE = re.compile(r"(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})")
+MONTHS = dict(Jan="01", Feb="02", Mar="03", Apr="04", May="05", Jun="06",
+              Jul="07", Aug="08", Sep="09", Oct="10", Nov="11", Dec="12")
+
+
+def norm_date(s):
+    m = DATE_RE.search(s or "")
+    if not m:
+        return ""
+    return "%s-%s-%02d" % (m.group(3), MONTHS.get(m.group(2), "01"), int(m.group(1)))
+
+
+def xc_detail(url):
+    h = curl(url, timeout=40, referer=XC + "/")
+    if not h:
+        return {}
+    mag = ""
+    m = re.search(r"magnet:\?xt=urn:btih:[0-9a-zA-Z]+[^\"'<>\s]*", h)
+    if m:
+        mag = html.unescape(m.group(0))
+    ih = re.search(r"btih:([0-9a-zA-Z]+)", mag).group(1) if mag else ""
+    poster = ""
+    pm = re.search(r"<img[^>]*class=['\"][^'\"]*detailsposter[^'\"]*['\"][^>]*src=['\"]([^'\"]+)", h)
+    if not pm:
+        pm = re.search(r"<img[^>]*src=['\"]([^'\"]+)[^'\"]*['\"][^>]*class=['\"][^'\"]*detailsposter", h)
+    if pm:
+        poster = html.unescape(pm.group(1))
+        if poster.startswith("//"):
+            poster = "https:" + poster
+    return {"magnet": mag, "infohash": ih.lower(), "poster": poster}
+
+
+def quality_of(title):
+    t = title.lower()
+    if "4320p" in t or "8k" in t:
+        return "8K", 4
+    if "2160p" in t or "4k" in t or "uhd" in t:
+        return "4K", 3
+    if "1440p" in t:
+        return "1440P", 2
+    if "1080p" in t:
+        return "1080P", 1
+    if "720p" in t:
+        return "720P", 0
+    return "HD", 0
+
+
+def clean_name(t):
+    s = DROP.sub(" ", t or "")
+    s = re.sub(r"[._\-]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:90]
+
+
+def push115(magnet, cid):
+    """推 115 离线。返回 (ok, msg)。"""
+    if not COOKIE:
+        return False, "no cookie"
+    body = urllib.parse.urlencode({"url": magnet, "wp_path_id": cid, "savepath": ""}).encode()
+    req = urllib.request.Request(
+        "https://115.com/web/lixian/?ct=lixian&ac=add_task_url",
+        data=body,
+        headers={"Cookie": COOKIE, "User-Agent": UA115, "Referer": "https://115.com/",
+                 "Content-Type": "application/x-www-form-urlencoded"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            d = json.loads(r.read().decode("utf-8", "replace"))
+        ok = bool(d.get("state"))
+        msg = str(d.get("error_msg") or d.get("msg") or d.get("error") or "")[:100]
+        return ok, msg
+    except Exception as e:
+        return False, repr(e)[:100]
+
+
+# ─────────────────────────── MissAV ───────────────────────────
+
+def deob(h):
+    out = []
+    for m in re.finditer(
+            r"eval\(function\(p,a,c,k,e,d\).*?\}\('((?:[^'\\]|\\.)*)',(\d+),(\d+),'((?:[^'\\]|\\.)*)'\.split", h):
+        p, a, c, k = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4).split("|")
+
+        def repl(mm):
+            w = mm.group(0)
+            try:
+                n = int(w, 36)
+            except Exception:
+                return w
+            return k[n] if n < c and k[n] else w
+        out.append(re.sub(r"\b[0-9a-z]+\b", repl, p))
+    return out
+
+
+def mav_list():
+    """抓 missav 無碼流出 列表前两页 → [{slug,title,dur,cover}]"""
+    out, seen = [], set()
+    for page in (1, 2):
+        u = "%s/dm817/uncensored-leak" % MAV if page == 1 else "%s/dm817/uncensored-leak?page=%d" % (MAV, page)
+        h = curl(u, timeout=40, referer=MAV + "/")
+        if len(h) < 5000:
+            log("missav list 抓不到 p%d len=%d" % (page, len(h)))
+            continue
+        blocks = re.split(r'<div[^>]*class="thumbnail group"', h)[1:]
+        for blk in blocks:
+            m = re.search(r'href="https://missav\.(?:ws|ai|live)/([a-z0-9-]+)"', blk)
+            if not m:
+                continue
+            slug = m.group(1)
+            if slug in seen:
+                continue
+            seen.add(slug)
+            cov = re.search(r'https://d\.surrit\.com/[^"\s]+/cover-t\.jpg', blk)
+            dur = re.search(r">\s*(\d+:\d\d:\d\d)\s*<", blk)
+            ti = re.search(r"<a[^>]*>\s*([^<]{3,})\s*</a>\s*</div>", blk)
+            alt = re.search(r'title="([^"]{3,})"', blk)
+            title = (ti.group(1).strip() if ti else None) or (html.unescape(alt.group(1)) if alt else "")
+            out.append({"slug": slug, "title": clean_name(title), "dur": dur.group(1) if dur else "",
+                        "cover_t": cov.group(0) if cov else ""})
+        time.sleep(0.8)
+    return out
+
+
+def mav_detail(slug):
+    h = curl("%s/%s" % (MAV, slug), timeout=40, referer=MAV + "/")
+    if len(h) < 5000:
+        return {}
+    rel = re.search(r'<time datetime="([^"]+)"', h)
+    release = rel.group(1)[:10] if rel else ""
+    h1 = re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S)
+    title = clean_name(html.unescape(re.sub(r"<[^>]+>", " ", h1.group(1)))) if h1 else ""
+    blob = h + " " + " ".join(deob(h))
+    uu = re.findall(r"c\.surrit\.com/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", blob)
+    uuid = uu[0] if uu else ""
+    return {"release": release, "title": title, "uuid": uuid}
+
+
+# ─────────────────────────── 主流程 ───────────────────────────
+
+def main():
+    doc = json.load(open(SRC, encoding="utf-8"))
+    state = json.load(open(STATE, encoding="utf-8"))
+    cidmap = json.load(open(CIDMAP, encoding="utf-8"))
+    seen = set(state.get("seen") or [])
+    pushed = state.setdefault("pushed", {})
+
+    groups = {g["id"]: g for g in doc["groups"]}
+    gid_by_name = {g["name"]: g["id"] for g in doc["groups"]}
+
+    # 已有的磁力指纹（清单里所有 vmg: 源）
+    have_ih = set()
+    for g in doc["groups"]:
+        for c in g.get("channels", []):
+            for s in c.get("sources", []):
+                u = s.get("url") or ""
+                if u.startswith("vmg:"):
+                    have_ih.add(u[4:].lower())
+
+    log("基线 v%d · %d 区 · 已有磁力 %d 条 · seen %d" %
+        (doc["version"], len(doc["groups"]), len(have_ih), len(seen)))
+
+    # ───── 1. XXXClub：抓最新几页 ─────
+    cand = {}
+    for cat in ("4", "2"):
+        url = "%s/torrents/browse/%s/" % (XC, cat)
+        for p in range(PAGES):
+            h = curl(url, timeout=40, referer=XC + "/")
+            if len(h) < 2000:
+                log("xc cat%s p%d 抓不到 len=%d" % (cat, p + 1, len(h)))
+                break
+            rows, nxt = parse_xc_page(h)
+            fresh = 0
+            for r in rows:
+                if r["id"] in seen:
+                    continue
+                t = r["title"]
+                tl = t.lower()
+                series = None
+                for key, label in SERIES:
+                    if tl.startswith(key):
+                        series = label
+                        break
+                actor = None
+                for a in ACTORS:
+                    if a.lower() in tl:
+                        actor = a
+                        break
+                if not series and not actor:
+                    continue
+                r = dict(r, series=series, actor=actor, cat=cat, date=norm_date(r["date_raw"]))
+                cand[r["id"]] = r
+                fresh += 1
+            log("xc cat%s p%d rows=%d 新候选 %d" % (cat, p + 1, len(rows), fresh))
+            if not nxt:
+                break
+            url = nxt
+            time.sleep(0.4)
+
+    log("本轮候选（未处理过的）%d 条" % len(cand))
+
+    # ───── 2. 详情 & 判重 & 推 115 & 进清单 ─────
+    added_xc = []      # 本次真正新增的
+    dup_ih = 0
+    night_pushed = 0
+    for i, r in enumerate(cand.values()):
+        seen.add(r["id"])
+        d = xc_detail("%s/torrents/details/%s" % (XC, r["path"]))
+        ih = (d.get("infohash") or "").lower()
+        if not ih:
+            log("  详情没拿到磁力:", r["title"][:60])
+            continue
+        if ih in have_ih:
+            dup_ih += 1
+            continue
+        q, rank = quality_of(r["title"])
+        ymd = r.get("date") or ""
+        r.update(ih=ih, q=q, rank=rank, magnet=d.get("magnet"), poster=d.get("poster"))
+        added_xc.append(r)
+        have_ih.add(ih)
+
+        # 推 115 离线：系列 / 女优 各自的文件夹
+        targets = []
+        if r["series"]:
+            targets.append(r["series"])
+        if r["actor"]:
+            targets.append(r["actor"])
+        pushed_ok = 0
+        for tgt in targets:
+            cid = cidmap.get(tgt)
+            if not cid:
+                continue
+            if (ih, tgt) in pushed or not r.get("magnet"):
+                continue
+            if DRY:
+                log("  [dry] 推115", tgt, r["title"][:50])
+                pushed_ok += 1
+                continue
+            ok, msg = push115(r["magnet"], cid)
+            pushed["%s|%s" % (ih, tgt)] = {"at": time.strftime("%Y-%m-%d %H:%M"),
+                                           "folder": tgt, "title": r["title"][:90],
+                                           "state": "pushed" if ok else "fail", "msg": msg}
+            if ok:
+                pushed_ok += 1
+            else:
+                log("  115 推送失败", tgt, msg)
+            time.sleep(3.0)
+        night_pushed += 1 if pushed_ok else 0
+        if (i + 1) % 5 == 0:
+            log("  详情 %d/%d" % (i + 1, len(cand)))
+        time.sleep(0.25)
+
+    log("XXXClub 新增 %d 条（重复指纹 %d，推送 115 %d 条）" % (len(added_xc), dup_ih, night_pushed))
+
+    # 同一部片多个画质：按 (目标区, 规范化片名) 只留最高画质
+    def put_in(zone_name, r):
+        gid = gid_by_name.get(zone_name)
+        if not gid:
+            log("  找不到分区:", zone_name)
+            return False
+        g = groups[gid]
+        ch = {
+            "id": "vmgv_" + r["ih"][:16],
+            "name": clean_name(r["title"]),
+            "sources": [{"url": "vmg:" + r["ih"], "verified": True,
+                         "label": "磁力 · %s" % r["q"]}],
+            "note": "%s · %s · %s · %s" % (zone_name.replace("⭐ ", ""), r.get("date") or "",
+                                          r["q"], r.get("size") or ""),
+        }
+        if r.get("poster"):
+            ch["cover"] = r["poster"]
+        if r.get("date"):
+            ch["released"] = r["date"]
+        # 去重（同 id 已在区里就跳过）
+        if any(c["id"] == ch["id"] for c in g["channels"]):
+            return False
+        g["channels"].insert(0, ch)
+        return True
+
+    n_xc_added = 0
+    # 每个区内部再按片名去重取最高画质
+    for zone_key in [s[1] for s in SERIES] + list(ACTORS):
+        rows = [r for r in added_xc
+                if (r.get("series") == zone_key) or (r.get("actor") == zone_key)]
+        if not rows:
+            continue
+        # 规范化片名 → 留 rank 最高的
+        best = {}
+        for r in rows:
+            key = re.sub(r"[^a-z0-9]+", "", (r["title"].lower()))
+            key = key[:48]
+            if key not in best or r["rank"] > best[key]["rank"]:
+                best[key] = r
+        zone_name = zone_key if zone_key in gid_by_name else ("⭐ " + zone_key)
+        for r in best.values():
+            if put_in(zone_name, r):
+                n_xc_added += 1
+    log("进清单 %d 条" % n_xc_added)
+
+    # ───── 3. MissAV 新片 ─────
+    mg = groups.get(MAV_GROUP)
+    mav_added = []
+    if mg is not None:
+        have_ids = {c["id"] for c in mg["channels"]}
+        lst = mav_list()
+        log("missav 列表 %d 条" % len(lst))
+        todo = [x for x in lst if ("mav_" + x["slug"]) not in have_ids]
+        log("missav 新片 %d 条" % len(todo))
+        for x in todo[:20]:
+            d = mav_detail(x["slug"])
+            if not d.get("uuid"):
+                log("  详情没解出流:", x["slug"])
+                continue
+            u = d["uuid"]
+            srcs = [
+                {"url": "https://c.surrit.com/%s/1080p/video.m3u8" % u, "verified": True, "label": "1080P"},
+                {"url": "https://c.surrit.com/%s/720p/video.m3u8" % u, "verified": True, "label": "720P"},
+            ]
+            note = "無碼流出"
+            if d.get("release"):
+                note += " · " + d["release"]
+            if x.get("dur"):
+                note += " · " + x["dur"]
+            note += " · 1080P"
+            ch = {
+                "id": "mav_" + x["slug"],
+                "name": d.get("title") or x.get("title") or x["slug"],
+                "sources": srcs,
+                "note": note,
+                "added": -(len(mav_added) + 1),
+                "cover": "https://d.surrit.com/%s/cover-n.jpg" % x["slug"],
+            }
+            if d.get("release"):
+                ch["released"] = d["release"]
+            mg["channels"].insert(0, ch)
+            mav_added.append(x["slug"])
+            log("  missav 新增:", x["slug"], (d.get("release") or ""), len(d.get("title") or ""))
+            time.sleep(0.3)
+
+    # ───── 4. 写回 ─────
+    total_added = n_xc_added + len(mav_added)
+    if total_added == 0:
+        log("今天没有新片，清单不动")
+    else:
+        doc["version"] = int(doc.get("version") or 0) + 1
+        doc["updated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        doc["note"] = (doc.get("note") or "") + \
+            " | v%d 每日自动更新：XXXClub 新片 %d 部、MissAV 新片 %d 部" % (
+                doc["version"], n_xc_added, len(mav_added))
+        if not DRY:
+            json.dump(doc, open(SRC, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+        log("写入 v%d（%d 区 / %d 台）%s" % (
+            doc["version"], len(doc["groups"]),
+            sum(len(g["channels"]) for g in doc["groups"]), " [dry]" if DRY else ""))
+
+    state["seen"] = sorted(seen)
+    state["last"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    state["last_result"] = {"v": doc["version"], "xc": n_xc_added, "mav": len(mav_added),
+                            "pushed115": night_pushed}
+    if not DRY:
+        json.dump(state, open(STATE, "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    log("DONE", json.dumps(state["last_result"], ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
