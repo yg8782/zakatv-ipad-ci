@@ -110,14 +110,19 @@ struct GroupDTO: Codable, Identifiable, Hashable {
     /// 现在只有「成人A片区」用：8 大系列 + 8 个女优 + LTX + 欧美中文 共 19 个分区收在它下面，
     /// 不占左栏一排一眼看不到头。
     var section: String?
+    /// 这个区的封面该用哪种卡框（清单下发）：
+    /// "landscape" = 横版官方海报（1.78:1，如新女优区的 XXXClub 原图）、"portrait" = 竖版。
+    /// 不给就按老规则推（见 Store.postersArePortrait）。比例用错封面会被裁掉半张。
+    var poster: String?
 
     init() {}
-    init(id: String, name: String, channels: [ChannelDTO] = [], section: String? = nil) {
+    init(id: String, name: String, channels: [ChannelDTO] = [], section: String? = nil,
+         poster: String? = nil) {
         self.id = id; self.name = name; self.channels = channels
-        self.section = section
+        self.section = section; self.poster = poster
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, channels, section }
+    enum CodingKeys: String, CodingKey { case id, name, channels, section, poster }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -128,6 +133,8 @@ struct GroupDTO: Codable, Identifiable, Hashable {
         channels = (try? c.decodeIfPresent([ChannelDTO].self, forKey: .channels)) ?? []
         let sec = (try? c.decodeIfPresent(String.self, forKey: .section)) ?? nil
         section = (sec?.isEmpty ?? true) ? nil : sec
+        let ps = (try? c.decodeIfPresent(String.self, forKey: .poster)) ?? nil
+        poster = (ps?.isEmpty ?? true) ? nil : ps
     }
 
     static func == (a: GroupDTO, b: GroupDTO) -> Bool { a.id == b.id }

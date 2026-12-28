@@ -104,8 +104,14 @@ final class LiveStore: ObservableObject {
 
     /// 封面墙的卡片比例：成人A片区那批是官方竖版海报（3:4），
     /// MissAV 抓回来的是横版（16:9）—— 比例用错了封面就会被裁掉半张脸。
+    /// 122 起清单可以直接给每个区下发 poster（landscape / portrait），
+    /// 新女优区的官方原图是 499×281 横版，写竖框会裁掉一多半，所以以清单为准。
     var postersArePortrait: Bool {
-        !groupId.hasPrefix("missav")
+        if let p = currentGroup?.poster?.lowercased() {
+            if p == "landscape" || p == "wide" || p == "horizontal" { return false }
+            if p == "portrait" || p == "tall" || p == "vertical" { return true }
+        }
+        return !groupId.hasPrefix("missav")
     }
 
     let engine = MPVEngine()
