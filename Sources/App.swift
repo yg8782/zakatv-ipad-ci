@@ -1624,8 +1624,6 @@ struct PlayerPane: View {
                         .buttonStyle(.plain)
                     }
 
-                    .buttonStyle(.plain)
-
                     if let c = store.current {
                         Button { store.toggleFav(c) } label: {
                             Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
