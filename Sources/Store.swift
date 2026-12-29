@@ -176,7 +176,7 @@ final class LiveStore: ObservableObject {
         playlist = cached ?? builtin
         // 145：启动一律回首页 —— 一个区都不替用户预先选中。
         //
-        // 以前这里是 `groupId = Prefs.lastGroup`，而 lastGroup 的默认值是 "taiwan"：
+        // 以前这一行是拿 Prefs.lastGroup 直接当当前分组，而它的默认值是 "taiwan"：
         // 第一次装完一打开，左栏「台湾频道」自动高亮、频道列哗啦摊开一片台，
         // 用户一下都没点就看到这堆东西（144 的真机截图就是它）。
         // 上次在哪个区不再自动进，只做成首页那颗「继续上次」按钮，想接着看再点。
