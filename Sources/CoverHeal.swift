@@ -192,7 +192,8 @@ final class CoverHeal: ObservableObject {
             for id in todo {
                 if self.shouldStop { break }
                 let title = titles[id] ?? ""
-                let r = await CoverProbe.shared.cover(id: id, title: title)
+                let probe = CoverProbe()
+                let r = await probe.cover(id: id, title: title)
                 done += 1
                 if let data = r.data, self.save(data, for: id) {
                     ok += 1
@@ -271,17 +272,18 @@ final class CoverHeal: ObservableObject {
 
 /// 开一个不进视图层级的 WKWebView，跑片源页，把这一部的官方封面取回来。
 ///
-/// 跟 `MavProbe` 是同一个路子（那个抄播放清单，这个抄封面图），
-/// 单独写一个是因为：这里要的是**图片**，而且只跑一次就关，
-/// 跟播放链路的超时/重试策略不能混在一起（不然一边播一边补图会互相打断）。
+/// 跟 `MavProbe` 是同一个路子（那个抄播放清单，这个抄封面图），但**生命周期不一样**：
+/// 这里同一个 WebView 要连着用两次 —— 先跑片源页把封面地址读出来，
+/// 原地址下载被图床挡了，就地再用同一个 WebView 打开那张图兜一次。
+/// 所以不能像 MavProbe 那样读完就关（149 第一稿就是关早了，兜底那条路根本走不到）。
 @MainActor
 final class CoverProbe {
-    static let shared = CoverProbe()
 
-    /// 从后台任务里访问 shared 是常态（自愈整轮都在后台跑），这里不做 MainActor 隔离
+    /// 从后台任务里造实例是常态（整轮自愈都在后台跑）
     nonisolated init() {}
 
     private var web: WKWebView?
+    private var lastWhy = "页面里没找到封面图"
 
     /// 单独起名，别叫 Result（会跟 Swift.Result 撞，泛型推断一乱就报一堆看不懂的错）
     struct Shot {
@@ -295,41 +297,47 @@ final class CoverProbe {
         guard !pages.isEmpty else { return Shot(data: nil, reason: "拼不出片源页") }
 
         for (page, isSearch) in pages {
-            guard let u = URL(string: page) else { continue }
-            let imgs = await openAndRead(u)
+            guard let pu = URL(string: page) else { continue }
+            let imgs = await loadPage(pu)
             if imgs.isEmpty { continue }
             guard let pick = pickImage(imgs, title: title, isSearch: isSearch) else { continue }
-            if let d = await fetchImage(pick, referer: page) {
+
+            // ① 原生下载（带 Referer + 页面 cookie）—— 大多数图床认这个
+            if let d = await download(pick, referer: page) {
+                closeWeb()
                 return Shot(data: d, reason: "OK")
             }
-            // 原生下载被挡（图床要页面上下文）→ 让页面自己 fetch 一遍
-            if let d = await fetchInPage(pick) {
+            // ② 还不行就让 WebView 自己去打开这张图（文档与图同源，canvas 读得出来）
+            if let d = await grabInWeb(pick, referer: page) {
+                closeWeb()
                 return Shot(data: d, reason: "OK(页内)")
             }
+            lastWhy = "图床把这张图挡了"
         }
-        return Shot(data: nil, reason: coverProbeLastWhy)
+        closeWeb()
+        return Shot(data: nil, reason: lastWhy)
     }
 
-    private var coverProbeLastWhy = "页面里没找到封面图"
+    private func closeWeb() {
+        guard let w = web else { return }
+        w.stopLoading()
+        w.loadHTMLString("", baseURL: nil)
+        web = nil
+    }
 
     // MARK: 候选页
 
     /// 详情页优先（slug 拼得准就是一步到位），拼不出来 / 打不开再退回搜索页。
     private func candidatePages(id: String, title: String) -> [(String, Bool)] {
         var out: [(String, Bool)] = []
-        let hosts = MavResolve.hosts
         let slug = Self.slugOf(id: id, title: title)
-        for h in hosts.prefix(2) {
-            if let s = slug, !s.isEmpty {
-                out.append((h + "/cn/" + s, false))
-            }
+        for h in MavResolve.hosts.prefix(2) {
+            if let s = slug, !s.isEmpty { out.append((h + "/cn/" + s, false)) }
         }
         let q = Self.searchQuery(title)
         if !q.isEmpty {
             let enc = q.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? q
-            for h in hosts.prefix(2) {
-                out.append((h + "/cn/search/" + enc, true))
-            }
+            for h in MavResolve.hosts.prefix(2) { out.append((h + "/cn/search/" + enc, true)) }
         }
         return out
     }
@@ -352,27 +360,22 @@ final class CoverProbe {
         return String(t.prefix(90))
     }
 
-    /// 搜索词：片商 + 日期 + 演员（片名前面那几段最有用，后面的标题词太杂）
+    /// 搜索词：片名前面那几段（片商 + 日期 + 演员）最有用，后面的标题词太杂
     static func searchQuery(_ title: String) -> String {
         let parts = title.split(separator: " ").map(String.init)
         guard !parts.isEmpty else { return "" }
-        var take: [String] = []
-        for p in parts {
-            take.append(p)
-            if take.count >= 5 { break }
-        }
-        return take.joined(separator: " ")
+        return parts.prefix(5).joined(separator: " ")
     }
 
     // MARK: 页面
 
-    private struct PageImg {
+    struct PageImg {
         var url: String
         var alt: String
         var isOG: Bool
     }
 
-    private func openAndRead(_ u: URL) async -> [PageImg] {
+    private func loadPage(_ u: URL) async -> [PageImg] {
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
@@ -389,18 +392,18 @@ final class CoverProbe {
           var out=[];
           try{
             var og=document.querySelector('meta[property="og:image"]');
-            if(og&&og.content) out.push(og.content+'\\u0001'+'OG');
+            if(og&&og.content) out.push(og.content+'\u0001OG');
           }catch(e){}
           try{
             var all=document.querySelectorAll('img');
             for(var i=0;i<all.length;i++){
               var im=all[i];
-              var w=im.naturalWidth||0,h=im.naturalHeight||0;
-              if(w<260||h<180) continue;
-              var r=w/h; if(r<0.5||r>2.3) continue;
+              var iw=im.naturalWidth||0,ih=im.naturalHeight||0;
+              if(iw<260||ih<180) continue;
+              var r=iw/ih; if(r<0.5||r>2.3) continue;
               var src=im.currentSrc||im.src||'';
               if(src.indexOf('http')!==0) continue;
-              out.push(src+'\\u0001'+(im.alt||''));
+              out.push(src+'\u0001'+(im.alt||''));
             }
           }catch(e){}
           return JSON.stringify(out.slice(0,40));
@@ -415,13 +418,9 @@ final class CoverProbe {
                 got = Self.parseImgs(raw)
                 if !got.isEmpty { break }
             }
+            if Task.isCancelled { break }
         }
-        w.stopLoading()
-        w.loadHTMLString("", baseURL: nil)
-        web = nil
-        if got.isEmpty {
-            coverProbeLastWhy = "页面里没有大图（可能要人机验证）"
-        }
+        if got.isEmpty { lastWhy = "页面里没有大图（可能要人机验证）" }
         return got
     }
 
@@ -439,7 +438,7 @@ final class CoverProbe {
     }
 
     /// 详情页：og:image 优先，其次是第一张大图。
-    /// 搜索页：按片名的词命中数打分，取最高的那条（避开同区其他片的封面）。
+    /// 搜索页：按片名的词命中数打分，取最高的那条（避开同页其他片的封面）。
     private func pickImage(_ imgs: [PageImg], title: String, isSearch: Bool) -> String? {
         if let og = imgs.first(where: { $0.isOG }) { return og.url }
         guard isSearch else { return imgs.first?.url }
@@ -461,67 +460,69 @@ final class CoverProbe {
 
     // MARK: 取图
 
-    private func fetchImage(_ urlStr: String, referer: String) async -> Data? {
+    private func download(_ urlStr: String, referer: String) async -> Data? {
         guard let u = URL(string: urlStr) else { return nil }
         var req = URLRequest(url: u)
         req.timeoutInterval = 20
         req.setValue(MavResolve.ua, forHTTPHeaderField: "User-Agent")
         req.setValue(referer, forHTTPHeaderField: "Referer")
         req.setValue(MavResolve.acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        if let ck = await cookieHeader(), !ck.isEmpty { req.setValue(ck, forHTTPHeaderField: "Cookie") }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 20
         let session = URLSession(configuration: cfg)
         guard let (data, resp) = try? await session.data(for: req) else { return nil }
         if let h = resp as? HTTPURLResponse, h.statusCode != 200 { return nil }
         guard let out = Self.normalize(data) else {
-            coverProbeLastWhy = "取回来的不是一张能用的图"
+            lastWhy = "取回来的不是一张能用的图"
             return nil
         }
         return out
     }
 
-    /// 图床按 Referer/上下文拦时，用页面自己去取（同一个会话、同一套 cookie）
-    private func fetchInPage(_ urlStr: String) async -> Data? {
-        guard web != nil, let u = URL(string: urlStr) else { return nil }
-        let cfg = WKWebViewConfiguration()
-        let w2 = WKWebView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), configuration: cfg)
-        web = w2
+    /// 页面会话里发下来的 cookie（图床和片源同一家，带上更稳）
+    private func cookieHeader() async -> String? {
+        guard let w = web else { return nil }
+        let store = w.configuration.websiteDataStore.httpCookieStore
+        let got: [HTTPCookie] = await withCheckedContinuation { cont in
+            store.getAllCookies { cont.resume(returning: $0) }
+        }
+        let parts = got.map { "\($0.name)=\($0.value)" }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    /// 让 WebView 自己去打开这张图：这时图片文档和 img 同源，canvas 读得出来。
+    private func grabInWeb(_ urlStr: String, referer: String) async -> Data? {
+        guard let w = web, let u = URL(string: urlStr) else { return nil }
         var req = URLRequest(url: u)
-        req.setValue(MavResolve.ua, forHTTPHeaderField: "User-Agent")
-        w2.load(req)
-        // 用 JS 把图转成 dataURL 拿回来（页面上下文里读，防盗链挡不住）
+        req.setValue(referer, forHTTPHeaderField: "Referer")
+        w.load(req)
+
         let js = """
         (function(){
           try{
             var im=document.querySelector('img');
             if(!im) return '';
+            var iw=im.naturalWidth||0,ih=im.naturalHeight||0;
+            if(iw<260||ih<180) return '';
+            var k=Math.min(1,720/iw);
             var c=document.createElement('canvas');
-            var w=im.naturalWidth||0,h=im.naturalHeight||0;
-            if(w<200||h<150) return '';
-            var k=Math.min(1,720/w);
-            c.width=Math.round(w*k); c.height=Math.round(h*k);
+            c.width=Math.round(iw*k); c.height=Math.round(ih*k);
             c.getContext('2d').drawImage(im,0,0,c.width,c.height);
             return c.toDataURL('image/jpeg',0.85);
           }catch(e){ return ''; }
         })();
         """
-        for _ in 0..<7 {
+        for _ in 0..<6 {
             try? await Task.sleep(nanoseconds: 800_000_000)
-            if let raw = await eval(js, in: w2), raw.count > 2000 {
-                w2.stopLoading()
-                w2.loadHTMLString("", baseURL: nil)
-                web = nil
-                if let comma = raw.firstIndex(of: ",") {
-                    let b64 = String(raw[raw.index(after: comma)...])
-                    if let d = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) {
-                        return Self.normalize(d)
-                    }
-                }
+            guard let raw = await eval(js, in: w), raw.count > 2000 else { continue }
+            guard let comma = raw.firstIndex(of: ",") else { continue }
+            let b64 = String(raw[raw.index(after: comma)...])
+            if let d = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
+               let out = Self.normalize(d) {
+                return out
             }
         }
-        w2.stopLoading()
-        w2.loadHTMLString("", baseURL: nil)
-        web = nil
         return nil
     }
 
@@ -536,7 +537,7 @@ final class CoverProbe {
         guard w >= 260, h >= 180 else { return nil }
         let r = w / h
         guard r >= 0.5, r <= 2.3 else { return nil }
-        // 统一压到 720 宽（在 iPad 上两列封面每格约 250pt @2x，720 足够清楚）
+        // 统一压到 720 宽（iPad 上两列封面每格约 250pt @2x，720 足够清楚）
         let k = min(1, 720 / w)
         let size = CGSize(width: round(w * k), height: round(h * k))
         let fmt = UIGraphicsImageRendererFormat()
