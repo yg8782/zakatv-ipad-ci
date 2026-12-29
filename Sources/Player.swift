@@ -122,6 +122,12 @@ final class MPVEngine: ObservableObject {
     @Published var bufferedTo: Double = 0
 
     private var mpv: OpaquePointer?
+    /// 这条流的音画时间戳错位量（秒，`audio - video`）。
+    ///
+    /// 台湾成人那批裸 TS 里有几条把音频 PES 的 PTS 标到视频前面几十秒（松视1台 +31.43s /
+    /// 惊艳台 +97.38s / 香蕉台HD +45.63s，实测见 `AVStamp.swift`）。播放器按 PTS 对齐，
+    /// 音频就被排到几十秒后，画面正常、一直没声。起播前量出来，载入时写进 `audio-delay`。
+    private var pendingAudioDelay: Double = 0
     private let events = DispatchQueue(label: "zakatv.mpv.events", qos: .userInitiated)
     /// 所有 mpv 调用都排到这条串行队列上。
     /// **绝不可以在主线程同步调 mpv**：mpv_get_property / mpv_command 都要抢内核的 core lock，
@@ -677,9 +683,41 @@ final class MPVEngine: ObservableObject {
         noteDirectPlayback(url)
         Diag.shared.add("起播 \(url)")
 
-        // 全部 mpv 调用排到 core 队列：主线程只负责改 UI 状态
-        core.async { [weak self] in
-            guard let self else { return }
+        // **起播前先量音画时间戳差**（1.10.99 / 150）
+        //
+        // 台湾成人那批裸 TS 里有几条台把音频 PES 的 PTS 标到视频前面几十秒：
+        // 松视1台 +31.43s、惊艳台 +97.38s、香蕉台 HD +45.63s（实测表见 AVStamp.swift）。
+        // 流本身有声（AAC 48k 立体声，volumedetect max -7.5~-17.6 dB），
+        // 是播放器按 PTS 对齐把音频排到几十秒后 —— 用户看到的就是「画面正常、一直没声」。
+        //
+        // 放在 loadfile 之前量：这批是单连接面板，等内核连上了再开第二条去探测会抢槽位。
+        if AVStamp.shouldProbe(url) {
+            AVStamp.probe(url) { [weak self] d in
+                guard let self else { return }
+                if let dv = d, abs(dv) > AVStamp.threshold {
+                    let c = max(-AVStamp.clampMax, min(AVStamp.clampMax, dv))
+                    self.pendingAudioDelay = c
+                    Diag.shared.add("音画时间戳错位 \(String(format: "%+.2f", dv)) 秒（音频 PES 的 PTS 标在视频之后）→ 起播即把音频提前对齐")
+                } else {
+                    self.pendingAudioDelay = 0
+                }
+                self.core.async { [weak self] in
+                    guard let self else { return }
+                    self.performLoad(url)
+                }
+            }
+        } else {
+            pendingAudioDelay = 0
+            // 全部 mpv 调用排到 core 队列：主线程只负责改 UI 状态
+            core.async { [weak self] in
+                guard let self else { return }
+                self.performLoad(url)
+            }
+        }
+    }
+
+    /// 真正的载入（1.10.99 / 150 从 `load` 里抽出来：探测完音画时间戳后再进来）
+    private func performLoad(_ url: String) {
             // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数
             // **146：裸流这批的硬解从 zero-copy 换成 copy。**
             // 台湾成人（15.204.105.50 松视那批）和 kstv 那批是「上游送什么就解什么」的裸 TS，
@@ -761,6 +799,18 @@ final class MPVEngine: ObservableObject {
             }
             let real = PlaylistRelay.shared.wrap(url)
 
+            // **音画时间戳错位补偿**（1.10.99 / 150，见 AVStamp.swift）
+            //
+            // 台湾成人那批里，音频 PES 的 PTS 比视频晚 31~97 秒的台，播放器会把音频
+            // 排到几十秒之后 —— 画面正常、一直没声。量出来的差值写进 audio-delay 抵掉：
+            // 正值 = 延迟音频，所以要传 `-diff`（音频提前回到与视频同一时刻）。
+            // 正常台 diff≈0 → 这里写 0，不改变任何行为；换台时也会先归零，
+            // 免得上一台的补偿值留给这一台（那会把本来正常的台搞成音画不同步）。
+            self.setProp("audio-delay", String(format: "%.3f", -self.pendingAudioDelay))
+            if abs(self.pendingAudioDelay) > AVStamp.threshold {
+                Diag.shared.add("已对齐音频 · audio-delay \(String(format: "%+.2f", -self.pendingAudioDelay)) 秒")
+            }
+
             let rc = self.commandAsync(["loadfile", real, "replace"])
             if rc < 0 {
                 Diag.shared.add("载入被拒 rc=\(rc)，去参数重试")
@@ -769,7 +819,6 @@ final class MPVEngine: ObservableObject {
             _ = self.commandAsync(["set", "pause", "no"])
             // **字幕紧跟着挂上**：优先「用户给这部挂过的外挂字幕」，没有就用包内自带的
             self.attachSubtitleForCurrent()
-        }
     }
 
     /// 挂字幕：外挂（用户自己导的/在线搜的）优先，其次包内自带。
