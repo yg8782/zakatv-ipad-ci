@@ -30,6 +30,15 @@ enum SelfCheck {
         case vod           = "点播清单(播完即停)"
         case segDead       = "清单通但分片拉不到"
         case bad           = "地址不合法"
+        /// 115 云盘：清单里写的是 `c115:<pickcode>`，不是网址。
+        /// 这类要按「115 换址 → master → 子清单 → 首片」那条真播放链去验（带登录态），
+        /// 不能当 URL 直连 —— 以前整区报「地址不合法」就是把它当网址了。
+        case cloudOK       = "115 云盘 通"
+        case cloudDead     = "115 云盘 断"
+        /// 磁力条目（`vmg:`）要等 peer，根本不走 HTTP，自检不测它。
+        case magnet        = "磁力片(不测)"
+        /// 同区同批（同一个 115 文件夹同一账号），已抽查过，这一台没单独测。
+        case skipped       = "同批抽样未测"
 
         /// 一句话说清这条该怎么理解 —— 自检报告里直接给用户看的是这句，不是错误码。
         var explain: String {
@@ -48,11 +57,18 @@ enum SelfCheck {
             case .vod:       return "这场直播已经播完（收尾清单），不是播放器的问题"
             case .segDead:   return "清单能拿到，但里面的分片拉不到"
             case .bad:       return "清单里这条地址本身有问题"
+            case .cloudOK:   return "115 云盘这条链通（清单→子清单→分片都拿到了）"
+            case .cloudDead: return "115 云盘这条链断了，具体断在哪一段见说明"
+            case .magnet:    return "磁力片要等 peer，不走 HTTP，这次没测"
+            case .skipped:   return "同一个区同一个 115 文件夹，本区已抽几部实测过，这台没单独测"
             }
         }
 
         /// 报告里算不算「这台能看」
-        var isOK: Bool { self == .ok || self == .okBackup }
+        var isOK: Bool { self == .ok || self == .okBackup || self == .cloudOK }
+
+        /// 压根没测（不该算进「不通」，否则报告把好区涂成红的）
+        var isUntested: Bool { self == .magnet || self == .skipped }
     }
 
     struct Row: Identifiable {
@@ -188,6 +204,13 @@ enum SelfCheck {
                 (v, d) = (again.0, again.1)
                 if again.0 != .slotClash { break }
             }
+            if v == .slotClash {
+                // **退避两次还是 403，就不是「我们自己占满槽位」了 —— 是源站/CDN 把出口拒了。**
+                // 以前这一步也一并叫「面板槽位冲突」，MissAV 那 2424 台全显示这句，
+                // 用户以为是「等一两秒就好」，其实换出口才有戏。报告得说实话：
+                // 2k 那种面板类源退避一次就通，能留在这个分支里的基本都是真挡。
+                return (.forbid, d + " · 退避两次仍被拒（要换出口）", ms)
+            }
         } else if v == .timeout {
             let again = await probeOnce(raw)
             ms += again.2
@@ -218,6 +241,15 @@ enum SelfCheck {
 
     /// 一次 HTTP 体检（不带任何重试）。所有「等一下再来」都在 probe 里做。
     private static func probeOnce(_ raw: String) async -> (Verdict, String, Int) {
+        // 清单里的 115 云盘 / 磁力条目本来就不是网址：`c115:<pickcode>` / `vmg:<...>`。
+        // 以前这里直接丢给 `URL(string:)`，host 解不出来 → 判「地址不合法」，
+        // 136 那份报告里 BLACKED RAW 69 台整区假红就是这么来的。
+        if raw.hasPrefix("c115:") {
+            return (.skipped, "115 云盘条目，走换址链路（不做直连）", 0)
+        }
+        if raw.hasPrefix("vmg:") {
+            return (.magnet, "磁力条目，不走 HTTP", 0)
+        }
         guard let u = URL(string: raw), u.host != nil else { return (.bad, raw, 0) }
         // 出口按地址选：YouTube / 已被证实直连不通的主机走节点，其余直连
         let sess = session(for: raw)
@@ -295,6 +327,100 @@ enum SelfCheck {
         }
     }
 
+    // MARK: - 115 云盘体检（跟真播放同一条链）
+
+    /// 带 115 登录态取一次：Cookie + 115 的 UA + Referer，三样少一样就 403。
+    /// 返回 (状态码, 文本前 64KB, 实际字节数)。
+    private static func cloudFetch(_ raw: String, seconds: Double = 8) async -> (Int, String, Int)? {
+        guard let u = URL(string: raw) else { return nil }
+        var r = URLRequest(url: u)
+        r.timeoutInterval = seconds
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.setValue(C115.ua, forHTTPHeaderField: "User-Agent")
+        r.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+        r.setValue(C115.cookie, forHTTPHeaderField: "Cookie")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: r)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let text = String(data: data.prefix(64 * 1024), encoding: .utf8) ?? ""
+            return (code, text, data.count)
+        } catch {
+            return nil
+        }
+    }
+
+    /// 带重试的取法。
+    ///
+    /// **实测（2026-12-29）**：同一条子清单第一次 16 秒超时、隔一会再打 200 / 31053 字节。
+    /// 115 的 cpats01 那条链是阿里云 OSS 回源，抖动很常见 —— 一次超时不能判生死，
+    /// 否则自检又会把能播的片报成「② 子清单连不上」。
+    private static func cloudFetchRetry(_ raw: String, seconds: Double = 10) async -> (Int, String, Int)? {
+        if let r = await cloudFetch(raw, seconds: seconds) { return r }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        return await cloudFetch(raw, seconds: seconds + 6)
+    }
+
+    /// 115 云盘一条的体检：换址 → master → 子清单 → 首片。
+    ///
+    /// **为什么必须单独一条路**：清单里写的是 `c115:<pickcode>`，那是内部条目号不是网址。
+    /// 136 的自检直接把它塞给 `URL(string:)`，host 解不出来，整区 69 台报「地址不合法」——
+    /// 而实际清单里有 26 个区、3300 多台全是这种条目（LTX 891 / 欧美中文4K 218 / VIXEN 116 …），
+    /// 等于所有点播区一台没测，报告全红等于没报告。
+    ///
+    /// 四段分开报：断在换址、master、子清单、分片，各有各的修法。
+    private static func probeCloud(_ pickcode: String) async -> (Verdict, String, Int) {
+        let t0 = Date()
+        func ms() -> Int { Int(Date().timeIntervalSince(t0) * 1000) }
+
+        let urls = await C115.playURLs(pickcode: pickcode, seconds: 10)
+        guard let master = urls.first, !master.isEmpty else {
+            return (.cloudDead, "① 换址没给地址（115 登录态或文件状态）", ms())
+        }
+        guard let (c1, t1, _) = await cloudFetchRetry(master) else {
+            return (.cloudDead, "① 清单连不上 115", ms())
+        }
+        if c1 == 403 {
+            return (.cloudDead, "① 清单 403 · 115 登录态过期（要换 UID/CID/SEID/KID）", ms())
+        }
+        guard c1 == 200, t1.contains("#EXTM3U") else {
+            return (.cloudDead, "① 清单 HTTP \(c1) · 回来的不是清单", ms())
+        }
+        let picked = C115.pickVariant(t1, want4K: Prefs.cloud4K)
+        let variant = picked.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("http") }
+        guard let variant else {
+            return (.cloudOK, "① 清单 200 · 单档直出（\(Prefs.cloud4K ? "4K" : "1080P")）", ms())
+        }
+        guard let (c2, t2, _) = await cloudFetchRetry(variant, seconds: 12) else {
+            return (.cloudDead, "② 子清单连不上", ms())
+        }
+        if c2 == 403 {
+            return (.cloudDead, "② 子清单 403 · UA 签名对不上", ms())
+        }
+        guard c2 == 200, t2.contains("#EXTM3U") else {
+            return (.cloudDead, "② 子清单 HTTP \(c2)", ms())
+        }
+        let segs = t2.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        guard let seg = segs.last,
+              let segURL = URL(string: seg, relativeTo: URL(string: variant))?.absoluteURL.absoluteString else {
+            return (.cloudDead, "③ 子清单里没有分片", ms())
+        }
+        guard let (c3, _, n3) = await cloudFetchRetry(segURL, seconds: 12) else {
+            return (.cloudDead, "③ 分片连不上", ms())
+        }
+        if c3 == 403 {
+            return (.cloudDead, "③ 分片 403", ms())
+        }
+        guard (200..<400).contains(c3), n3 >= 1024 else {
+            return (.cloudDead, "③ 分片 HTTP \(c3) · \(n3) 字节", ms())
+        }
+        let k = Prefs.cloud4K ? "4K" : "1080P"
+        return (.cloudOK, "清单→子清单→分片都通 · \(k) · 分片 \(n3 / 1024)KB", ms())
+    }
+
     private static func shortErr(_ e: Error) -> String {
         let s = (e as NSError).localizedDescription
         return s.count > 40 ? String(s.prefix(40)) : s
@@ -320,9 +446,88 @@ enum SelfCheck {
         var buckets: [String: [Job]] = [:]
         var hostOrder: [String] = []
         var total = 0
+        var rows: [Row] = []
+
+        // ① 先分三类：115 云盘条目 / 磁力条目 / 真直连。
+        //    以前不分类，一律 `URL(string:)?.host` —— 云盘条目解不出 host、全部落进 "-"
+        //    这个桶里，再被「同主机前三条不通」短路掉，整区 69 台一模一样一行红。
+        var cloudByGroup: [String: [(name: String, pickcode: String)]] = [:]
+        var magnetRows: [Row] = []
         for g in groups {
             for ch in g.channels {
-                var urls = ch.sources.compactMap { $0.url }.filter { !$0.isEmpty }
+                let all = ch.sources.compactMap { $0.url }.filter { !$0.isEmpty }
+                if let cloud = all.first(where: { $0.hasPrefix("c115:") }) {
+                    cloudByGroup[g.name, default: []].append((ch.name, String(cloud.dropFirst(5))))
+                } else if all.contains(where: { $0.hasPrefix("vmg:") }) {
+                    magnetRows.append(Row(group: g.name, channel: ch.name, url: all.first ?? "",
+                                          host: "磁力", verdict: .magnet,
+                                          detail: "磁力条目要等 peer，不走 HTTP，自检不测", ms: 0,
+                                          backupVerdict: nil))
+                    total += 1
+                }
+            }
+        }
+
+        // ② 115 云盘按「区」抽样：每区最多 2 部真跑一遍整链。
+        //    **绝不逐台跑**：3400 多台各调一次 115 接口，等于自己把接口打成限流，
+        //    测出来的 403 是自检自己造成的，报告又成了假的。
+        var cloudTally: [String: (verdict: Verdict, detail: String, ms: Int, sampled: Int)] = [:]
+        if !cloudByGroup.isEmpty {
+            // 每批 4 个区（一点播区 2 部 → 最多 8 个请求在飞）。
+            // 26 个区一起放开就是几十个 115 请求同时打，跟播放侧预热那次限流一个下场。
+            let names = Array(cloudByGroup.keys).sorted()
+            var cursor = 0
+            while cursor < names.count {
+                let slice = Array(names[cursor..<min(cursor + 4, names.count)])
+                await withTaskGroup(of: (String, Verdict, String, Int, Int).self) { tg in
+                    for gname in slice {
+                        let list = cloudByGroup[gname] ?? []
+                        tg.addTask {
+                            var worst: Verdict = .cloudOK
+                            var detail = ""
+                            var ms = 0
+                            let picks = Array(list.prefix(2))
+                            for (i, one) in picks.enumerated() {
+                                let r = await probeCloud(one.pickcode)
+                                ms += r.2
+                                detail += (i == 0 ? "" : " ｜② ") + r.1
+                                if !r.0.isOK { worst = .cloudDead }
+                            }
+                            return (gname, worst, detail, ms, picks.count)
+                        }
+                    }
+                    for await (gname, v, d, m, n) in tg { cloudTally[gname] = (v, d, m, n) }
+                }
+                cursor += 4
+            }
+        }
+
+        // ③ 把云盘的结论铺回每一台：抽到的那一台带全链路明细，同区其余标「同批未测」。
+        for g in groups {
+            guard let t = cloudTally[g.name], let list = cloudByGroup[g.name], let first = list.first else { continue }
+            rows.append(Row(group: g.name, channel: first.name, url: "c115:\(first.pickcode)",
+                            host: "115 云盘", verdict: t.verdict,
+                            detail: "本区 \(list.count) 台同为 115 云盘 · 抽 \(t.sampled) 部实测 · \(t.detail)",
+                            ms: t.ms, backupVerdict: nil))
+            total += 1
+            for one in list.dropFirst() {
+                rows.append(Row(group: g.name, channel: one.name, url: "c115:\(one.pickcode)",
+                                host: "115 云盘", verdict: .skipped,
+                                detail: "同批 115（同账号同文件夹）· 见本区抽查行", ms: 0,
+                                backupVerdict: nil))
+                total += 1
+            }
+        }
+        rows.append(contentsOf: magnetRows)
+
+        // ④ 真直连的台（直播那些）：照旧按主机分桶，同主机一条一条测。
+        //    面板类源（成人区那种）并发一多直接回 403，那样测出来的 403 是自检自己造成的，
+        //    报告就假了 —— 所以宁可慢一点，也别把好源测死。
+        for g in groups {
+            for ch in g.channels {
+                let all = ch.sources.compactMap { $0.url }.filter { !$0.isEmpty }
+                if all.contains(where: { $0.hasPrefix("c115:") || $0.hasPrefix("vmg:") }) { continue }
+                var urls = all
                 // 有网关的台（YouTube 那批直链只有 6 小时寿命）：
                 // 先问网关要「此刻正在播」的地址，再拿它当首条去测 —— 否则自检测的是
                 // 清单里那条早过期的死链，报告会把能播的台全判红。
@@ -341,7 +546,6 @@ enum SelfCheck {
             }
         }
 
-        var rows: [Row] = []
         rows.reserveCapacity(total)
         var done = 0
 
@@ -386,7 +590,7 @@ enum SelfCheck {
                             out.append(Row(group: j.group, channel: j.channel, url: j.primary,
                                            host: h, verdict: v, detail: d, ms: ms, backupVerdict: bv))
                             switch v {
-                            case .timeout, .refused, .dns, .slotClash:
+                            case .timeout, .refused, .dns, .slotClash, .forbid:
                                 // 槽位冲突也算「这台这会儿不顺」：连着撞三台就没必要继续白等
                                 streak += 1
                                 if streak >= 3 { shortCircuit = v }
@@ -420,7 +624,7 @@ enum SelfCheck {
         var out: [String] = []
         out.append("=== ZakaTV 全区严格自检 ===")
         out.append("版本 \(version) · 清单 v\(playlistVersion) · \(fmt.string(from: Date()))")
-        out.append("共测 \(rows.count) 台（每台测首源；首源不通的再测一条备源，备源能播记「通(备)」）")
+        out.append("共测 \(rows.count) 条（直播台逐台测首源、备源能播记「通(备)」；115 云盘按区抽 2 部跑完整链；磁力不测）")
         out.append("")
 
         // 按清单里的分组顺序输出，没测到的分组也要出现
@@ -432,11 +636,15 @@ enum SelfCheck {
             let rs = rows.filter { $0.group == name }
             guard !rs.isEmpty else { continue }
             let okN = rs.filter { $0.verdict.isOK }.count
-            out.append("【\(name)】\(rs.count) 台 → 通 \(okN) / 不通 \(rs.count - okN)")
+            let skipN = rs.filter { $0.verdict.isUntested }.count
+            let badN = rs.count - okN - skipN
+            var head = "【\(name)】\(rs.count) 台 → 通 \(okN) / 不通 \(badN)"
+            if skipN > 0 { head += " / 未测 \(skipN)" }
+            out.append(head)
 
             // 根因归类：按「判定 + 主机」聚合，最多的排前面
             var buckets: [String: Int] = [:]
-            for r in rs where !r.verdict.isOK {
+            for r in rs where !r.verdict.isOK && !r.verdict.isUntested {
                 buckets["\(r.verdict.rawValue)|\(r.host)", default: 0] += 1
             }
             let top = buckets.sorted { $0.value > $1.value }.prefix(4)
@@ -452,26 +660,40 @@ enum SelfCheck {
             // 回到界面上一把塞进 SwiftUI 的 Text 去排版，内存当场顶爆。
             // 现在：通的台只按主机汇总（真正要看的就是「哪几台不通」），
             // 不通的逐台列，detail 截到 72 字，整份报告再加一道硬上限。
+            //
+            // **137 追加**：115 云盘的抽查结论必须单独列出来 —— 那是整区的代表，
+            // 通也要看见它验到了哪一段，否则用户不知道这区到底测没测。
+            for r in rs where r.verdict == .cloudOK || r.verdict == .cloudDead {
+                out.append("  ▸ 115 抽查 \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(trim(r.detail, 120))")
+            }
             var badLines = 0
-            for r in rs where !r.verdict.isOK {
+            for r in rs where !r.verdict.isOK && !r.verdict.isUntested {
                 var line = "  \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(trim(r.detail))"
                 if let b = r.backupVerdict { line += " · 备源：\(b.rawValue)" }
                 out.append(line)
                 badLines += 1
             }
-            if badLines == 0 { out.append("  （这个区全部通）") }
-            if rs.count - badLines > 0 {
+            if badN == 0 { out.append("  （这个区测到的全部通）") }
+            if skipN > 0 {
+                let cloudSkip = rs.filter { $0.verdict == .skipped }.count
+                let magSkip = rs.filter { $0.verdict == .magnet }.count
+                var seg: [String] = []
+                if cloudSkip > 0 { seg.append("115 云盘同批 \(cloudSkip) 台") }
+                if magSkip > 0 { seg.append("磁力 \(magSkip) 台") }
+                out.append("  未测 \(skipN) 台：" + seg.joined(separator: "、") + "（没逐台测，不代表不通）")
+            }
+            if okN > 0 {
                 let okHosts2 = Set(rs.filter { $0.verdict.isOK }.map { $0.host })
                 let shown = okHosts2.sorted().prefix(6).joined(separator: "、")
                 let more = okHosts2.count > 6 ? " 等 \(okHosts2.count) 台主机" : ""
-                out.append("  通的 \(rs.count - badLines) 台，走：" + shown + more)
+                out.append("  通的 \(okN) 台，走：" + shown + more)
             }
             out.append("")
         }
 
         // 全局结论：同一个主机大面积同一个错，基本就是那条链路的事，不是播放器的事
         var hostBad: [String: [Verdict: Int]] = [:]
-        for r in rows where !r.verdict.isOK { hostBad[r.host, default: [:]][r.verdict, default: 0] += 1 }
+        for r in rows where !r.verdict.isOK && !r.verdict.isUntested { hostBad[r.host, default: [:]][r.verdict, default: 0] += 1 }
         let big = hostBad.sorted { a, b in
             a.value.values.reduce(0, +) > b.value.values.reduce(0, +)
         }.prefix(5)

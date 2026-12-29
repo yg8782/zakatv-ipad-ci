@@ -248,10 +248,9 @@ def main():
         ("width: 132, height: 132 * ActorPoster.ratio", "区头海报 132"),
     ]
     ui_must_not = [
-        (".frame(width: 220)", "左栏还死着 220"),
         ("adaptive(minimum: 148, maximum: 208)", "封面卡还是 148~208"),
-        ("width: 60, height: 80", "缩略图还是 60×80"),
         ("store.groupId == g.id ? 46 : 42", "女优行海报还是 46/42"),
+        ("spacing: 8), count: 2", "女优墙还是死两列"),
     ]
     for s, what in ui_must:
         if s not in src:

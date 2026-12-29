@@ -2317,7 +2317,11 @@ final class PlaylistRelay {
         let k = Self.mavUUIDKey(u)
         lock.lock(); defer { lock.unlock() }
         guard let t = mavGoneSrc[k] else { return false }
-        if Date().timeIntervalSince(t) > 1800 { mavGoneSrc.removeValue(forKey: k); return false }
+        // 137：源站撤片不是「等一会儿就好」的事 —— 这条 uuid 在 CDN 上是 404 + EXPIRED，
+        // 从干净出口取也是同一条死地址（mav7 实测：页面里写的 uuid 跟清单里一模一样）。
+        // 原来只记 30 分钟，等于每半小时又把同一部死片重新撞一遍，一部白花 80 秒。
+        // 记 6 小时，够它真的被补回来。
+        if Date().timeIntervalSince(t) > 6 * 3600 { mavGoneSrc.removeValue(forKey: k); return false }
         return true
     }
 
