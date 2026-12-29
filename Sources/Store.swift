@@ -442,11 +442,11 @@ final class LiveStore: ObservableObject {
     func syncPlaylist(force: Bool = false) async -> String {
         if !force {
             let since = Date().timeIntervalSince(Prefs.remoteChecked)
-            if since >= 0, since < 300 { return "刚同步过" }
+            if since >= 0, since < 300 { return "刚同步过清单（5 分钟内不重复拉）" }
         }
         // 132：三个入口（启动 / 回前台 / 手动点）会撞在一起，同时拉同一份清单。
         // 日志里 08:17:57 和 08:17:59 那两条就是这么来的 —— 一次同步还没完又起一次。
-        if syncingPlaylist { return "正在同步" }
+        if syncingPlaylist { return "正在同步清单，稍等一下" }
         syncingPlaylist = true
         defer { syncingPlaylist = false }
         Prefs.remoteChecked = Date()
