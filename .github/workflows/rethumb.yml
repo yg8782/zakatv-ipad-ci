@@ -1,0 +1,73 @@
+name: Covers from film frames
+
+# 女优区封面重做：用片子本身的画面（115 视频帧 / 片子抽帧），不再依赖官方海报站。
+# 名单来自 Resources/cover_heal.json（同区不同片共用一张图的那批）。
+# 跑完把 Resources/covers_a 下的图提交回 main，接着由 build-intel 构建新包。
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      zones:
+        description: '只跑这几个区（逗号分隔，留空=全部）'
+        required: false
+        default: ''
+      limit:
+        description: '最多跑几部（留空=全部 149）'
+        required: false
+        default: ''
+
+jobs:
+  reframe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装 ffmpeg + Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python3 -m pip install -q pillow
+
+      - name: 逐部从片子取帧做封面
+        env:
+          C115_COOKIE: ${{ secrets.C115_COOKIE }}
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.zones }}" ]; then ARGS="$ARGS --zones=${{ github.event.inputs.zones }}"; fi
+          if [ -n "${{ github.event.inputs.limit }}" ]; then ARGS="$ARGS --limit=${{ github.event.inputs.limit }}"; fi
+          python3 daily/rethumb_covers.py $ARGS
+          echo "---- 报告 ----"
+          python3 - <<'PY'
+          import json,os
+          p='daily/rethumb_report.json'
+          if os.path.exists(p):
+              d=json.load(open(p,encoding='utf-8'))
+              print('成功',d['ok'],'失败',d['fail'],'共',d['total'])
+              for it in d['items']:
+                  if not it['ok']:
+                      print('  失败',it['zone'],it['name'][:40],'·',it['why'])
+          else:
+              print('没有报告（脚本没跑完）')
+          PY
+
+      - name: 提交回仓库
+        if: always()
+        run: |
+          git config user.name ci
+          git config user.email ci@local
+          git add -A Resources/covers_a daily/rethumb_report.json daily/rethumb_covers.py 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "没有变化（可能全部失败或全部跟旧图一样）"
+            exit 0
+          fi
+          git commit -q -m "covers: 女优区封面改用片子自己的画面（$(date -u +%m-%d\ %H:%M)）"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase origin main 2>/dev/null || true
+            git push -q origin main && break
+            sleep 5
+          done
+          echo "PUSHED_OK"
