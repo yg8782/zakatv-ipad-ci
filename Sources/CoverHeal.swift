@@ -19,9 +19,11 @@ extension Notification.Name {
 /// 直连预检 200、跑完还带 `cf-cache-status: HIT`），所以只有 **App 自己按番号去页面取**
 /// 才拿得到 —— 这就是这一版做的事。
 ///
-/// 取图分三步：
-/// 1. 开一个**真 WKWebView**（跟片源重新解析那条同款，不进视图层级）跑详情页；
-///    详情页拼不出来就退回站内搜索结果页，按「片商 + 日期 + 演员」挑那一条。
+/// 取图分三步（**注意：这批是欧美片，没有日本那种番号** —— 走的是片名，不是番号）：
+/// 1. 开一个**真 WKWebView**（跟片源重新解析那条同款，不进视图层级）跑片源页。
+///    地址由**片名**拼：`Blacked 25 12 14 Angel Youngs` → `/cn/blacked-25-12-14-angel-youngs`；
+///    拼不中就打站内搜索 `/cn/search/Blacked 25 12 14 Angel Youngs`，
+///    在结果里按「片期（25 12 14）+ 厂牌 + 演员名」命中数挑那一条。
 /// 2. 页面里读 `og:image`，没有就翻 `img`：**只认尺寸够大的**（宽 ≥ 260、高 ≥ 180、
 ///    比例 0.5~2.3），站点图标、横幅、占位图一律进不来。
 /// 3. 带 Referer + 页面 cookie 把图下载下来，**再验一遍**（解析得动、够大、形状对），
@@ -29,6 +31,10 @@ extension Notification.Name {
 ///
 /// 只补「同一个区里多部片共用同一张图」的那些（名单 `Resources/cover_heal.json`），
 /// 不全区重抓：一个区一百多部，逐部开浏览器就是几十分钟，没必要。
+///
+/// 顺带分清两条来源，别混：
+/// - **女优区（vmg_a_*，欧美片）**：没有番号。按片名拼页面地址 + 站内搜索，走这套。
+/// - **LTX（日本片）**：有真番号，走 DMM 直图；那批 149 版里已经直接换进包了，不进这里。
 final class CoverHeal: ObservableObject {
     static let shared = CoverHeal()
 
@@ -393,7 +399,7 @@ final class CoverProbe {
           var out=[];
           try{
             var og=document.querySelector('meta[property="og:image"]');
-            if(og&&og.content) out.push(og.content+'\u0001OG');
+            if(og&&og.content) out.push(og.content+'\\u0001OG');
           }catch(e){}
           try{
             var all=document.querySelectorAll('img');
@@ -404,7 +410,7 @@ final class CoverProbe {
               var r=iw/ih; if(r<0.5||r>2.3) continue;
               var src=im.currentSrc||im.src||'';
               if(src.indexOf('http')!==0) continue;
-              out.push(src+'\u0001'+(im.alt||''));
+              out.push(src+'\\u0001'+(im.alt||''));
             }
           }catch(e){}
           return JSON.stringify(out.slice(0,40));
@@ -443,15 +449,21 @@ final class CoverProbe {
     private func pickImage(_ imgs: [PageImg], title: String, isSearch: Bool) -> String? {
         if let og = imgs.first(where: { $0.isOG }) { return og.url }
         guard isSearch else { return imgs.first?.url }
-        let words = title.lowercased()
-            .split(separator: " ")
-            .map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+        let toks = title.lowercased().split(separator: " ").map(String.init)
+        // 纯两位数字那段是欧美片的片期（`Blacked 25 12 14 …`），同厂牌同演员的片全靠它区分
+        let nums = toks.filter { $0.count == 2 && Int($0) != nil }
+        let words = toks
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { $0.count >= 3 }
-        guard !words.isEmpty else { return imgs.first?.url }
+        guard !words.isEmpty || !nums.isEmpty else { return imgs.first?.url }
         var best: (String, Int)?
         for im in imgs {
             let a = im.alt.lowercased()
             var score = 0
+            for n in nums {
+                if a.contains(n) { score += 3 }
+                if a.contains("20" + n) { score += 3 }   // 页面上日期常写成 2025 这种四位
+            }
             for w in words where a.contains(w) { score += 1 }
             if let b = best, b.1 >= score { continue }
             best = (im.url, score)
