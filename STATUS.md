@@ -1723,3 +1723,55 @@ WKWebView 在真机上能不能把 missav 页起播。四条日志对照写在�
 
 **核验**
 - verify148：见本次构建输出（版本 1.10.97/148、`.id(poster)` 在、`Prefs.fitMode = m` 已消失、资源不退化）。
+
+## 1.10.98 (149) — App 内封面自愈（用户选①）+ LTX 121 部换各自番号官方图
+
+**用户拍板**：「选①」——即 148 提的方案①：App 内封面自愈，走设备网络按番号取，取到存本机。
+
+**为什么只能在 App 里做（本节实测，别再试服务器重抓）**
+- `https://missav.live/cn/pred-895-uncensored-leak` → 403（CF 拦截页，5298 字节）
+- 图床 `https://fourhoi.com/<slug>/cover-n.jpg` → 403，XML 里写着 `surrit-assets.oss-eu-central-1.aliyuncs.com` / `AccessDenied`
+- 结论：源站和它的图床都按出口 IP / Referer 拦，部署机和本机沙箱都过不去。
+  真机上用户的网络是通的（他 144 日志里 `MissAV 片源预检通过 · c.surrit.com · 直连 · HTTP 200`），
+  所以只有 App 自己取。
+
+**做了什么**
+1. `Sources/CoverHeal.swift`（新增 560 行）
+   - `CoverHeal`：名单 / 本机图缓存 / 进度 / 失败 24 小时退避 / 清空重来。图存
+     `Application Support/cover_heal/<id>.jpg`，内存缓存一份（视图同步读，滚动不卡）。
+   - `CoverProbe`：真 WKWebView 跑详情页（slug 由片名拼，`Blacked 25 12 14 Angel Youngs` →
+     `blacked-25-12-14-angel-youngs`）→ 取 `og:image` 或尺寸够大的 `img`（宽≥260、高≥180、
+     比例 0.5~2.3）；详情页打不开退回 `/cn/search/<前5段词>`，按片名词命中数挑那一条。
+   - 取图两条路：① 原生下载（Referer + 页面 cookie）② 同一个 WebView 直接打开图片 URL
+     （图片文档与 img 同源，canvas 导出不污染）。
+   - **同一个 WebView 连用两次**：第一稿 unload 太早（`loadPage` 结束就 `loadHTMLString("")`），
+     导致兜底那条路永远走不到 —— 已重写。
+   - cookie 取法改用 `withCheckedContinuation`（原来用 DispatchSemaphore 等，
+     `getAllCookies` 回调在主线程 → 主线程自锁）。
+   - 验图：★解析得动、≥6000 字节、宽≥260 高≥180、比例 0.5~2.3，重编码 720 宽 JPEG 0.86。
+2. `Resources/cover_heal.json`：按**包内封面逐张内容哈希**算出的名单 —— 同区内「不同片、同一张图」，
+   共 **149 部 / 12 个区**（melissa 49、angel_youngs 34、sophia 23、penny_barber 12、amber_moore 9、
+   ella_reese 8、jessi_rae 3、lexi_luna 3、ambar_lapiedra 2、nicole_vaunt 2、bonni_gee 2、azul_hermosa 2）。
+   口径修正：同番号多版本（LTX 那 121 部）共用一张图**不算错**，已排除 —— 148 报的 177 就是这么来的。
+3. 界面接线
+   - `PosterCover` / `CoverThumb` 加 `healID`：本机自愈图优先，收 `.coverHealed` 通知当场换（不用重进区）。
+   - `Store.selectGroup` → `healCovers(g)`：进区后台补，一次最多 12 张（串行，不挡滚动）。
+   - 设置页独立 `CoverHealSection`（不塞进 SettingsSheet 的 Form：那 body 太长，146/147 就是被
+     类型推断拖垮的）：自动开关 / 补这个区 / 补全部区（一批 40）/ 进度 / 停 / 清空重来。
+   - `Prefs.coverHealAuto` 默认开。
+
+**LTX 那 121 部（顺手在包里修掉，不等自愈）**
+- 按片名提番号 → `pics.dmm.co.jp/digital/video/<cid>/<cid>pl.jpg`，抓到 46 张真图（800×538），
+  失败 28 张是 DMM 的「无图」占位（590×800、19378 字节、hash 全同，已判掉不写入）。
+- **注意**：LTX 的 cover 本来就是 `ltx_<番号>.jpg` 命名，所以 `sources.json` 里 93 条的指向
+  原本就对（这一步是空操作），真正变的是那 46 张图文件的内容。
+- 复查口径：修完后 LTX 在「不同番号共用同图」口径下 **0 部**（剩下多是同番号多版本，正常）。
+
+**核验**：见 `verify149.py`（版本 1.10.98/149、自愈横幅、`cover_heal.json` 在包内且 149 部都能在清单里找到、
+上一个版本串已消失、资源不退化、源码接线）。
+
+**没做到的 / 边界**
+- 取图能不能成功，本机验不了（403）。只能真机看设置里那行进度。
+- 「补好」= 取回这一部自己的官方封面，尺寸形状都验过；不是人工一张张比对。
+  真机若发现某部取回来的还是别人的图 → 把片名发来，剔出名单或改搜索规则。
+- DMM 对没有图的番号（START 系列那 28 部）无解，保留原图。
