@@ -446,18 +446,23 @@ enum SelfCheck {
                 let h = parts.count > 1 ? String(parts[1]) : "-"
                 out.append("  · \(n) 台 · \(h) → \(v.rawValue)：\(v.explain)")
             }
-            if okN > 0 {
-                // 只算首源直接通的机器：备源通的那台，真正干活的是另一台机器，
-                // 混进来会让人以为「这台机器好了」——那份数据就假了。
-                let okHosts = Set(rs.filter { $0.verdict == .ok }.map { $0.host })
-                out.append("  · 能播的走：\(okHosts.sorted().joined(separator: "、"))")
-            }
-            out.append("  —— 逐台 ——")
-            for r in rs {
-                var line = "  \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(r.detail)"
-                // 备源通的那种，detail 里已经写清备源怎么通的，不再重复挂一行
-                if let b = r.backupVerdict, r.verdict != .okBackup { line += " · 备源：\(b.rawValue)" }
+            out.append("  —— 逐台（只列不通的，通的按主机汇总） ——")
+            // **134：报告必须瘦。** 真机上「全区自检」跑完直接闪退 ——
+            // 5570 台逐台一行、每行还带 detail，整份近 1MB，
+            // 回到界面上一把塞进 SwiftUI 的 Text 去排版，内存当场顶爆。
+            // 现在：通的台只按主机汇总（真正要看的就是「哪几台不通」），
+            // 不通的逐台列，detail 截到 72 字，整份报告再加一道硬上限。
+            var badLines = 0
+            for r in rs where !r.verdict.isOK {
+                var line = "  \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(trim(r.detail))"
+                if let b = r.backupVerdict { line += " · 备源：\(b.rawValue)" }
                 out.append(line)
+                badLines += 1
+            }
+            if badLines == 0 { out.append("  （这个区全部通）") }
+            if rs.count - badLines > 0 {
+                let okHosts2 = Set(rs.filter { $0.verdict.isOK }.map { $0.host })
+                out.append("  通的 \(rs.count - badLines) 台，走：\(okHosts2.sorted().prefix(6).joined(separator: "、"))\(okHosts2.count > 6 ? " 等 \(okHosts2.count) 台主机" : "")")
             }
             out.append("")
         }
@@ -478,7 +483,18 @@ enum SelfCheck {
             out.append("")
         }
         out.append("=== 完 · 整段复制发我即可 ===")
-        return out.joined(separator: "\n")
+        // 硬上限：真要遇上整区整区不通，报告也不能无限制膨胀（回到界面就是闪退）
+        var text = out.joined(separator: "\n")
+        let cap = 240_000
+        if text.count > cap {
+            text = String(text.prefix(cap)) + "\n……报告过长，后面的 \(text.count - cap) 字已省略（先看上面的链路汇总）"
+        }
+        return text
+    }
+
+    /// 单行 detail 截断：错误描述带完整 URL 时一行能有几百字，几千行就是几百 KB。
+    private static func trim(_ s: String, _ n: Int = 72) -> String {
+        s.count <= n ? s : String(s.prefix(n)) + "…"
     }
 
     private static func pad(_ s: String, _ n: Int) -> String {
@@ -495,7 +511,11 @@ final class SelfCheckModel: ObservableObject {
     static let shared = SelfCheckModel()
     @Published var running = false
     @Published var progress = ""
+    /// 完整报告（只用于「复制」和落盘，**不要再丢给 Text 渲染**）
     @Published var report = ""
+    /// 界面上真正显示的那一份（截断到 8000 字）
+    @Published var preview = ""
+    @Published var savedPath = ""
 
     private init() {}
 
@@ -504,6 +524,8 @@ final class SelfCheckModel: ObservableObject {
         guard !running, !store.groups.isEmpty else { return }
         running = true
         report = ""
+        preview = ""
+        savedPath = ""
         progress = "准备中…"
         let groups = store.groups
         let ver = Diag.shared.versionLine
@@ -512,10 +534,39 @@ final class SelfCheckModel: ObservableObject {
             let text = await SelfCheck.run(groups: groups, version: ver, playlistVersion: pv) { done, total in
                 self.progress = "已测 \(done)/\(total)"
             }
+            // **134：闪退就出在这一步。** 以前把整份报告直接塞给界面上的 Text，
+            // 5570 台逐台一行的报告近 1MB，SwiftUI 排版时内存顶爆 → 自检跑完就闪退。
+            // 现在完整版只落盘 + 供复制，界面只看前 8000 字。
             self.report = text
-            self.progress = "测完了 · 整段复制发我"
+            self.preview = SelfCheckModel.preview(text)
+            self.savedPath = SelfCheckModel.save(text)
+            self.progress = "测完了 · 点「复制自检报告」整段发我"
+                + (self.savedPath.isEmpty ? "" : "（也已存到「文件」里的 ZakaTV 目录）")
             self.running = false
-            Diag.shared.add("全区严格自检完成 · \(groups.count) 个区")
+            Diag.shared.add("全区严格自检完成 · \(groups.count) 个区 · 报告 \(text.count) 字")
+        }
+    }
+
+    /// 界面显示用：截断，绝不让 Text 去排几十万字。
+    static func preview(_ s: String, limit: Int = 8000) -> String {
+        guard s.count > limit else { return s }
+        return String(s.prefix(limit)) + "\n……（共 \(s.count) 字，完整版点上面「复制自检报告」）"
+    }
+
+    /// 完整报告存一份到 Documents，方便直接找出来发。
+    static func save(_ s: String) -> String {
+        let fm = FileManager.default
+        guard let dir = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return "" }
+        let f = DateFormatter()
+        f.dateFormat = "MMdd-HHmm"
+        let name = "自检报告-\(f.string(from: Date())).txt"
+        let url = dir.appendingPathComponent(name)
+        do {
+            try s.write(to: url, atomically: true, encoding: .utf8)
+            return name
+        } catch {
+            Diag.shared.add("自检报告落盘失败：\(error.localizedDescription)")
+            return ""
         }
     }
 }

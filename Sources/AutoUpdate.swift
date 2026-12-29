@@ -72,6 +72,32 @@ enum AutoUpdate {
         return videoExts.contains(ext)
     }
 
+    /// 按番号拼 DMM 封面直图（134）。
+    ///
+    /// 用户问：「LTX 区一共 951 部，为什么有封面的只有原来的 891 部，新加入的片子全都没封面？」
+    /// 因为那 891 部是包内清单里的（封面已经打进包里），而这批新片是 App 自己扫 115
+    /// 文件夹**临时并进来的**，清单里根本没有它们，自然也没有内置封面。
+    ///
+    /// 这里按番号去 DMM 取直图当远程兜底。规则跟服务器上跑过的
+    /// `daily/fetch_dmm_covers.py` 一致（抽 40 个番号命中 29 个，约七成）：
+    /// 只走 `mono/movie/adult` 这条老路径（`digital/video` 一律回占位图），
+    /// cid 是「厂牌字母 + 5 位数字」（ssis-992 → ssis00992）。
+    /// 取不到就保持 nil —— 列表会显示片名卡片，不会是一块黑。
+    static func dmmCover(_ file: String) -> String? {
+        let s = (file as NSString).deletingPathExtension.lowercased()
+        guard let re = try? NSRegularExpression(pattern: "^[\\[\\(\\s]*([a-z]{2,6})[-_ ]?(\\d{2,6})") else {
+            return nil
+        }
+        let ns = s as NSString
+        guard let m = re.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges >= 3 else { return nil }
+        let pre = ns.substring(with: m.range(at: 1))
+        var num = ns.substring(with: m.range(at: 2))
+        while num.count < 5 { num = "0" + num }
+        let cid = pre + num
+        return "https://pics.dmm.co.jp/mono/movie/adult/\(cid)/\(cid)pl.jpg"
+    }
+
     private static func makeChannel(pc: String, file: String, idx: Int) -> ChannelDTO {
         let ns = file as NSString
         let title = ns.deletingPathExtension
@@ -81,6 +107,8 @@ enum AutoUpdate {
                           name: title,
                           note: note,
                           sources: [SrcDTO(url: "c115:" + pc, label: "115 云盘 · 新片", verified: true)],
+                          cover: nil,
+                          coverRemote: dmmCover(file),
                           added: -(idx + 1))
     }
 
