@@ -210,6 +210,28 @@ def main():
         if no_cover:
             fail.append("LTX 还有无封面: %s" % no_cover[:5])
 
+    # 8 界面四项（用户点名的四条）——UI 数值编进二进制后核不到字符串，
+    #   这里核源码：出包的 commit 就是工作区这一份（HEAD 已核）。
+    src = open("Sources/App.swift", encoding="utf-8").read()
+    ui_must = [
+        (".frame(width: 220)", "左栏加宽到 220（字标/海报名字不挤）"),
+        ("spacing: 8), count: 2", "女优海报墙一行两张"),
+        ("width: 58, height: 58", "直播台标 58"),
+        ("width: 66, height: 66", "色块跟台标同尺寸 66"),
+        ("store.groupId == g.id ? 28 : 25", "系列字标 25 / 选中 28"),
+    ]
+    ui_must_not = [
+        ("width: 172", "左栏还是 172"),
+        ("return 1.32", "DEEPER 还在单独放大"),
+    ]
+    for s, what in ui_must:
+        if s not in src:
+            fail.append("界面没改到: " + what)
+    for s, what in ui_must_not:
+        if s in src:
+            fail.append("界面还是旧值: " + what)
+    print("界面四项核完（左栏 220 / 海报墙两列 / 台标 58 / 色块 66 / 字标 25-28）")
+
     print()
     if fail:
         print("FAIL")
