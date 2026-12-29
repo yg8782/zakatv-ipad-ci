@@ -488,7 +488,12 @@ final class MagnetEngine {
         order.removeAll { $0 == key }
         if pinned == key { pinned = nil }
         cond.unlock()
-        if let s { record(s); s.close() }
+        if let s {
+            record(s)
+            s.close()
+            Diag.shared.addThrottled("冷种清出预热池 \(key.prefix(8)) · 首段没下来，别占池子跟正在看的抢 peer",
+                                     key: "mag.cold.\(key)", seconds: 60)
+        }
     }
 
     /// 清掉落单的空白任务：1.10.48 起元数据超时不再 Drop（为了「预热没到位，用户点开

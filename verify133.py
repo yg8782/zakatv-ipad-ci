@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""1.10.82(133) 逐字节核包。
+
+133 修的是 132 真机日志里点出来的三件事（用户贴的那份日志）：
+
+1. MissAV 点了播不出来 —— 重新解析拿到的地址**没验就起播**，落地是 404。
+   133：解析出多候选，逐条实检（200/206 且含 #EXTM3U）才算数，验通几条用几条。
+2. 同一部片的 1080P 已经 404 撤片，720P 超时还要去换 3 个节点（白花 14 秒）。
+   133：撤片按 **uuid** 记，同一部其余画质一起跳过，不触发换节点。
+3. 线上清单一份拉六遍（v193 旧版还反复回来刷），把主线程压出 1.6 秒。
+   133：先探版本再决定拉不拉 + 同步去重 + 台表/可见列表按版本缓存。
+
+核这些：
+1. 版本 1.10.82 / 133；旧串 1.10.81 (132) 已消失
+2. 新行为标记在二进制里（解析实检 / 撤片跳过 / 旧版跳过 / 同步去重 / 冷种清池）
+3. 旧行为串已消失（「这条已经重新解析过了，不再重跑」）
+4. 包内清单 / 女优海报 / 台标 / 封面 / 系列 logo 不退化
+5. 老功能串还在（磁力、115、LTX 封面）
+"""
+import json
+import plistlib
+import re
+import sys
+import zipfile
+
+IPA = sys.argv[1] if len(sys.argv) > 1 else "ZakaTV.ipa"
+APP = "Payload/ZakaTV.app"
+
+CANON = {
+    "vmg_a_melissa_stratton": ("Melissa Stratton", "melissa-stratton"),
+    "vmg_a_sophia_locke": ("Sophia Locke", "sophia-locke"),
+    "vmg_a_angel_youngs": ("Angel Youngs", "angel-youngs"),
+    "vmg_a_jessi_rae": ("Jessi Rae", "jessi-rae"),
+    "vmg_a_lexi_luna": ("Lexi Luna", "lexi-luna"),
+    "vmg_a_savvy_suxx": ("Savvy Suxx", "savvy-suxx"),
+    "vmg_a_amber_moore": ("Amber Moore", "amber-moore"),
+    "vmg_a_penny_barber": ("Penny Barber", "penny-barber"),
+    "vmg_a_isa_bella": ("Isa Bella", "isa-bella"),
+    "vmg_a_ambar_lapiedra": ("Ambar Lapiedra", "ambar-lapiedra"),
+    "vmg_a_nicole_vaunt": ("Nicole Vaunt", "nicole-vaunt"),
+    "vmg_a_bonni_gee": ("Bonni Gee", "bonni-gee"),
+    "vmg_a_azul_hermosa": ("Azul Hermosa", "azul-hermosa"),
+    "vmg_a_ella_reese": ("Ella Reese", "ella-reese"),
+}
+
+# 133 新增行为：这些串必须出现在二进制里，少一个就说明那块代码没编进去
+NEW = [
+    "解析出来的地址先实检再起播",        # 启动标记
+    "这条候选不通",                      # 解析出来的候选逐个实检
+    "条能播清单",                        # 「重新解析到 N 条能播清单」
+    "同一部下面几档画质一起跳过",        # 撤片按 uuid 整体跳过
+    "线上清单旧版跳过",                  # 先探版本，旧版不拉
+    "正在同步",                          # 同步去重
+    "冷种清出预热池",                    # 首段没下来的不占池子
+]
+
+OLD = [
+    "1.10.81 (132)",
+    "这条已经重新解析过了，不再重跑",    # 133 改成「已经重新解析过 N 轮了」
+]
+
+
+def norm(s):
+    var = s.lower()
+    if var.startswith("tv_") or var.startswith("tv-"):
+        var = var[3:]
+    return re.sub(r"[^a-z0-9]", "", var)
+
+
+def main():
+    z = zipfile.ZipFile(IPA)
+    names = z.namelist()
+    fail = []
+
+    # 1 版本
+    info = plistlib.loads(z.read(APP + "/Info.plist"))
+    ver = info.get("CFBundleShortVersionString")
+    build = info.get("CFBundleVersion")
+    print("版本", ver, build)
+    if ver != "1.10.82" or str(build) != "133":
+        fail.append(f"版本不对 {ver} {build}")
+
+    bin_name = [n for n in names
+                if n.startswith(APP + "/ZakaTV") and n.count("/") == 2 and not n.endswith("/")]
+    blob = z.read(bin_name[0]) if bin_name else b""
+    print("二进制", bin_name[0] if bin_name else "?", len(blob))
+
+    # 2 新行为在包里
+    for s in NEW:
+        if s.encode() not in blob:
+            fail.append("二进制缺新标记: " + s)
+
+    # 3 旧行为已消失
+    for s in OLD:
+        if s.encode() in blob:
+            fail.append("二进制还有旧串: " + s)
+
+    # 4 清单
+    pl = json.loads(z.read(APP + "/sources.json"))
+    total = sum(len(g["channels"]) for g in pl["groups"])
+    print("包内清单 v", pl["version"], "区", len(pl["groups"]), "台", total)
+    if pl["version"] < 196:
+        fail.append("包内清单版本落后: %s" % pl["version"])
+
+    posters = {n.split("/")[-1]: n for n in names
+               if n.startswith(APP + "/actors_a/") and not n.endswith("/")}
+    print("包内女优海报", len(posters), "张")
+    if len(posters) != 14:
+        fail.append("女优海报张数不对 %d" % len(posters))
+
+    for gid, (name, slug) in CANON.items():
+        g = next((x for x in pl["groups"] if x["id"] == gid), None)
+        if not g:
+            fail.append("清单缺女优区 " + gid)
+            continue
+        if g.get("name") != name:
+            fail.append(f"{gid} 名字不是官网名: {g.get('name')!r}")
+        if g.get("image") != "bundle:%s.jpg" % slug:
+            fail.append(f"{gid} image 字段不对: {g.get('image')!r}")
+        fn = slug + ".jpg"
+        if fn not in posters:
+            fail.append(f"{gid} 海报不在包里: {fn}")
+
+    # 海报尺寸（300×513 = 官网 620×1060 等比）
+    bad_size = []
+    for fn, path in sorted(posters.items()):
+        d = z.read(path)
+        i, w, h = 2, 0, 0
+        while i < len(d) - 9:
+            if d[i] != 0xFF:
+                i += 1
+                continue
+            m = d[i + 1]
+            if m in (0xC0, 0xC1, 0xC2):
+                h = int.from_bytes(d[i + 5:i + 7], "big")
+                w = int.from_bytes(d[i + 7:i + 9], "big")
+                break
+            i += 2 + int.from_bytes(d[i + 2:i + 4], "big")
+        if (w, h) != (300, 513):
+            bad_size.append(f"{fn} {w}x{h}")
+    if bad_size:
+        fail.append("海报尺寸不对: %s" % bad_size[:5])
+    print("海报尺寸核完")
+
+    # 5 台标名归一
+    logos = {n.split("/")[-1] for n in names
+             if n.startswith(APP + "/logos_tv/") and not n.endswith("/")}
+    need = []
+    for g in pl["groups"]:
+        for c in g["channels"]:
+            lg = c.get("logo")
+            if lg and lg.startswith("bundle:"):
+                need.append(lg.split("bundle:", 1)[1])
+    have = {norm(f[:-4]): f for f in logos}
+    miss = [x for x in need if norm(x[:-4]) not in have]
+    print("清单台标", len(need), "包内", len(logos), "对不上", len(miss))
+    if miss:
+        fail.append("台标对不上: %s" % miss[:5])
+
+    # 6 不退化
+    covers_a = sum(1 for n in names if n.startswith(APP + "/covers_a/") and not n.endswith("/"))
+    covers_mav = sum(1 for n in names if n.startswith(APP + "/covers_mav/") and not n.endswith("/"))
+    logos_series = [n for n in names if n.startswith(APP + "/logos_series/") and not n.endswith("/")]
+    subs = sum(1 for n in names if n.startswith(APP + "/subs_mav/") and not n.endswith("/"))
+    print("covers_a", covers_a, "covers_mav", covers_mav,
+          "series_logo", len(logos_series), "subs", subs)
+    if covers_a < 2900:
+        fail.append("covers_a 退化 %d" % covers_a)
+    if covers_mav < 2400:
+        fail.append("covers_mav 退化 %d" % covers_mav)
+    if len(logos_series) != 9:
+        fail.append("系列 logo 退化 %d" % len(logos_series))
+
+    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "暂无"]:
+        if s.encode() not in blob:
+            fail.append("老功能串没了: " + s)
+
+    # 7 LTX 区无封面条数
+    ltx = next((g for g in pl["groups"] if g["id"] == "ltx_nomosaic"), None)
+    if not ltx:
+        fail.append("清单里没有 LTX 区")
+    else:
+        cov = {n.split("/")[-1] for n in names if "/covers_a/" in n}
+        no_cover = [c["id"] for c in ltx["channels"]
+                    if not (c.get("cover") or "").startswith("bundle:")
+                    or c["cover"].split("bundle:")[1] not in cov]
+        print("LTX", len(ltx["channels"]), "部，无封面", len(no_cover))
+        if no_cover:
+            fail.append("LTX 还有无封面: %s" % no_cover[:5])
+
+    print()
+    if fail:
+        print("FAIL")
+        for f in fail:
+            print(" -", f)
+        sys.exit(1)
+    print("PASS 133 全部核过")
+
+
+if __name__ == "__main__":
+    main()
