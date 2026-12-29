@@ -793,7 +793,6 @@ struct PosterCover: View {
     /// 用户截图里 Melissa Stratton 那个区「张张都显示成这样」就是这么来的。
     /// 现在：图一进内存就量它自己的宽高，横图用横框、竖图用竖框，不再猜、也不用等清单补字段。
     private var ratio: CGFloat {
-        if let r = loadedRatio { return clampRatio(r) }
         if let img = local, img.size.height > 0 {
             return clampRatio(img.size.width / img.size.height)
         }
@@ -803,13 +802,6 @@ struct PosterCover: View {
     /// 极端长条（超宽横幅 / 细长条）夹一下，别把一行撑得太高或压得太扁
     private func clampRatio(_ r: CGFloat) -> CGFloat { min(max(r, 0.62), 2.2) }
 
-    /// 远程图加载成功后把它的真实比例记下来（只记一次，避免布局反复抖）
-    private func noteRatio(_ img: UIImage) {
-        guard img.size.height > 0 else { return }
-        let r = clampRatio(img.size.width / img.size.height)
-        if let cur = loadedRatio, abs(cur - r) < 0.03 { return }
-        DispatchQueue.main.async { loadedRatio = r }
-    }
 
     var body: some View {
         ZStack {
@@ -825,8 +817,6 @@ struct PosterCover: View {
 
     /// 主地址取不到时换上的镜像地址（jsDelivr 整包超限就 403）
     @State private var mirrorURL: URL?
-    /// 远程图量出来的真实宽高比（140：横图别再用竖框裁）
-    @State private var loadedRatio: CGFloat?
 
     @ViewBuilder
     private var content: some View {
@@ -838,8 +828,9 @@ struct PosterCover: View {
             AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                 switch phase {
                 case .success(let img):
+                    // 远程图这里拿到的是 SwiftUI.Image（不是 UIImage），量不到像素尺寸，
+                    // 所以就按 `portrait` 那个保守比例显示；能精确量的是内置图那条路（见 ratio）。
                     img.resizable().aspectRatio(contentMode: .fill)
-                        .onAppear { noteRatio(img) }
                 case .failure:
                     if mirrorURL == nil, let alt = CoverMirror.alt(u) {
                         Color.clear.onAppear { mirrorURL = alt }
