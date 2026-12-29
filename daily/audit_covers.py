@@ -37,8 +37,11 @@ def main():
         except OSError:
             pass
 
-    by_hash = collections.defaultdict(list)
+    # 口径：只算「**同一个区里**不同片摆同一张图」。
+    # 跨区同图不算错（同一个番号的 4K / LTX / UC 版本本来就用同一张封面，
+    # 不同区的同名文件也是这样），所以按 (区, 图内容) 分组。
     total = 0
+    per_key = collections.defaultdict(list)
     for g in doc["groups"]:
         for c in g.get("channels", []):
             cv = c.get("cover") or ""
@@ -49,21 +52,16 @@ def main():
             if not h:
                 continue
             total += 1
-            by_hash[h].append((g["id"], f, c.get("name") or ""))
+            per_key[(g["id"], h)].append((f, c.get("name") or ""))
 
     per_group = collections.defaultdict(lambda: [0, 0])
-    for h, items in by_hash.items():
-        if len(items) < 2:
-            continue
-        names = {i[1] for i in items}
-        if len(names) < 2:      # 同一张图的两个文件名不算「不同片摆同一张脸」
-            continue
-        for gid, f, _n in items:
-            per_group[gid][0] += 1
     for g in doc["groups"]:
         per_group[g["id"]][1] = len(g.get("channels", []))
-
-    bad_total = sum(v[0] for v in per_group.values())
+    for (gid, _h), items in per_key.items():
+        if len(items) > 1:
+            per_group[gid][0] += len(items)
+    # LTX 那种「同番号多版本」是合理的：单独列出来，但不算「错封面」
+    bad_total = sum(v[0] for k, v in per_group.items() if k != "ltx_nomosaic")
     if "--json" in sys.argv:
         print(json.dumps({
             "version": doc.get("version"),
@@ -73,7 +71,7 @@ def main():
         }, ensure_ascii=False, indent=1))
         return 0
 
-    print("封面合计 %d 张，其中「同一张图被多部共用」%d 张" % (total, bad_total))
+    print("封面合计 %d 张；区内「不同片摆同一张图」%d 张（不含同番号多版本）" % (total, bad_total))
     rows = sorted(((v[0], k, v[1]) for k, v in per_group.items() if v[0]), reverse=True)
     for bad, gid, n in rows:
         print("  %-28s %4d / %-4d" % (gid, bad, n))
