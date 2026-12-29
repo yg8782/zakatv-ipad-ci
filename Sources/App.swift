@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 女优海报墙与封面墙放到最大（左栏/频道列跟着内容变宽，成人A片区图标与封面同步放大） · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -62,6 +62,8 @@ struct RootView: View {
     @State private var showDiag = false
     @State private var passAsk: GroupDTO? = nil
     @State private var passWrong = false
+    /// 女优专区展开时把左栏让宽（136）——海报墙要用上「最大尺寸」
+    @State private var actorWallOpen = false
 
     var body: some View {
         // 画面拿满整块屏幕，列表改成浮在上面的抽屉。
@@ -72,20 +74,29 @@ struct RootView: View {
         // 16:9 的直播流按等比塞进这个竖条 → 562×316，上下各空 226pt，
         // **整个播放区 59% 是黑的**，画面还被顶在上半截（下半截全黑）。
         // 现在列表浮层不占宽度，播放区就是整屏 1024×768，16:9 只留 96pt 的上下边。
+        GeometryReader { geo in
+        // **136：两个宽度都改成跟着内容走。**
+        // 用户原话：「女优海报尺寸还是小必须要最大的尺寸」「成人A片区所有图标及内置的片子封面
+        // 尺寸必须要最大而且清晰」。原来左栏死 220、频道列死 288 —— 这就是海报一格只有 96pt、
+        // 封面卡只有 148~208pt 的硬顶，字号怎么调都显小。
+        // 现在：女优专区展开时左栏让到 420；点播封面区时频道列让到 540。
+        // 两个都夹在屏幕宽度的比例内，iPad 竖屏（768）也不会溢出。
+        let sideW: CGFloat = min(actorWallOpen ? 420 : 264, geo.size.width * 0.56)
+        let chW: CGFloat = min(store.isPosterZone ? 540 : 320,
+                               max(236, geo.size.width - sideW - 2))
         ZStack(alignment: .topLeading) {
             PlayerPane(store: store, showLists: $showLists)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if showLists {
                 HStack(spacing: 0) {
-                    // 133：左栏 172 → 220。左栏是浮层、不占播放区宽度，
-                    // 但 172 里塞不下品牌字标（BLACKED RAW 这类 10.6:1 的宽字标被压到 8pt 高）
-                    // 和女优海报上的名字（每格不到 50pt）。加宽到 220 后两者都看得清了。
-                    Sidebar(store: store, showSettings: $showSettings, onGroup: openGroup)
-                        .frame(width: 220)
+                    // 133：左栏 172 → 220；136：220 → 264，女优专区展开时 420（见上面 sideW）。
+                    Sidebar(store: store, showSettings: $showSettings,
+                            actorWallOpen: $actorWallOpen, onGroup: openGroup)
+                        .frame(width: sideW)
                     Divider().background(Color(white: 0.18))
                     ChannelList(store: store)
-                        .frame(width: 288)
+                        .frame(width: chW)
                 }
                 .frame(maxHeight: .infinity)
                 .background(Color.black.opacity(0.97))
@@ -95,6 +106,8 @@ struct RootView: View {
                 .transition(.move(edge: .leading))
                 .zIndex(3)
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.black)
         .ignoresSafeArea(.keyboard)
@@ -150,6 +163,8 @@ struct RootView: View {
 struct Sidebar: View {
     @ObservedObject var store: LiveStore
     @Binding var showSettings: Bool
+    /// 女优专区展开时置真，RootView 据此把左栏放宽（136）
+    @Binding var actorWallOpen: Bool
     let onGroup: (GroupDTO) -> Void
 
     /// 展开着的「大区」（现在只有成人A片区）
@@ -181,32 +196,34 @@ struct Sidebar: View {
         Button {
             onGroup(g)
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 9) {
                 if let poster = g.image {
                     // 女优专区（132）：官网那张竖版女优海报，按官网原比例摆，不裁不拉
-                    ActorPoster(raw: poster, width: store.groupId == g.id ? 46 : 42)
+                    // 136：42/46 → 66/74（左栏也放宽了，图标跟着放到最大）
+                    ActorPoster(raw: poster, width: store.groupId == g.id ? 74 : 66)
                 } else if g.logo != nil {
                     // 8 大系列区：显示品牌官网的英文 logo（1.10.75 / 126）
-                    SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 28 : 25)
+                    // 136：25/28 → 34/38，宽字标不再被压扁
+                    SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 38 : 34)
                 } else {
                     Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
-                        .font(.system(size: 19))
-                        .frame(width: 23)
+                        .font(.system(size: 27))
+                        .frame(width: 32)
                 }
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     if g.logo == nil {
                         Text(g.name)
-                            .font(.system(size: 13, weight: store.groupId == g.id ? .bold : .regular))
+                            .font(.system(size: 15, weight: store.groupId == g.id ? .bold : .regular))
                             .lineLimit(1)
                     }
                     Text(g.id.hasPrefix("vmg_") ? "\(g.channels.count) 部" : "\(g.channels.count) 台")
-                        .font(.system(size: 9))
+                        .font(.system(size: 10.5))
                         .foregroundColor(.gray)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 10)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(store.groupId == g.id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
             .cornerRadius(8)
@@ -224,19 +241,19 @@ struct Sidebar: View {
         Button {
             if open { openSections.remove(sec.name) } else { openSections.insert(sec.name) }
         } label: {
-            HStack(spacing: 6) {
-                Text("🔞").font(.system(size: 21))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(sec.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
+            HStack(spacing: 8) {
+                Text("🔞").font(.system(size: 30))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sec.name).font(.system(size: 17, weight: .bold)).lineLimit(1)
                     Text("\(sec.groups.count) 个分区 · \(total) 台")
-                        .font(.system(size: 9)).foregroundColor(.gray)
+                        .font(.system(size: 11)).foregroundColor(.gray)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: open ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9)).foregroundColor(.gray)
+                    .font(.system(size: 12)).foregroundColor(.gray)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 10)
+            .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(red: 0.13, green: 0.10, blue: 0.13))
             .cornerRadius(8)
@@ -287,11 +304,11 @@ struct Sidebar: View {
             let others = sec.groups.filter { !$0.id.hasPrefix("vmg_a_") }
             if !actors.isEmpty {
                 Text("女优专区 · \(actors.count) 位")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(Color(white: 0.55))
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(Color(white: 0.60))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 12)
-                    .padding(.top, 4)
+                    .padding(.top, 6)
                 actorWall(actors).padding(.horizontal, 10)
             }
             ForEach(others) { g in
@@ -300,25 +317,28 @@ struct Sidebar: View {
         }
     }
 
-    /// 女优海报墙（133）：一排三张，图自带名字
+    /// 女优海报墙（133 起；136 放到最大）
+    ///
+    /// 133：一行两张、每格约 96pt（220 宽左栏）—— 用户看了两版都说「海报尺寸还是小」。
+    /// 136：左栏在女优专区展开时让到 420，这里改成自适应，每格落在 190pt 上下
+    /// （420 - 左右边距 20 - 列间距 10 → 每格约 195pt，是 133 的两倍宽、四倍面积）。
+    /// 屏幕窄的时候自动降列，不会把海报挤成一条。
     private func actorWall(_ list: [GroupDTO]) -> some View {
-        // 一行两张：220 的左栏里每格约 96pt，海报上那行名字能看清；
-        // 三张的话每格只剩 66pt，名字又糊成一条线（那就跟改之前没区别了）。
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2),
-                  spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 320), spacing: 10)],
+                  spacing: 12) {
             ForEach(list) { g in
                 Button { onGroup(g) } label: {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 5) {
                         ActorPoster(raw: g.image ?? "", width: nil)
                         Text("\(g.channels.count) 部")
-                            .font(.system(size: 9))
-                            .foregroundColor(store.groupId == g.id ? .white : Color(white: 0.62))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(store.groupId == g.id ? .white : Color(white: 0.66))
                             .lineLimit(1)
                     }
-                    .padding(3)
+                    .padding(4)
                     .background(store.groupId == g.id
                                 ? Color(red: 0.24, green: 0.10, blue: 0.15) : Color.clear)
-                    .cornerRadius(9)
+                    .cornerRadius(11)
                 }
                 .buttonStyle(.plain)
             }
@@ -392,7 +412,18 @@ struct Sidebar: View {
             if let sec = store.currentGroup?.section, !sec.isEmpty {
                 openSections.insert(sec)
             }
+            syncActorWallWidth()
         }
+        .onChange(of: openSections) { _ in syncActorWallWidth() }
+    }
+
+    /// 136：女优专区一展开就把左栏让宽。
+    /// 海报墙要「最大尺寸」，而 220 宽里两列每格只有 96pt —— 那就是它一直显小的真正原因。
+    private func syncActorWallWidth() {
+        let open = sections.contains { sec in
+            openSections.contains(sec.name) && sec.groups.contains { $0.id.hasPrefix("vmg_a_") }
+        }
+        if actorWallOpen != open { actorWallOpen = open }
     }
 
     private func icon(_ id: String) -> String {
@@ -419,7 +450,7 @@ struct ChannelList: View {
                           ? "搜整个\(store.sectionScope ?? "大区") · 片名 / 番号"
                           : "搜索台名", text: $store.search)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(.system(size: 15))
                     .autocorrectionDisabled(true)
                 if !store.search.isEmpty {
                     Button { store.search = "" } label: {
@@ -498,7 +529,7 @@ struct SortBar: View {
             // 8 大系列区（1.10.75 / 126）：进区第一眼就是品牌官网那个英文 logo，
             // 排在排序键前面，一眼知道自己站在哪个厂牌的库里。
             if let lg = store.currentGroup?.logo {
-                SeriesLogo(raw: lg, height: 22)
+                SeriesLogo(raw: lg, height: 30)
                     .padding(.trailing, 2)
                 Rectangle()
                     .fill(Color(white: 0.28))
@@ -511,9 +542,9 @@ struct SortBar: View {
                         store.channelSort = m
                     } label: {
                         Text(m.label)
-                            .font(.system(size: 12, weight: store.channelSort == m ? .semibold : .regular))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
+                            .font(.system(size: 14, weight: store.channelSort == m ? .semibold : .regular))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
                             .background(store.channelSort == m
                                         ? Color(red: 0.62, green: 0.15, blue: 0.24)
                                         : Color(white: 0.16))
@@ -552,7 +583,7 @@ struct SortBar: View {
                 .disabled(store.newScanning)
             }
             Text("\(store.visibleChannels.count) 部")
-                .font(.system(size: 10))
+                .font(.system(size: 12))
                 .foregroundColor(Color(white: 0.50))
         }
         .padding(.horizontal, 10)
@@ -565,7 +596,10 @@ struct PosterWall: View {
     @ObservedObject var store: LiveStore
 
     private var cols: [GridItem] {
-        [GridItem(.adaptive(minimum: 148, maximum: 208), spacing: 12, alignment: .top)]
+        // 136：一格从 148~208 → 236~340（频道列在点播区让宽到 540，一屏两列大卡）。
+        // 包里 covers_a 的横版原图是 499×281，两列时每卡约 250pt（@2x 500px），
+        // 正好按原图 1:1 铺，不会出现放大糊掉那种「看着大但虚」。
+        [GridItem(.adaptive(minimum: 236, maximum: 340), spacing: 14, alignment: .top)]
     }
 
     var body: some View {
@@ -632,7 +666,7 @@ struct PosterCard: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Button(action: onTap) {
                     PosterCover(raw: channel.cover, remote: channel.coverRemote,
                                 portrait: portrait, active: active)
@@ -640,16 +674,16 @@ struct PosterCard: View {
                 }
                 .buttonStyle(.plain)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(channel.name)
-                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                        .font(.system(size: 15, weight: active ? .semibold : .regular))
                         .foregroundColor(active ? .white : Color(white: 0.88))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     if let s = subline {
                         Text(s)
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 11.5))
                             .foregroundColor(Color(white: 0.50))
                             .lineLimit(1)
                     }
@@ -658,12 +692,12 @@ struct PosterCard: View {
             }
 
             HStack(alignment: .top, spacing: 4) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     ForEach(tags, id: \.self) { t in
                         Text(t)
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1.5)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
                             .background(Color.black.opacity(0.62))
                             .foregroundColor(Color(white: 0.95))
                             .cornerRadius(3)
@@ -672,15 +706,15 @@ struct PosterCard: View {
                 Spacer(minLength: 0)
                 Button(action: onFav) {
                     Image(systemName: fav ? "star.fill" : "star")
-                        .font(.system(size: 12))
+                        .font(.system(size: 15))
                         .foregroundColor(fav ? .yellow : Color(white: 0.75))
-                        .padding(4)
+                        .padding(5)
                         .background(Color.black.opacity(0.45))
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(6)
+            .padding(8)
         }
         .contentShape(Rectangle())
     }
@@ -943,7 +977,9 @@ struct SeriesLogo: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: height * SeriesLogo.heightScale(for: fileKey))
-                .frame(maxWidth: 240, alignment: .leading)
+                // 136：240 → 400。BLACKED RAW 这种 10.6:1 的宽字标在 34pt 高时要 360pt 宽，
+                // 240 会把右边切掉一截（看着像换了半个 logo）。
+                .frame(maxWidth: 400, alignment: .leading)
         } else {
             EmptyView()
         }
@@ -1011,18 +1047,19 @@ struct ActorPosterHeader: View {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: 78, height: 78 * ActorPoster.ratio)
+                    // 136：78 → 132，进区第一眼就看清是谁
+                    .frame(width: 132, height: 132 * ActorPoster.ratio)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6)
                         .stroke(Color(white: 0.30), lineWidth: 0.6))
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.system(size: 19, weight: .heavy))
+                    .font(.system(size: 26, weight: .heavy))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text("\(count) 部")
-                    .font(.system(size: 11))
+                    .font(.system(size: 13))
                     .foregroundColor(Color(white: 0.55))
             }
             Spacer(minLength: 0)
@@ -1212,7 +1249,7 @@ struct CoverThumb: View {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 60, height: 80)
+                .frame(width: 92, height: 122)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.28), lineWidth: 0.5))
         } else {
