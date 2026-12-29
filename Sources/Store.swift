@@ -1801,6 +1801,8 @@ final class LiveStore: ObservableObject {
     /// 1080P 404、720P 超时之后彻底没路可走。现在给 2 轮机会，15 分钟后重置。
     private var mavResolveRounds: [String: Int] = [:]
     private var mavResolvedAt: [String: Date] = [:]
+    /// 刚由真浏览器解析并实检通过的地址（132：重开时别再验一遍）
+    private var mavJustVerified: [String: Date] = [:]
     private let mavResolveMaxRounds = 2
 
     private func mavCanResolve(_ id: String) -> Bool {
@@ -1816,6 +1818,10 @@ final class LiveStore: ObservableObject {
     private func mavNeedsResolve(_ ch: ChannelDTO) async -> Bool {
         guard let str = ch.sources.compactMap({ $0.url }).first(where: { !$0.isEmpty }),
               let u = URL(string: str) else { return false }
+        // 132 日志：解析完拿着刚验通的地址重开，这里又验一次（4 秒）再报「清单不活」。
+        // 两分钟内刚实检过的地址直接算活，别重复验、也别打那条误导人的日志。
+        if let t = mavJustVerified[u.absoluteString],
+           Date().timeIntervalSince(t) < 120 { return false }
         if PlaylistRelay.shared.hasCachedPlaylist(u) { return false }
         var req = URLRequest(url: u)
         req.timeoutInterval = 4
@@ -1858,6 +1864,7 @@ final class LiveStore: ObservableObject {
         var nc = ch
         // **验通的全部塞进去（132）**：第一条起播，剩下的当兜底候选。
         // 131 只塞一条，那条 404 之后就只剩老清单里那条死链，来回跳两次直接判死。
+        for u in live { mavJustVerified[u] = Date() }
         var srcs: [SrcDTO] = live.map { SrcDTO(url: $0, label: "重新解析", verified: true) }
         let freshSet = Set(live)
         srcs.append(contentsOf: ch.sources.filter { !freshSet.contains($0.url ?? "") })

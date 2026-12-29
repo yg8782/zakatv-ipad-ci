@@ -80,24 +80,25 @@ final class MavResolve {
             if await Self.alive(c, timeout: 4) { return [c] }
             lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
         }
-        var cands: [String] = []
         // ① 页面 HTML 里现成的（快，约 1 秒）
+        var live: [String] = []
         for host in Self.hosts {
             if let more = await Self.quickCaptures(page: "\(host)/cn/\(slug)"), !more.isEmpty {
-                cands = more
                 Diag.shared.add("MissAV 重新解析 · 页面里现成地址 \(more.count) 条 · \(slug)")
+                live = await Self.verifyCandidates(more)
                 break
             }
         }
-        // ② 真浏览器内核跑一遍
-        if cands.isEmpty {
+        // ② 快速路一条都没验通 → 还是得让真浏览器跑一遍（132 栽的就是这一步没做：
+        //    HTML 里那个 uuid 是旧的，验不过就直接返回空，等于白解析一次）
+        if live.isEmpty {
             let probe = MavProbe()
             for (i, host) in Self.hosts.enumerated() {
                 if let more = await probe.captures(page: "\(host)/cn/\(slug)", timeout: i == 0 ? 14 : 8),
                    !more.isEmpty {
-                    cands = more
                     Diag.shared.add("MissAV 重新解析 · 真浏览器取到 \(more.count) 条 · \(slug)")
-                    break
+                    live = await Self.verifyCandidates(more)
+                    if !live.isEmpty { break }
                 }
                 if await probe.sawChallenge {
                     Diag.shared.add("MissAV 重新解析 · 撞上人机校验页（\(host)）· \(slug)")
@@ -105,18 +106,21 @@ final class MavResolve {
                 }
             }
         }
-        guard !cands.isEmpty else { return [] }
-        // ③ 逐条实检：最多验 3 条，命中就够（第一条通常 0.3~1 秒就回）
+        if let first = live.first { remember(slug, first) }
+        return live
+    }
+
+    /// 逐条实检（最多验 3 条，凑够 2 条活的就停）。
+    static func verifyCandidates(_ cands: [String]) async -> [String] {
         var live: [String] = []
         for u in cands.prefix(3) {
-            if await Self.alive(u) {
+            if await alive(u) {
                 live.append(u)
                 if live.count >= 2 { break }
             } else {
-                Diag.shared.add("MissAV 重新解析 · 这条候选不通（\(Self.short(u))）· 往下验")
+                Diag.shared.add("MissAV 重新解析 · 这条候选不通（\(short(u))）· 往下验")
             }
         }
-        if let first = live.first { remember(slug, first) }
         return live
     }
 
