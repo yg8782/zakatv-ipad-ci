@@ -10,6 +10,14 @@ final class MagnetEngine {
     /// 这台机器上一次失败的原因（起播失败时写进状态栏和日志，别只说「暂无源」）。
     private(set) var lastFailReason: String = ""
 
+    /// 这张网是不是把 BT 掐了（134）。
+    ///
+    /// 133 真机日志（09:50:46 → 09:51:56）：进磁力区预热 2 路，第一批 35 秒「一个 peer 都没连上」，
+    /// 第二批又 35 秒同样，第三批还是 —— 六个种子排着一共空耗近 2 分钟，
+    /// 其实第一个就已经说明问题了：**不是这个种子没人做种，是这张网连不上任何 peer**。
+    /// 命中之后预热直接停手，用户手动点开仍然给一次机会（但把 60 秒砍到 20 秒）。
+    private var btBlockedAt: Date?
+
     private let cond = NSCondition()
     private var client: TorrentkitClient?
     private var streams: [String: TorrentkitStream] = [:]
@@ -258,14 +266,19 @@ final class MagnetEngine {
         if streams[key] != nil { cond.unlock(); return true }
         if !user, let t = failed[key], Date().timeIntervalSince(t) < 5 { cond.unlock(); return false }
         if !user, let t = prefetchFailedAt[key], Date().timeIntervalSince(t) < 90 { cond.unlock(); return false }
+        // 134：这张网连不上任何 peer 时，预热不再一个个排着空等
+        if !user, let t = btBlockedAt, Date().timeIntervalSince(t) < 300 { cond.unlock(); return false }
         starting.insert(key)
         cond.unlock()
 
         var ok = false
         var reason = ""
         let t0 = Date()
+        // 用户点开时也认这条：网封了 BT，给 60 秒和给 20 秒结果一样，别让界面干等着
+        var budget = wait
+        if user, let t = btBlockedAt, Date().timeIntervalSince(t) < 300 { budget = min(wait, 20) }
         if let c = ensureClient() {
-            Diag.shared.add("磁力开始 \(key.prefix(8)) · 等片源（最多 \(Int(wait)) 秒）· 缓存盘可用 \(c.freeDisk()) · 模式 \(c.mode())")
+            Diag.shared.add("磁力开始 \(key.prefix(8)) · 等片源（最多 \(Int(budget)) 秒）· 缓存盘可用 \(c.freeDisk()) · 模式 \(c.mode())")
             // 等的时候每 1.5 秒把引擎状态打进日志：连了几个 peer、下了多少、元数据到没到。
             // 以前这里是一片空白，用户只能看到「正在连接 4K 片源…」然后失败，
             // 到底是没人做种、还是网络封了 BT，谁都看不出来。
@@ -297,7 +310,7 @@ final class MagnetEngine {
                 gate.lock(); alive = false; gate.unlock()
             }
             do {
-                let s = try c.add(magnetURL(key), timeoutSec: Int(wait))
+                let s = try c.add(magnetURL(key), timeoutSec: Int(budget))
                 cond.lock()
                 // 预热和用户点开可能同时在等同一个任务（引擎那边是复用的同一个 torrent）。
                 // 已有 stream 就留先前那个，新的只丢引用 —— **绝不能 Close**：
@@ -339,6 +352,14 @@ final class MagnetEngine {
             // 用户路径失败：短冷却（他自己可能马上重点一次）。
             // 预热路径失败：长冷却 —— 这条片现在就是没人做种，再试只是白占一路并发。
             if user { failed[key] = Date() } else { prefetchFailedAt[key] = Date() }
+            // 134：一个 peer 都没连上 = 这张网把 BT 掐了，不是这一个种子的事。
+            // 记下来，后面几条预热直接放手，别再一条条排着各等 35 秒。
+            if reason.contains("peers=0") || reason.contains("一个 peer 都没连上") {
+                if btBlockedAt == nil || Date().timeIntervalSince(btBlockedAt!) > 300 {
+                    Diag.shared.add("磁力预热先停 · 这张网连不上任何 peer（不是单个种子的问题）· 5 分钟内不再排着空等")
+                }
+                btBlockedAt = Date()
+            }
         }
         cond.broadcast()
         cond.unlock()

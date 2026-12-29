@@ -36,6 +36,35 @@ final class MavResolve {
     private var memo: [String: (url: String, at: Date)] = [:]
     private let lock = NSLock()
 
+    /// 上一轮 freshStreams 空的**原因**（1.10.83 / 134）。
+    ///
+    /// `network` 网络到源站不通（超时）· `gone` 源站撤片（404）· `challenge` 人机校验
+    /// · `blocked` CDN 拦截页 · `none` 页面里本来就没地址。
+    /// 133 把这几样一律当「源站可能真没这部了」，用户会以为片被删了。
+    private(set) var lastEmptyWhy = ""
+
+    /// 给状态栏/日志说人话用。
+    var emptyReasonText: String {
+        switch lastEmptyWhy {
+        case "network": return "网络连不上片源服务器（超时）"
+        case "gone": return "源站撤片（404）"
+        case "challenge": return "源站这会儿要人机验证"
+        case "blocked": return "CDN 拦截页（按出口拦）"
+        default: return "页面里没取到播放地址"
+        }
+    }
+
+    /// 起播失败时给用户看的那一句。**超时不能写成「片没了」** —— 等会儿还能播。
+    var emptyReasonHint: String {
+        switch lastEmptyWhy {
+        case "network": return "这台的网络现在连不上片源服务器（超时，不是片被撤）· 换张网或过一会儿再试"
+        case "challenge": return "源站这会儿在做验证 · 过几分钟再点"
+        case "gone": return "这部在源站已经没有可用片源了 · 换一部试试"
+        case "blocked": return "片源这会儿把这条线路挡了 · 过一会儿再点"
+        default: return "这部这会儿取不到片源 · 换一部或稍后再试"
+        }
+    }
+
     /// surrit CDN 发下来的 cookie（页面跑起来之后才会有）
     private(set) var cdnCookie = ""
 
@@ -75,9 +104,14 @@ final class MavResolve {
     /// ③ **拿到就直接当「已验证」起播**，404 让用户白等一轮。
     /// 现在：把能拼的候选都拼出来，逐条用 `alive()` 实检，验通的才算数。
     func freshStreams(slug: String) async -> [String] {
+        lastEmptyWhy = ""
+        var kinds: [String] = []
+        var sawChallenge = false
         if let c = cached(slug) {
             // 缓存里的也要当场再确认一次（可能是十几分钟前的地址，早就撤了）
-            if await Self.alive(c, timeout: 4) { return [c] }
+            let k = await Self.probeKind(c, timeout: 4)
+            if k == "ok" { return [c] }
+            kinds.append(k)
             lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
         }
         // ① 页面 HTML 里现成的（快，约 1 秒）
@@ -85,7 +119,9 @@ final class MavResolve {
         for host in Self.hosts {
             if let more = await Self.quickCaptures(page: "\(host)/cn/\(slug)"), !more.isEmpty {
                 Diag.shared.add("MissAV 重新解析 · 页面里现成地址 \(more.count) 条 · \(slug)")
-                live = await Self.verifyCandidates(more)
+                let r = await Self.verifyCandidates(more)
+                live = r.live
+                kinds.append(contentsOf: r.kinds)
                 break
             }
         }
@@ -97,31 +133,56 @@ final class MavResolve {
                 if let more = await probe.captures(page: "\(host)/cn/\(slug)", timeout: i == 0 ? 14 : 8),
                    !more.isEmpty {
                     Diag.shared.add("MissAV 重新解析 · 真浏览器取到 \(more.count) 条 · \(slug)")
-                    live = await Self.verifyCandidates(more)
+                    let r = await Self.verifyCandidates(more)
+                    live = r.live
+                    kinds.append(contentsOf: r.kinds)
                     if !live.isEmpty { break }
                 }
                 if await probe.sawChallenge {
                     Diag.shared.add("MissAV 重新解析 · 撞上人机校验页（\(host)）· \(slug)")
+                    sawChallenge = true
                     break
                 }
             }
         }
-        if let first = live.first { remember(slug, first) }
+        if let first = live.first {
+            remember(slug, first)
+        } else {
+            lastEmptyWhy = Self.classify(kinds, challenge: sawChallenge)
+            Diag.shared.add("MissAV 重新解析没取到 · 原因 \(lastEmptyWhy)"
+                + (kinds.isEmpty ? "" : " · 候选逐个 \(kinds.prefix(6).joined(separator: "/"))") + " · \(slug)")
+        }
         return live
     }
 
+    /// 空的这一轮到底是哪种空（134）。
+    ///
+    /// 顺序有讲究：**先看有没有真 404**（那是源站撤片，换网络也没用），
+    /// 再看超时（网络不通，等会儿还能播），最后才是校验页/拦截页。
+    private static func classify(_ kinds: [String], challenge: Bool) -> String {
+        if kinds.contains("gone") { return "gone" }
+        if kinds.contains("timeout") { return "network" }
+        if challenge { return "challenge" }
+        if kinds.contains(where: { $0 == "blocked" || $0.hasPrefix("http") }) { return "blocked" }
+        return "none"
+    }
+
     /// 逐条实检（最多验 3 条，凑够 2 条活的就停）。
-    static func verifyCandidates(_ cands: [String]) async -> [String] {
+    /// 返回活的和每条的死法 —— 上层要拿「死法」区分是网络不通还是片被撤了。
+    static func verifyCandidates(_ cands: [String]) async -> (live: [String], kinds: [String]) {
         var live: [String] = []
+        var kinds: [String] = []
         for u in cands.prefix(3) {
-            if await alive(u) {
+            let k = await probeKind(u)
+            if k == "ok" {
                 live.append(u)
                 if live.count >= 2 { break }
             } else {
-                Diag.shared.add("MissAV 重新解析 · 这条候选不通（\(short(u))）· 往下验")
+                kinds.append(k)
+                Diag.shared.add("MissAV 重新解析 · 这条候选不通（\(k) · \(short(u))）· 往下验")
             }
         }
-        return live
+        return (live, kinds)
     }
 
     /// 兼容旧调用：只要一条。
@@ -135,7 +196,21 @@ final class MavResolve {
     /// 回 CF 那页 27150 字节的 `Not Found`、或者人机校验页，都过不了这一关。
     /// 一次几百毫秒 —— 比让用户点开黑屏等 30 秒划算太多。
     static func alive(_ url: String, timeout: Double = 3.5) async -> Bool {
-        guard let u = URL(string: url) else { return false }
+        let k = await probeKind(url, timeout: timeout)
+        return k == "ok"
+    }
+
+    /// 这一条到底是「能播」还是「哪种不能播」（1.10.83 / 134）。
+    ///
+    /// 133 真机日志（09:52:12）栽在这里：直连超时、家宽节点超时、换 3 个出口全超时，
+    /// 结果一律报成「重新解析没拿到可播地址（源站可能真没这部了）」——
+    /// 用户以为片被删了，其实是**这台机器此刻网络到源站整条不通**。
+    /// 超时和撤片是两件完全不同的事，必须分开：超时等会儿还能播，撤片就是永远没了。
+    ///
+    /// 返回：`ok` 有 #EXTM3U / `timeout` 请求根本没回来 / `gone` 404 撤片
+    ///      / `blocked` 200 但不是清单（CDN 拦截页）/ `http<code>` 其它状态码
+    static func probeKind(_ url: String, timeout: Double = 3.5) async -> String {
+        guard let u = URL(string: url) else { return "bad" }
         func once(_ withRange: Bool) async -> (Int, Data)? {
             var req = URLRequest(url: u)
             req.timeoutInterval = timeout
@@ -151,9 +226,11 @@ final class MavResolve {
         var r = await once(true)
         // 有的 CDN 不认 Range（回 416 或直接 200 全量），退一步不带 Range 再问一次
         if let x = r, x.0 != 200, x.0 != 206 { r = await once(false) }
-        guard let (code, data) = r, code == 200 || code == 206 else { return false }
+        guard let (code, data) = r else { return "timeout" }
+        if code == 404 { return "gone" }
+        guard code == 200 || code == 206 else { return "http\(code)" }
         let text = String(data: data.prefix(4096), encoding: .utf8) ?? ""
-        return text.contains("#EXTM3U")
+        return text.contains("#EXTM3U") ? "ok" : "blocked"
     }
 
     private static func short(_ u: String) -> String {

@@ -196,7 +196,7 @@ final class PlaylistRelay {
         lock.lock()
         segFlowAt[id] = Date()
         if segFlowAt.count > 450 {
-            let cut = Date().addingTimeInterval(-180)
+            let cut = Date().addingTimeInterval(-600)
             for (k, v) in segFlowAt where v < cut { segFlowAt.removeValue(forKey: k) }
         }
         lock.unlock()
@@ -2207,7 +2207,29 @@ final class PlaylistRelay {
         mavScanLock.lock(); mavScanning.remove(host.lowercased()); mavScanLock.unlock()
     }
 
-    /// 这台片源被挡时，挨个换节点试（最多 4 个），谁能取到清单就把谁钉住。
+    /// 这台 CDN 此刻整条不通（134）。
+    ///
+    /// 133 真机日志：09:51:23 直连超时 → 换 3 个家宽出口（13+14+13 秒）全超时 → 40 秒白等；
+    /// 09:52:36 用户再点一次，同样的 40 秒又走一遍。**超时是网络层不通，不是出口被挑**，
+    /// 连着换同区域的节点基本都是同一个结果，所以整台记下来，十分钟内不再重复烧首帧。
+    private var mavHostDown: [String: Date] = [:]
+
+    /// 这台 CDN 现在是否已证实「整条不通」（134）。
+    func mavHostIsDown(_ host: String) -> Bool {
+        guard !host.isEmpty else { return false }
+        lock.lock(); defer { lock.unlock() }
+        guard let t = mavHostDown[host] else { return false }
+        if Date().timeIntervalSince(t) > 180 { mavHostDown.removeValue(forKey: host); return false }
+        return true
+    }
+
+    /// 别处（比如点开片重解析）证实「网络连不上」时也记一笔，之后点开就别再白等。
+    func markMavHostDown(_ host: String) {
+        guard !host.isEmpty else { return }
+        lock.lock(); mavHostDown[host] = Date(); lock.unlock()
+    }
+
+    /// 这台片源被挡时，挨个换节点试，谁能取到清单就把谁钉住。
     ///
     /// 背景：MissAV 的 CDN 按出口 IP 判，一旦当前的「最优节点」被挡，清单就永远是拦截页；
     /// 而 App 原来只认那一个节点，从来不试第二个 —— 于是整区 2408 部全军覆没。
@@ -2215,6 +2237,15 @@ final class PlaylistRelay {
     private func scanMissavNodes(_ u: URL, why: String) {
         let host = u.host ?? ""
         guard !host.isEmpty, beginMavScan(host) else { return }
+        lock.lock()
+        let downAt = mavHostDown[host]
+        lock.unlock()
+        if let t = downAt, Date().timeIntervalSince(t)  < 180 {
+            endMavScan(host)
+            Diag.shared.addThrottled("MissAV 这台整条不通 · \(host)（\(Int(180 - Date().timeIntervalSince(t))) 秒后再试，不白耗起播时间）",
+                                     key: "mav.down.\(host)", seconds: 300)
+            return
+        }
         let already = Tunnel.bestNodeLabel(for: host)
         let cands = SsPool.order(forHost: host).filter { $0.label != already }
         guard !cands.isEmpty else { endMavScan(host); return }
@@ -2225,9 +2256,14 @@ final class PlaylistRelay {
         // 所以专线排在前面，扫线扫的就是必然不过的那几个。
         let home = cands.filter { $0.label.contains("家宽") }
         let rest = cands.filter { !$0.label.contains("家宽") }
-        // 131 实测：这批节点对 c.surrit.com 全是 403（CF 按出口 ASN 挡），
-        // 所以扫线最多试 3 个，别拿 8 个把首帧预算吃干净。
-        let picks = Array((home + rest).prefix(3))
+        // **134：超时和拦截要分开对待。**
+        // 超时（连不上）= 亲和网络到这台 CDN 不通，换几个同区域出口都是同一个结果，
+        // 所以只试 2 个、每个 4 秒（原来 3 个 × 6 秒，实测一步就要 13 秒）。
+        // 拦截（403/404 拦截页）= 出口被挑，那才值得多试几个家宽。
+        let networkDown = why.contains("连不上") || why.contains("超时")
+        let budget: [String] = networkDown ? Array((home + rest).prefix(2)) : Array((home + rest).prefix(3))
+        let picks = budget
+        let perTry: Double = networkDown ? 4.0 : 6.0
         Diag.shared.addThrottled("MissAV 片源被挡（\(why)）→ 换节点试 \(picks.count) 个（家宽 \(home.count) 个先用）· \(host)",
                                  key: "mav.scan.start.\(host)", seconds: 300)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -2236,8 +2272,9 @@ final class PlaylistRelay {
             for n in picks {
                 Tunnel.shared.setBestNode(n.label, forHost: host)
                 Tunnel.shared.setEgressHint(host, viaTunnel: true)
-                let r = me.fetchMissav(u, direct: 1.5, viaTunnel: 6.0)
+                let r = me.fetchMissav(u, direct: 1.5, viaTunnel: perTry)
                 if me.missavAccept(r) {
+                    me.lock.lock(); me.mavHostDown.removeValue(forKey: host); me.lock.unlock()
                     Diag.shared.add("MissAV 换节点通了 · \(n.label) · \(me.missavBrief(r)) · \(host)（点开就用这条线）")
                     return
                 }
@@ -2246,7 +2283,12 @@ final class PlaylistRelay {
             }
             // 全军覆没：把记录清掉，回到按延迟/地区自动排，下次进区重新找
             Tunnel.shared.setBestNode(nil, forHost: host)
-            Diag.shared.add("MissAV 换过 \(picks.count) 个节点都不通 · \(host)（已清掉钉住的节点，下次进区重试）")
+            if networkDown {
+                me.lock.lock(); me.mavHostDown[host] = Date(); me.lock.unlock()
+                Diag.shared.add("MissAV 这台这会儿整条不通（连不上，不是被拦）· \(host) · 3 分钟内不再重复试，换张网或过会儿再来")
+            } else {
+                Diag.shared.add("MissAV 换过 \(picks.count) 个节点都不通 · \(host)（已清掉钉住的节点，下次进区重试）")
+            }
         }
     }
 
@@ -2479,6 +2521,16 @@ final class PlaylistRelay {
             return u
         }.filter { !mavSrcIsGone($0) }
         guard let host = cands.first?.host else { return }
+        // 134：这台刚才已经证实「整条不通」（连不上，不是被拦），3 分钟内不再预检。
+        // 133 真机日志里每次进区都要白等 40 秒把三个出口撞一遍，用户切来切去就是一次次等。
+        lock.lock()
+        let downAt = mavHostDown[host]
+        lock.unlock()
+        if let t = downAt, Date().timeIntervalSince(t)  < 180 {
+            Diag.shared.addThrottled("MissAV 进区预检跳过（这台 3 分钟内证实过连不上）· \(host)",
+                                     key: "mav.down.prewarm", seconds: 600)
+            return
+        }
         // 正在播（出口已锁）时预检一律跳过：预检只该在「还没人用这条线」时给个提示，
         // 用户已经点开且在播了，它再去判一次就是捣乱（见 Tunnel.egressHint 注释）。
         if Tunnel.shared.lockedEgress(host) != nil {

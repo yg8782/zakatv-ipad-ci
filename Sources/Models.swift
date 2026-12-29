@@ -314,14 +314,21 @@ enum SourceRepo {
         // ① 先探版本：不比本机新的源直接跳过
         var worth: [String] = []
         var topSeen = minVersion
+        // 134：**「线上没有新版」不是「没取到」**。133 真机日志（09:49:59）里四个源
+        // 全都不比本机新，却报了「线上清单没取到 · fastly 是旧版 v196」，
+        // 看着像清单拉挂了，实际是它本来就该跳过。这两个要分开说。
+        var sawOld = false
+        var sawErr = false
         for a in addrs {
             if let v = await peekVersion(a) {
                 if v > topSeen {
                     worth.append(a)
                     topSeen = v
                 } else {
+                    sawOld = true
+                    // 同一个 host 只记一条：remoteURLs 里 http/https 两个地址会各报一次
                     Diag.shared.addThrottled("线上清单旧版跳过 v\(v) · \(hostOf(a))（本机 v\(minVersion)）",
-                                             key: "pl.skip.\(a)", seconds: 300)
+                                             key: "pl.skip.\(hostOf(a))", seconds: 300)
                 }
             } else {
                 // 探不出来（有的源不认 Range）就老实拉一次
@@ -346,15 +353,16 @@ enum SourceRepo {
                 let host = url.host ?? addr
                 do {
                     let (data, resp) = try await URLSession.shared.data(for: req)
-                    guard let http = resp as? HTTPURLResponse else { lastErr = "\(host) 无响应"; continue }
-                    guard http.statusCode == 200 else { lastErr = "\(host) HTTP \(http.statusCode)"; continue }
-                    guard let p = decode(data) else { lastErr = "\(host) 解析失败 \(data.count) 字节"; continue }
+                    guard let http = resp as? HTTPURLResponse else { lastErr = "\(host) 无响应"; sawErr = true; continue }
+                    guard http.statusCode == 200 else { lastErr = "\(host) HTTP \(http.statusCode)"; sawErr = true; continue }
+                    guard let p = decode(data) else { lastErr = "\(host) 解析失败 \(data.count) 字节"; sawErr = true; continue }
                     let total = p.groups.reduce(0) { $0 + $1.channels.count }
                     if p.version <= minVersion {
                         // 探针说不新、结果拉下来也不新（版本在 512 字节之外）：当作旧版跳过，别刷屏
                         lastErr = "\(host) 是旧版 v\(p.version)"
+                        sawOld = true
                         Diag.shared.addThrottled("线上清单旧版跳过 v\(p.version) · \(host)（本机 v\(minVersion)）",
-                                                 key: "pl.skip.\(addr)", seconds: 300)
+                                                 key: "pl.skip.\(host)", seconds: 300)
                         continue
                     }
                     Diag.shared.add("线上清单 v\(p.version) · \(p.groups.count) 组 / \(total) 台 · \(data.count) 字节 · \(host)")
@@ -366,6 +374,7 @@ enum SourceRepo {
                     }
                 } catch {
                     lastErr = "\(host) \(error.localizedDescription)"
+                    sawErr = true
                 }
             }
             if best != nil { break }
@@ -378,6 +387,13 @@ enum SourceRepo {
             lastRemoteStatus = "线上清单 v\(b.version) · \(b.groups.count) 区 / \(total) 台 · 取到 \(d.count) 字节 · \(bestTag)"
             Diag.shared.add("线上清单选定 v\(b.version) · \(b.groups.count) 组 / \(total) 台 · 来源 \(bestTag)")
             return b
+        }
+        if !sawErr, sawOld {
+            // 四个源都只是「不比本机新」，一个真错误都没有 —— 这不是没取到
+            lastRemoteStatus = "线上无新版 · 本机已是最新 v\(minVersion)"
+            Diag.shared.addThrottled("线上清单无新版 · 本机已是 v\(minVersion)（线上源都比它旧）",
+                                     key: "pl.nonew", seconds: 300)
+            return nil
         }
         lastRemoteStatus = "线上没取到 · \(lastErr)"
         Diag.shared.add("线上清单没取到 · \(lastErr)")

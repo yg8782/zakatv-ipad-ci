@@ -1845,6 +1845,15 @@ final class LiveStore: ObservableObject {
     @discardableResult
     private func resolveMavAndReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
         guard MavResolve.slug(ch.id) != nil else { return false }
+        // 134：这台十分钟内已经证实「连不上源站」，这时再开浏览器重解析一定还是空，
+        // 只会让用户干等十几秒。直接给实话，别让他以为是片被删了。
+        if let str = ch.sources.compactMap({ $0.url }).first(where: { !$0.isEmpty }),
+           let h = URL(string: str)?.host,
+           PlaylistRelay.shared.mavHostIsDown(h) {
+            Diag.shared.add("\(ch.name)：这台这会儿连不上片源服务器（超时）· 不再开浏览器重解析")
+            status = "这台的网络现在连不上片源服务器（超时，不是片被撤）· 换张网或过一会儿再试"
+            return false
+        }
         guard mavCanResolve(ch.id) else {
             Diag.shared.add("\(ch.name)：这条已经重新解析过 \(mavResolveRounds[ch.id] ?? 0) 轮了，不再重跑")
             return false
@@ -1856,8 +1865,16 @@ final class LiveStore: ObservableObject {
         guard let slug = MavResolve.slug(ch.id) else { return false }
         let live = await MavResolve.shared.freshStreams(slug: slug)
         guard !live.isEmpty else {
-            Diag.shared.add("\(ch.name)：重新解析没拿到可播地址（源站可能真没这部了）")
-            status = "这部在源站已经没有可用片源了 · 换一部试试"
+            // 134：超时 ≠ 撤片。133 一律写「源站可能真没这部了」，
+            // 但真机日志里那次是直连 + 3 个家宽出口全超时 —— 片还在，是这台机器网络不通。
+            Diag.shared.add("\(ch.name)：重新解析没拿到可播地址（\(MavResolve.shared.emptyReasonText)）")
+            status = MavResolve.shared.emptyReasonHint
+            // 证实是「网络连不上」就记一笔：十分钟内再点这部/这部所在区，直接给实话不白等
+            if MavResolve.shared.lastEmptyWhy == "network",
+               let str = ch.sources.compactMap({ $0.url }).first(where: { !$0.isEmpty }),
+               let h = URL(string: str)?.host {
+                PlaylistRelay.shared.markMavHostDown(h)
+            }
             return false
         }
         if gen != playGen { return true }
