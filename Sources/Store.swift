@@ -511,6 +511,19 @@ final class LiveStore: ObservableObject {
         }
         let chans = g.channels
         guard !chans.isEmpty else { return }
+        // 134：115 云盘条目一律不预热（heatOne 里早就 return false 了，探活不带登录态必 403）。
+        // 但它们还挂在预热池里数数，于是 LTX 那 891 部全报「命中 0 台」——
+        // 用户真机日志里看着像整区挂了，其实一部都没真探过。这里先分出来，别再混淆。
+        func isCloudOnly(_ ch: ChannelDTO) -> Bool {
+            let us = ch.sources.compactMap { $0.url }
+            return !us.isEmpty && us.allSatisfy { C115.isCloudHost($0) }
+        }
+        let cloudOnly = chans.filter { isCloudOnly($0) }.count
+        let heatable = cloudOnly > 0 ? chans.filter { !isCloudOnly($0) } : chans
+        guard !heatable.isEmpty else {
+            Diag.shared.add("进区不预热 · \(chans.count) 部全是云盘直连（点开现取）")
+            return
+        }
         // 裸流区（辽宁那批）用端口快探，0.6 秒一条、不打源站，整区开 4 路也快；
         // 网关台只是问一次网关（不打流），开 3 路；普通流还是 2 路（并发再高会把源站 CDN 打挂）
         let allRaw = chans.allSatisfy { ch in ch.sources.contains { Net.isRaw($0.url ?? "") } }
@@ -525,13 +538,13 @@ final class LiveStore: ObservableObject {
             await Net.HostGate.shared.resetHeat()
             var hits = 0
             await withTaskGroup(of: Int.self) { grp in
-                for start in 0..<min(workers, chans.count) {
+                for start in 0..<min(workers, heatable.count) {
                     grp.addTask {
                         var got = 0
                         var i = start
-                        while i < chans.count {
+                        while i < heatable.count {
                             if Task.isCancelled { return got }
-                            if await self.heatOne(chans[i]) { got += 1 }
+                            if await self.heatOne(heatable[i]) { got += 1 }
                             // 正在播的时候让出带宽：探活放慢，别跟播放抢
                             let busy = await self.current
                             if busy != nil {
@@ -545,7 +558,11 @@ final class LiveStore: ObservableObject {
                 for await got in grp { hits += got }
             }
             if !Task.isCancelled {
-                Diag.shared.add("已提前预热本区 \(chans.count) 台 · 命中 \(hits) 台")
+                if cloudOnly > 0 {
+                    Diag.shared.add("已提前预热本区 \(heatable.count) 台 · 命中 \(hits) 台 · 另有 \(cloudOnly) 部云盘直连（点开现取，不预热）")
+                } else {
+                    Diag.shared.add("已提前预热本区 \(heatable.count) 台 · 命中 \(hits) 台")
+                }
             }
         }
     }
