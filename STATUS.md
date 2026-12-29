@@ -1477,3 +1477,52 @@ MissAV 那 2424 台是真播不了 —— 干净的片子被 `c.surrit.com` 按*
    出画面后一行 `页面播放器已就位`。
 2. 没出画面但页面正常 → 日志会写 `播放器在页面内嵌页里 · 点一下画面开始播放`（播放器在跨域 iframe）。
 3. 三个域名全打不开 → `片源页几个域名都打不开`，那是这台网络到 missav 本身不通。
+
+---
+
+## 139 收尾（1.10.88 / 139 · 12-29 06:50）
+
+### 构建
+
+第三轮（aae7c18，删掉孤立 .buttonStyle 之后）编译通过、ipa 已出（402,309,866 字节）。
+
+三轮失败/通过对照，免得下次重踩：
+
+| 轮 | 提交 | 结果 | 原因 |
+|---|---|---|---|
+| 1 | 1862126 | 失败 | `App.swift:1326 unable to type-check in reasonable time` —— PlayerPane 的 body 加进网页分支后表达式超推断预算 |
+| 2 | c2b171f | 失败 | `App.swift:1627 instance member 'buttonStyle' cannot be used on type 'View'` —— 抽子视图时多留了一个孤立的 `.buttonStyle` |
+| 3 | aae7c18 | 通过 | body 拆成 topBar / progressBar / bottomBar / stage 四个子视图；bottomBar 通读一遍 |
+
+经验：**这个 body 每加一个 if 分支就得往外抽一层**。拆完 body 里只剩 4 个分支。
+
+### 核验（全部实测，非推断）
+
+- `verify139.py` → **VERIFY_OK**
+  - 版本 1.10.88 / 139 对上，`1.10.87 (138)` 已消失
+  - 二进制 66,110,888 字节；这版 9 条新文案全部在包内
+  - 清单 v197 · 34 区 · 5586 台；台标 154（对不上 0）；女优海报 14；系列 logo 9；字幕 18
+  - 封面 5384 张（covers_a 2968 + covers_mav 2424），MissAV 区 2424 部仍在
+  - 源码接线 9 条全中（WebSurface 挂载、无挡点击层、进度两条路、Store 三个入口、WebPlay 三项配置）
+- `sim138.py` → **SIM_OK**：177 条资源全部一级精确命中，0 条走兜底
+- 装得上：UIDeviceFamily=[2]（iPad only）· MinimumOSVersion 16.0 · arm64 thin · 28 个内嵌框架在 · 未签名（自签安装）
+
+### 两处「假 FAIL」的原因（脚本自己的期望串写错，不是包的问题）
+
+1. 核验脚本第 146 行期望横幅写「网页内嵌播放（页面自己发请求」，
+   实际横幅写的是「MissAV 区内嵌网页播放（页面自己发请求、走设备 IP，原生路照留在按钮里能切回去）」。
+2. SRC_MUST 里期望 `let totalDur = store.webMode ? …`，实际实现是计算属性
+   `playDuration` / `playPosition`（`store.webMode ? web.duration : engine.duration`）。
+
+两处都已把脚本期望值对齐实现，重跑 VERIFY_OK。**下次改文案或改名，先看脚本期望串。**
+
+### 待真机（这版唯一没被证明的事）
+
+WKWebView 在真机上能不能把 missav 页起播。四条日志对照写在交付说明第四节：
+`这条 CDN 按出口 IP 拦` → `页面播放器已就位` → `画面已出`；若是
+`播放器在页面内嵌页里 · 点一下画面开始播放` 属正常跨域路径；若是
+`片源页几个域名都打不开` 则是这台网络到 missav 不通。
+
+风险点（写下来别忘）：iOS 的 WKWebView 里 `<video src=*.m3u8>` 走系统 HLS 一播就起；
+若页面用的是 MSE 那套（hls.js），iOS 17.1 以下不支持 ManagedMediaSource，会停在黑屏——
+真机反馈黑屏时先分辨是哪种，别急着改代码。

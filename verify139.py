@@ -52,7 +52,7 @@ OLD = [
 SRC_MUST = [
     ("Sources/App.swift", "WebSurface(box: web)", "播放区挂上了网页承载层"),
     ("Sources/App.swift", "if !store.webMode {", "网页模式下不加那层挡点击的 Color.clear"),
-    ("Sources/App.swift", "let totalDur = store.webMode ? web.duration : engine.duration",
+    ("Sources/App.swift", "store.webMode ? web.duration : engine.duration",
      "进度条两条路各读各的"),
     ("Sources/Store.swift", "webBox.pageURL = \"https://missav.ws/cn/", "点开时打开片源页"),
     ("Sources/Store.swift", "func stopWebPlay()", "离开时把页面停掉"),
@@ -143,7 +143,7 @@ def main():
         fail.append("系列 logo 退化 %d" % len(series))
 
     # 5 老功能串还在
-    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "网页内嵌播放（页面自己发请求"]:
+    for s in ["磁力边下边播已接线", "115 云盘直连播放已内置", "MissAV 区内嵌网页播放（页面自己发请求"]:
         if s.encode() not in blob:
             fail.append("功能串没了: " + s)
 
