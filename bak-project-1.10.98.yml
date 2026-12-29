@@ -1,0 +1,96 @@
+name: ZakaTVIPad
+options:
+  bundleIdPrefix: com.zakatv
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    branch: main
+
+targets:
+  ZakaTVIPad:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+      - path: Resources/sources.json
+      - path: Resources/app-config.json
+      - path: Resources/Assets.xcassets
+      # 欧美中文区的官方海报内置进包（199 张 / 约 19MB）：
+      # 点开就有图，不用等网络。folder reference = 包里保留 covers_cn 目录。
+      - path: Resources/covers_cn
+        type: folder
+        buildPhase: resources
+      # 成人A片区（8 大系列 + 8 女优 + LTX 破解）的官方原图，约 1500 张：
+      # 同样内置进包，点开就有图、不等网络。
+      - path: Resources/covers_a
+        type: folder
+        buildPhase: resources
+      # MissAV 無碼流出区的封面（1.10.64 / 115）：抓下来压到 480 宽打进包，
+      # 打开区就是满屏封面，不用等网络加载。
+      - path: Resources/covers_mav
+        type: folder
+        buildPhase: resources
+      # 8 大系列区的品牌官网英文 logo（1.10.75 / 126）：
+      # 各品牌官网矢量字标渲染成的透明底 PNG（9 张 228KB），
+      # 左栏分区行直接显示品牌英文，不再是一行 emoji + 中文。
+      - path: Resources/logos_series
+        type: folder
+        buildPhase: resources
+      # 直播台的真实台标（1.10.77 / 128）：用户原话「直播台要的是每个电视台的
+      # 台标做成图标」。146 个台各一张 96×96 PNG，包里读、不联网；
+      # 没公开台标源的台（成人台、部分付费频道）清单不给 logo，照旧回落到色块。
+      # 女优专区的官网人物海报（132）：Vixen Group 官网演员墙那张竖版海报
+      # （官网 620×1060，包里存 300×513，比例不动），左栏和区头都直接读包内。
+      - path: Resources/actors_a
+        type: folder
+        buildPhase: resources
+      - path: Resources/logos_tv
+        type: folder
+        buildPhase: resources
+      # 注：MissAV 页面那条 chinese-subtitle.vtt 实测 2399 部全部 404（模板占位），
+      # 官方字幕源已经没有了。现在的中文字幕来自 Javzimu（按番号取 srt），
+      # 抓下来的这批打进包，点开直接挂上、不走网络。
+      # 播放器通路：ChannelDTO.sub → Player.sub-add；没写 sub 的条目由
+      # BundleStats.subtitle(forChannel:) 按 id 在包内找，线上清单旧也能挂上。
+      - path: Resources/subs_mav
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
+        PRODUCT_NAME: ZakaTV
+        MARKETING_VERSION: "1.10.97"
+        CURRENT_PROJECT_VERSION: "148"
+        INFOPLIST_FILE: Resources/Info.plist
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        ENABLE_BITCODE: "NO"
+        ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+        SWIFT_OPTIMIZATION_LEVEL: "-O"
+        CLANG_CXX_LANGUAGE_STANDARD: "c++17"
+        CLANG_CXX_LIBRARY: "libc++"
+        GCC_OPTIMIZATION_LEVEL: "3"
+        GCC_C_LANGUAGE_STANDARD: "gnu11"
+        OTHER_CPLUSPLUSFLAGS: "$(inherited) -Wno-shorten-64-to-32 -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -fno-exceptions -fno-rtti"
+        OTHER_LDFLAGS: "-ObjC"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    dependencies:
+      # MissAV 片源重新解析要开真浏览器内核（WKWebView）：页面自己的播放器
+      # 去要清单，我们把它在用的那条 m3u8 抄下来（夜匣同款路子）。
+      - sdk: WebKit.framework
+      - package: MPVKit
+        product: MPVKit-GPL
+      - framework: Frameworks/TorrentKit.xcframework
+        embed: false

@@ -1,0 +1,559 @@
+import Foundation
+import UIKit
+import WebKit
+
+extension Notification.Name {
+    /// 封面自愈成功一张（视图收到后重读本机图）。object 是片 id。
+    static let coverHealed = Notification.Name("ZakaCoverHealed")
+}
+
+/// 封面自愈（1.10.98 / 149）
+///
+/// 用户选的是「App 内自愈，走我设备的网络按番号取」这条路（原话：选①）。
+///
+/// 为什么必须在 App 里做：出问题的这批封面（女优区那 177 张）要从片源站拿官方图，
+/// 而片源站和它的图床都按出口 IP / Referer 拦。实测部署机那条出口：
+/// `missav.live` 回 CF 拦截页（403），图床回 `AccessDenied`（阿里云 OSS 403），
+/// 服务器上重抓这条路是死的。真机上用户的网络是通的（他日志里 `c.surrit.com`
+/// 直连预检 200、跑完还带 `cf-cache-status: HIT`），所以只有 **App 自己按番号去页面取**
+/// 才拿得到 —— 这就是这一版做的事。
+///
+/// 取图分三步：
+/// 1. 开一个**真 WKWebView**（跟片源重新解析那条同款，不进视图层级）跑详情页；
+///    详情页拼不出来就退回站内搜索结果页，按「片商 + 日期 + 演员」挑那一条。
+/// 2. 页面里读 `og:image`，没有就翻 `img`：**只认尺寸够大的**（宽 ≥ 260、高 ≥ 180、
+///    比例 0.5~2.3），站点图标、横幅、占位图一律进不来。
+/// 3. 带 Referer + 页面 cookie 把图下载下来，**再验一遍**（解析得动、够大、形状对），
+///    重编码成 720 宽 JPEG 存本机 —— 之后这个区不再联网，滚多快都有图。
+///
+/// 只补「同一个区里多部片共用同一张图」的那些（名单 `Resources/cover_heal.json`），
+/// 不全区重抓：一个区一百多部，逐部开浏览器就是几十分钟，没必要。
+final class CoverHeal: ObservableObject {
+    static let shared = CoverHeal()
+
+    // MARK: - 设置页直接读的进度
+
+    @Published private(set) var running = false
+    @Published private(set) var doneCount = 0
+    @Published private(set) var totalCount = 0
+    @Published private(set) var okCount = 0
+    @Published private(set) var line = ""
+
+    // MARK: - 内部状态
+
+    private let root: URL
+    private let lock = NSLock()
+    private var mem: [String: UIImage] = [:]
+    private var needs: Set<String> = []
+    private var okIDs: Set<String> = []
+    private var failAt: [String: Double] = [:]
+    private var booted = false
+    private var stopFlag = false
+
+    private let okKey = "coverheal.ok.v1"
+    private let failKey = "coverheal.fail.v1"
+
+    private init() {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory,
+                                            in: .userDomainMask)[0]
+        root = base.appendingPathComponent("cover_heal", isDirectory: true)
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    // MARK: - 启动装载
+
+    /// 读名单 + 已补好的图进内存。**只做一次**（耗时几十毫秒，别每次滚列表都读盘）。
+    func bootstrap() {
+        lock.lock()
+        if booted { lock.unlock(); return }
+        booted = true
+        lock.unlock()
+
+        let ids = UserDefaults.standard.stringArray(forKey: okKey) ?? []
+        let fails = UserDefaults.standard.dictionary(forKey: failKey) ?? [:]
+        var f: [String: Double] = [:]
+        for (k, v) in fails {
+            if let n = v as? Double { f[k] = n }
+            else if let i = v as? Int { f[k] = Double(i) }
+        }
+        let need = Self.loadHealList()
+
+        var loaded: [String: UIImage] = [:]
+        for id in ids {
+            let p = diskURL(id).path
+            if let img = UIImage(contentsOfFile: p) { loaded[id] = img }
+        }
+
+        lock.lock()
+        needs = need
+        okIDs = Set(ids.filter { loaded[$0] != nil })
+        mem = loaded
+        failAt = f
+        lock.unlock()
+    }
+
+    /// 包里那份名单：区 id → 需要自愈的片 id 数组
+    private static func loadHealList() -> Set<String> {
+        guard let u = Bundle.main.url(forResource: "cover_heal", withExtension: "json"),
+              let d = try? Data(contentsOf: u),
+              let obj = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+              let zones = obj["zones"] as? [String: [String]] else { return [] }
+        var out = Set<String>()
+        for (_, v) in zones { for id in v { out.insert(id) } }
+        return out
+    }
+
+    // MARK: - 查询（视图用，必须快）
+
+    func safeName(_ id: String) -> String {
+        let ok = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+        var s = ""
+        for ch in id { s.append(ok.contains(ch) ? ch : "_") }
+        return s
+    }
+
+    func diskURL(_ id: String) -> URL {
+        root.appendingPathComponent(safeName(id) + ".jpg")
+    }
+
+    /// 本机补好的图（没有就 nil，视图继续用包里那张）
+    func image(for id: String) -> UIImage? {
+        if !booted { bootstrap() }
+        lock.lock(); defer { lock.unlock() }
+        return mem[id]
+    }
+
+    func hasHealed(_ id: String) -> Bool {
+        if !booted { bootstrap() }
+        lock.lock(); defer { lock.unlock() }
+        return okIDs.contains(id)
+    }
+
+    /// 这一部是不是在名单里、且还没补好
+    func needsHeal(_ id: String) -> Bool {
+        if !booted { bootstrap() }
+        lock.lock(); defer { lock.unlock() }
+        return needs.contains(id) && okIDs.contains(id) == false
+    }
+
+    /// 某个区里还需要补的（按传入顺序，保持片单顺序）
+    func pending(in ids: [String]) -> [String] {
+        if !booted { bootstrap() }
+        lock.lock(); defer { lock.unlock() }
+        let now = Date().timeIntervalSince1970
+        return ids.filter { id in
+            guard needs.contains(id), !okIDs.contains(id) else { return false }
+            // 失败过的等 24 小时再试（同一张图连着撞三次没意义）
+            if let t = failAt[id], now - t < 24 * 3600 { return false }
+            return true
+        }
+    }
+
+    // MARK: - 跑
+
+    /// 停掉当前这一轮（设置页那颗「停」）
+    func stop() {
+        lock.lock(); stopFlag = true; lock.unlock()
+        line = "已停下"
+    }
+
+    private var shouldStop: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return stopFlag
+    }
+
+    /// 自愈一批。`titles` 是 id → 片名（取图要拿片名去搜）。
+    func run(ids: [String], titles: [String: String], limit: Int = 0) {
+        guard !running else { return }
+        let todo0 = pending(in: ids)
+        var todo = todo0
+        if limit > 0, todo.count > limit { todo = Array(todo.prefix(limit)) }
+        guard !todo.isEmpty else {
+            if todo0.isEmpty {
+                line = "这个区没有需要补的封面"
+            } else {
+                line = "这一轮都轮过了（失败的下次启动再试）"
+            }
+            return
+        }
+        let already = todo0.count
+        running = true
+        stopFlag = false
+        doneCount = 0
+        okCount = 0
+        totalCount = todo.count
+        line = "准备取 \(todo.count) 张（这个区还差 \(already) 张）"
+        Diag.shared.add("封面自愈 · 开始 · \(todo.count) 张（这个区还差 \(already) 张）")
+
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            var ok = 0
+            var done = 0
+            for id in todo {
+                if self.shouldStop { break }
+                let title = titles[id] ?? ""
+                let r = await CoverProbe.shared.cover(id: id, title: title)
+                done += 1
+                if let data = r.data, self.save(data, for: id) {
+                    ok += 1
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .coverHealed, object: id)
+                    }
+                    Diag.shared.add("封面自愈 · 补好 · \(String(title.prefix(40)))")
+                } else {
+                    self.noteFail(id)
+                    Diag.shared.add("封面自愈 · 没取到 · \(String(title.prefix(30))) · \(r.reason)")
+                }
+                let okNow = ok
+                let doneNow = done
+                let lastLine = r.data != nil ? "刚补好：\(String(title.prefix(22)))"
+                    : "没取到：\(String(title.prefix(16))) · \(r.reason)"
+                await MainActor.run {
+                    self.doneCount = doneNow
+                    self.okCount = okNow
+                    self.line = lastLine
+                }
+            }
+            let stopped = self.shouldStop
+            let okFinal = ok
+            await MainActor.run {
+                self.running = false
+                self.line = stopped
+                    ? "已停下 · 这轮补好 \(okFinal) 张"
+                    : "这一轮完成 · 补好 \(okFinal) / \(todo.count) 张"
+            }
+            Diag.shared.add("封面自愈 · 结束 · 补好 \(okFinal) / \(todo.count)")
+        }
+    }
+
+    // MARK: - 存盘
+
+    private func save(_ data: Data, for id: String) -> Bool {
+        guard let img = UIImage(data: data) else { return false }
+        let p = diskURL(id)
+        guard (try? data.write(to: p, options: .atomic)) != nil else { return false }
+        lock.lock()
+        mem[id] = img
+        okIDs.insert(id)
+        failAt.removeValue(forKey: id)
+        let list = Array(okIDs)
+        let fails = failAt
+        lock.unlock()
+        UserDefaults.standard.set(list, forKey: okKey)
+        UserDefaults.standard.set(fails, forKey: failKey)
+        return true
+    }
+
+    private func noteFail(_ id: String) {
+        lock.lock()
+        failAt[id] = Date().timeIntervalSince1970
+        let fails = failAt
+        lock.unlock()
+        UserDefaults.standard.set(fails, forKey: failKey)
+    }
+
+    /// 用户要「把补的全清掉，重新来一遍」时用
+    func resetAll() {
+        lock.lock()
+        let ids = Array(okIDs)
+        mem.removeAll()
+        okIDs.removeAll()
+        failAt.removeAll()
+        line = "已清空自愈记录"
+        lock.unlock()
+        for id in ids { try? FileManager.default.removeItem(at: diskURL(id)) }
+        UserDefaults.standard.removeObject(forKey: okKey)
+        UserDefaults.standard.removeObject(forKey: failKey)
+    }
+}
+
+// MARK: - 真浏览器取图
+
+/// 开一个不进视图层级的 WKWebView，跑片源页，把这一部的官方封面取回来。
+///
+/// 跟 `MavProbe` 是同一个路子（那个抄播放清单，这个抄封面图），
+/// 单独写一个是因为：这里要的是**图片**，而且只跑一次就关，
+/// 跟播放链路的超时/重试策略不能混在一起（不然一边播一边补图会互相打断）。
+@MainActor
+final class CoverProbe {
+    static let shared = CoverProbe()
+
+    /// 从后台任务里访问 shared 是常态（自愈整轮都在后台跑），这里不做 MainActor 隔离
+    nonisolated init() {}
+
+    private var web: WKWebView?
+
+    /// 单独起名，别叫 Result（会跟 Swift.Result 撞，泛型推断一乱就报一堆看不懂的错）
+    struct Shot {
+        var data: Data?
+        var reason: String
+    }
+
+    /// 一部片取一张封面。成功返回**已经重编码好**的 JPEG（720 宽）。
+    func cover(id: String, title: String) async -> Shot {
+        let pages = candidatePages(id: id, title: title)
+        guard !pages.isEmpty else { return Shot(data: nil, reason: "拼不出片源页") }
+
+        for (page, isSearch) in pages {
+            guard let u = URL(string: page) else { continue }
+            let imgs = await openAndRead(u)
+            if imgs.isEmpty { continue }
+            guard let pick = pickImage(imgs, title: title, isSearch: isSearch) else { continue }
+            if let d = await fetchImage(pick, referer: page) {
+                return Shot(data: d, reason: "OK")
+            }
+            // 原生下载被挡（图床要页面上下文）→ 让页面自己 fetch 一遍
+            if let d = await fetchInPage(pick) {
+                return Shot(data: d, reason: "OK(页内)")
+            }
+        }
+        return Shot(data: nil, reason: coverProbeLastWhy)
+    }
+
+    private var coverProbeLastWhy = "页面里没找到封面图"
+
+    // MARK: 候选页
+
+    /// 详情页优先（slug 拼得准就是一步到位），拼不出来 / 打不开再退回搜索页。
+    private func candidatePages(id: String, title: String) -> [(String, Bool)] {
+        var out: [(String, Bool)] = []
+        let hosts = MavResolve.hosts
+        let slug = Self.slugOf(id: id, title: title)
+        for h in hosts.prefix(2) {
+            if let s = slug, !s.isEmpty {
+                out.append((h + "/cn/" + s, false))
+            }
+        }
+        let q = Self.searchQuery(title)
+        if !q.isEmpty {
+            let enc = q.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? q
+            for h in hosts.prefix(2) {
+                out.append((h + "/cn/search/" + enc, true))
+            }
+        }
+        return out
+    }
+
+    /// 片 id 能直接给出 slug 就用（MissAV 条目就是 `mav_<slug>`）；
+    /// 否则按片名拼：`Blacked 25 12 14 Angel Youngs` → `blacked-25-12-14-angel-youngs`
+    static func slugOf(id: String, title: String) -> String? {
+        if id.hasPrefix("mav_") {
+            let s = String(id.dropFirst(4))
+            return s.count > 2 ? s : nil
+        }
+        var t = title.lowercased()
+        let keep = Set("abcdefghijklmnopqrstuvwxyz0123456789 -")
+        t = String(t.map { keep.contains($0) ? $0 : " " })
+        while t.contains("  ") { t = t.replacingOccurrences(of: "  ", with: " ") }
+        t = t.trimmingCharacters(in: .whitespaces)
+        t = t.replacingOccurrences(of: " ", with: "-")
+        while t.contains("--") { t = t.replacingOccurrences(of: "--", with: "-") }
+        guard t.count >= 6 else { return nil }
+        return String(t.prefix(90))
+    }
+
+    /// 搜索词：片商 + 日期 + 演员（片名前面那几段最有用，后面的标题词太杂）
+    static func searchQuery(_ title: String) -> String {
+        let parts = title.split(separator: " ").map(String.init)
+        guard !parts.isEmpty else { return "" }
+        var take: [String] = []
+        for p in parts {
+            take.append(p)
+            if take.count >= 5 { break }
+        }
+        return take.joined(separator: " ")
+    }
+
+    // MARK: 页面
+
+    private struct PageImg {
+        var url: String
+        var alt: String
+        var isOG: Bool
+    }
+
+    private func openAndRead(_ u: URL) async -> [PageImg] {
+        let cfg = WKWebViewConfiguration()
+        cfg.allowsInlineMediaPlayback = true
+        cfg.defaultWebpagePreferences.allowsContentJavaScript = true
+        let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 720), configuration: cfg)
+        w.customUserAgent = MavResolve.ua
+        web = w
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 20
+        req.setValue(MavResolve.acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        w.load(req)
+
+        let js = """
+        (function(){
+          var out=[];
+          try{
+            var og=document.querySelector('meta[property="og:image"]');
+            if(og&&og.content) out.push(og.content+'\\u0001'+'OG');
+          }catch(e){}
+          try{
+            var all=document.querySelectorAll('img');
+            for(var i=0;i<all.length;i++){
+              var im=all[i];
+              var w=im.naturalWidth||0,h=im.naturalHeight||0;
+              if(w<260||h<180) continue;
+              var r=w/h; if(r<0.5||r>2.3) continue;
+              var src=im.currentSrc||im.src||'';
+              if(src.indexOf('http')!==0) continue;
+              out.push(src+'\\u0001'+(im.alt||''));
+            }
+          }catch(e){}
+          return JSON.stringify(out.slice(0,40));
+        })();
+        """
+
+        var got: [PageImg] = []
+        // 页面有图就早点收工；没图就多等几轮（站点慢的时候头两秒还是空白）
+        for _ in 0..<8 {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            if let raw = await eval(js, in: w) {
+                got = Self.parseImgs(raw)
+                if !got.isEmpty { break }
+            }
+        }
+        w.stopLoading()
+        w.loadHTMLString("", baseURL: nil)
+        web = nil
+        if got.isEmpty {
+            coverProbeLastWhy = "页面里没有大图（可能要人机验证）"
+        }
+        return got
+    }
+
+    private static func parseImgs(_ raw: String) -> [PageImg] {
+        guard let d = raw.data(using: .utf8),
+              let arr = (try? JSONSerialization.jsonObject(with: d)) as? [String] else { return [] }
+        var out: [PageImg] = []
+        for s in arr {
+            let parts = s.components(separatedBy: "\u{01}")
+            guard let u = parts.first, u.hasPrefix("http") else { continue }
+            let alt = parts.count > 1 ? parts[1] : ""
+            out.append(PageImg(url: u, alt: alt, isOG: alt == "OG"))
+        }
+        return out
+    }
+
+    /// 详情页：og:image 优先，其次是第一张大图。
+    /// 搜索页：按片名的词命中数打分，取最高的那条（避开同区其他片的封面）。
+    private func pickImage(_ imgs: [PageImg], title: String, isSearch: Bool) -> String? {
+        if let og = imgs.first(where: { $0.isOG }) { return og.url }
+        guard isSearch else { return imgs.first?.url }
+        let words = title.lowercased()
+            .split(separator: " ")
+            .map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+            .filter { $0.count >= 3 }
+        guard !words.isEmpty else { return imgs.first?.url }
+        var best: (String, Int)?
+        for im in imgs {
+            let a = im.alt.lowercased()
+            var score = 0
+            for w in words where a.contains(w) { score += 1 }
+            if let b = best, b.1 >= score { continue }
+            best = (im.url, score)
+        }
+        return best?.0
+    }
+
+    // MARK: 取图
+
+    private func fetchImage(_ urlStr: String, referer: String) async -> Data? {
+        guard let u = URL(string: urlStr) else { return nil }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 20
+        req.setValue(MavResolve.ua, forHTTPHeaderField: "User-Agent")
+        req.setValue(referer, forHTTPHeaderField: "Referer")
+        req.setValue(MavResolve.acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 20
+        let session = URLSession(configuration: cfg)
+        guard let (data, resp) = try? await session.data(for: req) else { return nil }
+        if let h = resp as? HTTPURLResponse, h.statusCode != 200 { return nil }
+        guard let out = Self.normalize(data) else {
+            coverProbeLastWhy = "取回来的不是一张能用的图"
+            return nil
+        }
+        return out
+    }
+
+    /// 图床按 Referer/上下文拦时，用页面自己去取（同一个会话、同一套 cookie）
+    private func fetchInPage(_ urlStr: String) async -> Data? {
+        guard web != nil, let u = URL(string: urlStr) else { return nil }
+        let cfg = WKWebViewConfiguration()
+        let w2 = WKWebView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), configuration: cfg)
+        web = w2
+        var req = URLRequest(url: u)
+        req.setValue(MavResolve.ua, forHTTPHeaderField: "User-Agent")
+        w2.load(req)
+        // 用 JS 把图转成 dataURL 拿回来（页面上下文里读，防盗链挡不住）
+        let js = """
+        (function(){
+          try{
+            var im=document.querySelector('img');
+            if(!im) return '';
+            var c=document.createElement('canvas');
+            var w=im.naturalWidth||0,h=im.naturalHeight||0;
+            if(w<200||h<150) return '';
+            var k=Math.min(1,720/w);
+            c.width=Math.round(w*k); c.height=Math.round(h*k);
+            c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+            return c.toDataURL('image/jpeg',0.85);
+          }catch(e){ return ''; }
+        })();
+        """
+        for _ in 0..<7 {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if let raw = await eval(js, in: w2), raw.count > 2000 {
+                w2.stopLoading()
+                w2.loadHTMLString("", baseURL: nil)
+                web = nil
+                if let comma = raw.firstIndex(of: ",") {
+                    let b64 = String(raw[raw.index(after: comma)...])
+                    if let d = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) {
+                        return Self.normalize(d)
+                    }
+                }
+            }
+        }
+        w2.stopLoading()
+        w2.loadHTMLString("", baseURL: nil)
+        web = nil
+        return nil
+    }
+
+    /// 验图 + 重编码：只放行「像一张海报」的图。
+    ///
+    /// 判掉的东西：站点头像/图标（太小）、横幅广告（比例过宽）、
+    /// 1×1 埋点（解析得动但没像素）、以及被拦页那张「人机验证」截图。
+    static func normalize(_ data: Data) -> Data? {
+        guard data.count >= 6000, let img = UIImage(data: data) else { return nil }
+        let w = img.size.width * img.scale
+        let h = img.size.height * img.scale
+        guard w >= 260, h >= 180 else { return nil }
+        let r = w / h
+        guard r >= 0.5, r <= 2.3 else { return nil }
+        // 统一压到 720 宽（在 iPad 上两列封面每格约 250pt @2x，720 足够清楚）
+        let k = min(1, 720 / w)
+        let size = CGSize(width: round(w * k), height: round(h * k))
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        let out = UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            img.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return out.jpegData(compressionQuality: 0.86)
+    }
+
+    private func eval(_ js: String, in w: WKWebView) async -> String? {
+        await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
+            w.evaluateJavaScript(js) { v, _ in
+                if let s = v as? String { cont.resume(returning: s) }
+                else { cont.resume(returning: nil) }
+            }
+        }
+    }
+}

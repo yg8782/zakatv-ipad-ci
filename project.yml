@@ -20,6 +20,8 @@ targets:
       - path: Sources
       - path: Resources/sources.json
       - path: Resources/app-config.json
+      # 封面自愈名单（1.10.98 / 149）：同一个区里好几部片共用同一张封面的那些片 id
+      - path: Resources/cover_heal.json
       - path: Resources/Assets.xcassets
       # 欧美中文区的官方海报内置进包（199 张 / 约 19MB）：
       # 点开就有图，不用等网络。folder reference = 包里保留 covers_cn 目录。
@@ -65,8 +67,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zakatv.ipad
         PRODUCT_NAME: ZakaTV
-        MARKETING_VERSION: "1.10.97"
-        CURRENT_PROJECT_VERSION: "148"
+        MARKETING_VERSION: "1.10.98"
+        CURRENT_PROJECT_VERSION: "149"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "2"

@@ -469,7 +469,24 @@ final class LiveStore: ObservableObject {
         if let g = groups.first(where: { $0.id == id }) {
             warmYouTube(g)
             preheat(g)
+            healCovers(g)
         }
+    }
+
+    /// 进区时把「同一个区里好几部片共用同一张封面」的那批交给自愈（1.10.98 / 149）。
+    ///
+    /// 只补名单里的（`Resources/cover_heal.json`，按包内封面逐张内容哈希算出来的），
+    /// 一次最多 12 张、后台串行 —— 每张要开一次真浏览器跑片源页，不能一口气全上。
+    /// 用户滚到第二屏时第一批就补好了，补好的当场换图（PosterCover 收通知重读）。
+    private func healCovers(_ g: GroupDTO) {
+        guard Prefs.coverHealAuto else { return }
+        let ids = g.channels.map { $0.id }
+        let todo = CoverHeal.shared.pending(in: ids)
+        guard !todo.isEmpty else { return }
+        var titles: [String: String] = [:]
+        for c in g.channels where todo.contains(c.id) { titles[c.id] = c.name }
+        Diag.shared.add("封面自愈 · 进区 · \(g.name) · 这区还差 \(todo.count) 张")
+        CoverHeal.shared.run(ids: todo, titles: titles, limit: 12)
     }
 
     /// YouTube 那批：进区就一次性把 12 条直链签回来（服务端批量接口 0.8 秒）。

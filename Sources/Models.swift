@@ -468,6 +468,16 @@ enum Prefs {
         set { d.set(newValue, forKey: "list.showEmpty") }
     }
 
+    /// 进到「封面有错」的区时，后台自动按番号去源站取官方图（1.10.98 / 149）。
+    /// 默认开：不打开的话用户得自己去设置里点，等于没修。
+    static var coverHealAuto: Bool {
+        get {
+            if d.object(forKey: "cover.heal.auto") == nil { return true }
+            return d.bool(forKey: "cover.heal.auto")
+        }
+        set { d.set(newValue, forKey: "cover.heal.auto") }
+    }
+
     /// 画面「铺满 / 完整」的选择。默认完整（不裁切）；用户双击选了铺满就记住，
     /// 换台不再被打回完整 —— 否则每次换台都要再双击一次。
     static var fill: Bool {
