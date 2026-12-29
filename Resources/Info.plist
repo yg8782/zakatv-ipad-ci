@@ -79,5 +79,11 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于播放局域网内的直播源</string>
+	<!-- 离线下载（1.10.101 / 152）：存到本机的片子放在「文件」App → 我的 iPad → ZakaTV → Offline，
+	     可以直接拷到电脑、也可以从别处拷进来。 -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 </dict>
 </plist>

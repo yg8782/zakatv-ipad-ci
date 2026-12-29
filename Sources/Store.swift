@@ -827,7 +827,52 @@ final class LiveStore: ObservableObject {
             return
         }
         stopWebPlay()
+        // **已下载到本机：直接读沙盒里的文件**（1.10.101 / 152）
+        // 不经中继、不连源站、不算任何线路 —— 出门没网也能看。
+        if Offline.shared.isDone(ch.id) {
+            playTask = Task { await runLocal(ch, gen) }
+            return
+        }
         playTask = Task { await run(ch, gen) }
+    }
+
+    /// 播本机已下载的整片（1.10.101 / 152）
+    ///
+    /// 走的是同一个内核、同一套画面设置，只是地址换成沙盒里的文件路径
+    /// （mpv 的 lavf 直接读 mp4/ts 文件，`PlaylistRelay.wrap` 对非 http 地址原样透传）。
+    private func runLocal(_ ch: ChannelDTO, _ gen: Int) async {
+        guard let f = Offline.shared.localFile(ch.id) else {
+            // 账上有、盘上没了（用户手动删过 / 系统清了沙盒）：抹掉记录，回退联网播
+            Offline.shared.forget(ch.id)
+            Diag.shared.add("\(ch.name)：显示已下载，但文件不在了 → 清记录、改走网络")
+            play(ch)
+            return
+        }
+        engine.setSubtitle(ch.sub ?? BundleStats.subtitle(forChannel: ch.id))
+        engine.setChannelID(ch.id)
+        engine.setAutoCode(nil)
+        sourceIndex = 0
+        sourceCount = 1
+        switching = false
+        status = "本机播放 · 已存 \(Offline.shared.sizeText(ch.id))"
+        Diag.shared.add("\(ch.name)：本机已下载，直接播本地文件（不走网、不耗流量）")
+        PlaylistRelay.shared.beginSession()
+        engine.load(url: f.path)
+        let r = await waitFirstFrame(gen, url: f.path, timeout: 8.0, quickProbe: false)
+        if gen != playGen { return }
+        if !r.got {
+            Diag.shared.add("\(ch.name)：本地文件打不开（\(engine.failed)）→ 清记录、改走网络")
+            Offline.shared.forget(ch.id)
+            play(ch)
+            return
+        }
+        playingURL = f.path
+        let st = await monitor(gen)
+        if gen != playGen { return }
+        if st == .alive { return }
+        // 本地文件播到头 / 断了：这不是源站的问题，不重连、不换源
+        status = "本机播放 · 播放结束"
+        Diag.shared.add("\(ch.name)：本地文件播到结尾")
     }
 
     /// 进网页内嵌播放：引擎先收声/收画，页面接管

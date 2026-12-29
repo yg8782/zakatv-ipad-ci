@@ -720,6 +720,8 @@ struct SortBar: View {
 /// 封面墙本体：一格一部的封面卡片（iPad 宽屏自适应 4~6 列）
 struct PosterWall: View {
     @ObservedObject var store: LiveStore
+    /// 离线下载账本（1.10.101 / 152）：卡片上的 ⬇ 按钮看它的状态
+    @ObservedObject private var offline = Offline.shared
 
     private var cols: [GridItem] {
         // **150：一部片一行（用户要求）。**
@@ -744,8 +746,11 @@ struct PosterWall: View {
                         // 聚合视图里大人区是竖版海报、MissAV 那批是横版截图，
                         // 同一面墙混着摆，比例得按每一部的封面来源定。
                         portrait: ch.id.hasPrefix("mav_") ? false : store.postersArePortrait,
+                        offline: offline.state(ch.id),
+                        canOffline: offline.canDownload(ch),
                         onTap: { store.play(ch) },
-                        onFav: { store.toggleFav(ch) }
+                        onFav: { store.toggleFav(ch) },
+                        onOffline: { offline.toggle(ch) }
                     )
                     // 滚到哪预热哪：封面一露出来就把这部排进预热队列
                     .onAppear { store.sawRow(ch) }
@@ -797,8 +802,12 @@ struct PosterCard: View {
     let active: Bool
     let fav: Bool
     let portrait: Bool
+    /// 离线下载状态（1.10.101 / 152）
+    var offline: Offline.State = .none
+    var canOffline: Bool = false
     let onTap: () -> Void
     let onFav: () -> Void
+    var onOffline: () -> Void = {}
 
     /// 角标：从清单的 note 里取（4K / 中文字幕 / 無碼），取不到就不摆
     private var tags: [String] {
@@ -855,19 +864,81 @@ struct PosterCard: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Button(action: onFav) {
-                    Image(systemName: fav ? "star.fill" : "star")
-                        .font(.system(size: 15))
-                        .foregroundColor(fav ? .yellow : Color(white: 0.75))
-                        .padding(5)
-                        .background(Color.black.opacity(0.45))
-                        .clipShape(Circle())
+                VStack(alignment: .trailing, spacing: 6) {
+                    Button(action: onFav) {
+                        Image(systemName: fav ? "star.fill" : "star")
+                            .font(.system(size: 15))
+                            .foregroundColor(fav ? .yellow : Color(white: 0.75))
+                            .padding(5)
+                            .background(Color.black.opacity(0.45))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    // 离线下载（1.10.101 / 152）：喜欢的片点一下存到本机，以后没网也能看
+                    if canOffline || offline.isDone || offline.isWorking {
+                        offlineMark
+                    }
                 }
-                .buttonStyle(.plain)
             }
             .padding(8)
         }
         .contentShape(Rectangle())
+    }
+
+    /// 卡片右上角那颗「存到本机」的按钮
+    ///
+    /// 四个状态各是一种样子，用户不看文字也知道现在到哪一步了：
+    /// 未下载 = 下载箭头 / 下载中 = 转圈 + 百分比（点一下取消）/ 已完成 = 绿勾 / 失败 = 橙叹号（点一下重试）
+    @ViewBuilder
+    private var offlineMark: some View {
+        switch offline {
+        case .working(let p):
+            Button(action: onOffline) {
+                ZStack {
+                    Circle().fill(Color.black.opacity(0.55)).frame(width: 26, height: 26)
+                    Circle()
+                        .trim(from: 0, to: max(0.04, min(1, p)))
+                        .stroke(Color(red: 0.36, green: 0.86, blue: 0.56),
+                                style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                        .frame(width: 19, height: 19)
+                        .rotationEffect(.degrees(-90))
+                    Text("\(Int(p * 100))")
+                        .font(.system(size: 7.5, weight: .bold))
+                        .foregroundColor(.white)
+                }
+            }
+            .buttonStyle(.plain)
+
+        case .done:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 16))
+                .foregroundColor(Color(red: 0.36, green: 0.86, blue: 0.56))
+                .padding(5)
+                .background(Color.black.opacity(0.45))
+                .clipShape(Circle())
+
+        case .failed:
+            Button(action: onOffline) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundColor(Color(red: 0.98, green: 0.62, blue: 0.30))
+                    .padding(5)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+
+        case .none:
+            Button(action: onOffline) {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 16))
+                    .foregroundColor(Color(white: 0.88))
+                    .padding(5)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 
@@ -1513,6 +1584,8 @@ struct PlayerPane: View {
     @ObservedObject private var engine: MPVEngine
     /// 网页内嵌播放的状态（MissAV 区，1.10.88 / 139）
     @ObservedObject private var web: WebBox
+    /// 离线下载账本（1.10.101 / 152）
+    @ObservedObject private var offline = Offline.shared
     /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
     @State private var chromeHidden = false
     /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
@@ -1794,6 +1867,11 @@ struct PlayerPane: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(store.sourceCount <= 1)
+                    }
+
+                    // **存到本机（1.10.101 / 152）**：看到喜欢的点一下，整片下进 iPad
+                    if !store.webMode, let cur = store.current, offline.canDownload(cur) {
+                        OfflineButton(channel: cur)
                     }
 
                     // 铺满三档和字幕都是内核那套（engine），网页模式下没有意义，藏起来别摆假控件
@@ -2182,11 +2260,80 @@ struct CoverHealSection: View {
     }
 }
 
+/// 播放控制条上的「存到本机」（1.10.101 / 152）
+///
+/// 单独抽出来是因为 PlayerPane 的 body 已经很大了 —— 再往里塞一段带 switch 的
+/// 表达式，容易撞上 SwiftUI 的类型推断超时（146/147 那两版就是这么栽的）。
+struct OfflineButton: View {
+    let channel: ChannelDTO
+    @ObservedObject private var off = Offline.shared
+
+    var body: some View {
+        Button { off.toggle(channel) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 15))
+                Text(title).font(.system(size: 14, weight: .medium))
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 46)
+            .background(Color.white.opacity(off.state(channel.id).isDone ? 0.26 : 0.18))
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(off.state(channel.id).isDone)
+    }
+
+    private var icon: String {
+        switch off.state(channel.id) {
+        case .working: return "stop.circle"
+        case .done: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.circle"
+        case .none: return "arrow.down.circle"
+        }
+    }
+
+    private var title: String {
+        switch off.state(channel.id) {
+        case .working(let p): return "存中 \(Int(p * 100))%"
+        case .done: return "已存本机"
+        case .failed: return "存失败 · 重试"
+        case .none: return "存到本机"
+        }
+    }
+}
+
+/// 设置页里的「离线下载」一节（1.10.101 / 152）
+struct OfflineSection: View {
+    @ObservedObject private var off = Offline.shared
+    @Binding var show: Bool
+
+    var body: some View {
+        Section("离线下载（存到本机）") {
+            HStack {
+                Text("已存 \(off.count) 部")
+                Spacer()
+                Text(off.totalText)
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary)
+            }
+            if off.count > 0 {
+                Button("查看 / 删除已存的片") { show = true }
+            }
+            Text("片子上点右上角 ⬇ 就把整片下进 iPad；存过的片直接从本机播，出门没网也能看，不耗流量。")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+        }
+    }
+}
+
 struct SettingsSheet: View {
     @ObservedObject var store: LiveStore
     @ObservedObject private var sc = SelfCheckModel.shared
     @ObservedObject private var nb = NodeBenchModel.shared
     @ObservedObject private var heal = CoverHeal.shared
+    /// 离线下载（1.10.101 / 152）：这一节抽成了 OfflineSection，这里只留开关
+    @State private var showOffline = false
     @Environment(\.dismiss) private var dismiss
     @State private var diag = ""
     @State private var pass = Prefs.adultPass
@@ -2238,6 +2385,10 @@ struct SettingsSheet: View {
         NavigationView {
             Form {
                 CoverHealSection(store: store)
+                // 离线下载（1.10.101 / 152）
+                // **抽成独立 View**：这个 Form 已经很长了，146/147 就是因为往里再塞一段
+                // 触发「类型推断超时」编译失败。独立的 View 两边预算互不影响。
+                OfflineSection(show: $showOffline)
                 Section("4K 新片 · 磁力点播") {
                     Text("点开就播：App 自带磁力引擎，在 iPad 本机起任务、边下边读喂给播放内核，不需要电脑 / NAS / 任何外部服务。")
                         .font(.footnote)
@@ -2551,6 +2702,7 @@ struct SettingsSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showOffline) { OfflineSheet() }
             .onAppear {
                 diag = Diag.shared.dump()
                 refreshFast()
@@ -2562,6 +2714,60 @@ struct SettingsSheet: View {
         let f = Fast.shared.counts
         fastOK = f.ok
         fastBad = f.bad
+    }
+}
+
+/// 已存到本机的片子（1.10.101 / 152）
+///
+/// 用户要的是「存到本地，以后不用网也能看」，那就得能看见存了哪些、占多大、能删掉。
+/// 删除只动沙盒里的文件，不动清单、不动收藏。
+struct OfflineSheet: View {
+    @ObservedObject private var off = Offline.shared
+    @Environment(\.dismiss) private var dismiss
+
+    private var rows: [Offline.Entry] { off.list }
+
+    private func dateText(_ t: Double) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: t))
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                if rows.isEmpty {
+                    Text("还没存过片。在片子上点右上角 ⬇ 就存进来。")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                }
+                ForEach(rows) { e in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(e.name)
+                            .font(.system(size: 14))
+                            .lineLimit(2)
+                        HStack(spacing: 10) {
+                            Text(Offline.sizeText(e.bytes))
+                            if e.seconds > 0 { Text(Offline.secondsText(e.seconds)) }
+                            Text(dateText(e.at))
+                        }
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+                .onDelete { idx in
+                    let arr = rows
+                    for i in idx where i < arr.count { off.remove(arr[i].id) }
+                }
+            }
+            .navigationTitle("已存 \(off.count) 部 · \(off.totalText)")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
     }
 }
 
