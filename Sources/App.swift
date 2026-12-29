@@ -1323,6 +1323,336 @@ struct PlayerPane: View {
 
     private var showLoading: Bool { engine.videoWidth == 0 }
 
+    /// 顶栏（台名 + 状态 + 自检入口 + 列表开关）。抽出来给 body 减负。
+    @ViewBuilder
+    private var topBar: some View {
+    HStack(spacing: 10) {
+        Text(store.current?.name ?? "未选台")
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundColor(.white)
+            .lineLimit(1)
+        Text(store.webMode ? web.status : store.status)
+            .font(.system(size: 11))
+            .foregroundColor(.white.opacity(0.6))
+            .lineLimit(1)
+        Spacer()
+        Button {
+            // 磁力片播不出来时，用户第一件事就是找「到底卡在哪」。
+            // 自检入口必须在主界面上，不能只在设置第二屏。
+            NotificationCenter.default.post(name: .zakaShowDiag, object: nil)
+        } label: {
+            Image(systemName: "stethoscope")
+                .font(.system(size: 17))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+
+        Button { withAnimation(.easeInOut(duration: 0.18)) { showLists.toggle() } } label: {
+            Image(systemName: showLists
+                  ? "sidebar.left"
+                  : "list.bullet")
+                .font(.system(size: 18))
+                .foregroundColor(.white)
+                .frame(width: 52, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 14)
+    .padding(.vertical, 8)
+    .background(LinearGradient(colors: [Color.black.opacity(0.72), Color.clear],
+                               startPoint: .top, endPoint: .bottom))
+    }
+
+    /// 点播进度条。单独拎出来同样是为了压 body 的推断负担（里面还有 if let 提示）。
+    ///
+    /// 只对有真实时长的片显示（直播台内核报 0/inf，这里自然不出现）。
+    /// 网页模式读页面 `<video>`、拖动直接给 currentTime；原生照旧走内核。
+    @ViewBuilder
+    private var progressBar: some View {
+    // 进度条：原生看内核上报的时长，网页看页面 <video> 的 duration
+    // （网页模式下内核是停的，engine.duration 恒为 0，以前这条就不出现）。
+    if playDuration > 1 {
+        HStack(spacing: 10) {
+            Text(fmtClock(scrubbing ? scrubPos : playPosition))
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundColor(.white.opacity(0.9))
+                .frame(width: 46, alignment: .trailing)
+
+            Slider(
+                value: Binding(
+                    get: {
+                        let d = max(1, playDuration)
+                        let v = scrubbing ? scrubPos : playPosition
+                        return min(max(v, 0), d)
+                    },
+                    set: { scrubPos = $0; scrubbing = true }
+                ),
+                in: 0...max(1, playDuration),
+                onEditingChanged: { editing in
+                    if editing {
+                        // 拖的时候别让控制条自己收走
+                        scheduleHide()
+                    } else {
+                        let target = scrubPos
+                        scrubbing = false
+                        if store.webMode {
+                            // 网页模式：直接改页面 <video> 的 currentTime
+                            web.seek(target)
+                        } else {
+                            engine.seek(to: target)
+                        }
+                        if !store.webMode, store.isMagnetPlayback, target > engine.bufferedTo + 3 {
+                            seekTipToken += 1
+                            let token = seekTipToken
+                            seekTip = "这一段还没下到 · 正在缓冲，等几秒出画面"
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                if token == seekTipToken { seekTip = nil }
+                            }
+                        }
+                        scheduleHide()
+                    }
+                }
+            )
+            .tint(.white)
+            .frame(height: 30)
+
+            Text(fmtClock(playDuration))
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundColor(.white.opacity(0.6))
+                .frame(width: 46, alignment: .leading)
+
+            if let tip = seekTip {
+                Text(tip)
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(1)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 2)
+    }
+    }
+
+    /// 画面层。两条路各一支，同样是为了不给 body 添类型推断负担：
+    /// 网页模式 = 页面自己的播放器铺满整块（比例页面自己保）；
+    /// 原生 = 内核画面按真实比例算死、摆正中。
+    @ViewBuilder
+    private func stage(_ geo: GeometryProxy) -> some View {
+        if store.webMode {
+            WebSurface(box: web)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        } else {
+            let disp = displaySize(in: geo.size)
+            MPVSurface(engine: engine)
+                .frame(width: disp.width, height: disp.height)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                .allowsHitTesting(false)
+                .onAppear { logGeom(box: geo.size, disp: disp) }
+                .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+        }
+    }
+
+    /// 网页模式下内核没有画面尺寸，不能拿 showLoading 判；页面加载完就交给页面自己。
+    private var stageLoading: Bool {
+        if store.webMode {
+            return !web.ready
+                && !web.status.contains("页面已加载")
+                && !web.status.contains("点一下画面")
+        }
+        return showLoading
+    }
+
+    /// 进度条读数：原生读内核，网页读页面 <video>（网页模式内核是停的，恒为 0）。
+    private var playDuration: Double { store.webMode ? web.duration : engine.duration }
+    private var playPosition: Double { store.webMode ? web.time : engine.position }
+
+    /// 底部按钮行单独拎出来：**body 里的分支一多，Swift 的类型推断会直接超时**。
+    /// 139 第一轮 CI 就是挂在 `App.swift:1326 unable to type-check this expression in reasonable time`
+    /// ——网页模式那两个 if/else 一进来，整个 body 表达式就超过推断预算了。
+    @ViewBuilder
+    private var bottomBar: some View {
+                HStack(spacing: 12) {
+                    Button { store.step(-1) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "backward.end.fill").font(.system(size: 16))
+                            Text("上一台").font(.system(size: 15, weight: .medium))
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        // 网页模式下内核是停的，暂停要打到页面自己的 <video> 上
+                        if store.webMode { web.playPause() } else { engine.togglePause() }
+                    } label: {
+                        Image(systemName: (store.webMode ? web.paused : engine.paused)
+                              ? "play.fill" : "pause.fill")
+                            .font(.system(size: 22))
+                            .frame(width: 52, height: 46)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button { store.step(1) } label: {
+                        HStack(spacing: 6) {
+                            Text("下一台").font(.system(size: 15, weight: .medium))
+                            Image(systemName: "forward.end.fill").font(.system(size: 16))
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 46)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if store.webMode {
+                        // 网页里音量归系统管（iOS 上 <video>.volume 只读），
+                        // 摆一个拖不动的滑块只会让人以为坏了，直接说明。
+                        HStack(spacing: 5) {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .font(.system(size: 13))
+                            Text("音量用机身键").font(.system(size: 12))
+                        }
+                        .foregroundColor(.white.opacity(0.6))
+                    } else {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(.white.opacity(0.7))
+                        Slider(value: Binding(get: { Prefs.volume }, set: { v in
+                            Prefs.volume = v
+                            store.engine.setVolume(v)
+                        }), in: 0...100)
+                        .frame(width: 120)
+                    }
+
+                    Spacer()
+
+                    if store.webMode {
+                        // 网页模式下没有「换源」这回事（片源页就一个），
+                        // 但页面卡住/白屏时要能重开一次
+                        Button { web.reload() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.clockwise").font(.system(size: 15))
+                                Text("重载页面").font(.system(size: 14, weight: .medium))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46)
+                            .background(Color.white.opacity(0.18))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button { store.switchSource() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
+                                Text(store.sourceCount > 1
+                                     ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
+                                     : "换源")
+                                .font(.system(size: 14, weight: .medium))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46)
+                            .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.sourceCount <= 1)
+                    }
+
+                    // 铺满三档和字幕都是内核那套（engine），网页模式下没有意义，藏起来别摆假控件
+                    if !store.webMode {
+                    // **画面铺法三档（1.10.67 / 118）**：夜匣那套常用全屏按钮照过来
+                    // 铺满（等比裁边）/ 还原比例（留黑边）/ 拉伸（非等比铺满）
+                    HStack(spacing: 4) {
+                        ForEach(FitMode.allCases, id: \.rawValue) { m in
+                            Button { applyFit(m) } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: m.icon).font(.system(size: 13))
+                                    Text(m.title).font(.system(size: 13, weight: .medium))
+                                }
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 40)
+                                .background(Color.white.opacity(fitMode == m ? 0.30 : 0.10))
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    // **字幕（1.10.67 / 118）**：本地导入 / 在线搜 / 偏差微调
+                    Button { showSubPanel = true; showChrome() } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: engine.subLabel.isEmpty
+                                  ? "captions.bubble" : "captions.bubble.fill")
+                                .font(.system(size: 15))
+                            Text("字幕").font(.system(size: 13, weight: .medium))
+                        }
+                        .padding(.horizontal, 11)
+                        .frame(minHeight: 40)
+                        .background(Color.white.opacity(engine.subLabel.isEmpty ? 0.10 : 0.26))
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    }
+
+                    // **网页 ⇄ 原生（1.10.88 / 139）**
+                    // MissAV 区的片源 CDN 按出口 IP 拦，原生路要借中继（出口在人家黑名单上），
+                    // 网页路让页面自己发请求（走设备 IP）。哪条能播不靠猜，给用户一个当场切的按钮。
+                    if MavResolve.slug(store.current?.id ?? "") != nil {
+                        Button { store.toggleWebMode(); showChrome() } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "globe").font(.system(size: 15))
+                                Text(store.webMode ? "网页播放" : "原生播放")
+                                    .font(.system(size: 13, weight: .medium))
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 40)
+                            .background(Color.white.opacity(store.webMode ? 0.30 : 0.10))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    .buttonStyle(.plain)
+
+                    if let c = store.current {
+                        Button { store.toggleFav(c) } label: {
+                            Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
+                                .font(.system(size: 19))
+                                .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
+                                .frame(width: 46, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // 全屏：收起控制条，画面铺满整屏
+                    Button { hideChrome() } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 18))
+                            .frame(width: 52, height: 46)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.78)],
+                                           startPoint: .top, endPoint: .bottom))
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
@@ -1335,21 +1665,7 @@ struct PlayerPane: View {
                 // 以前是 aspectRatio + frame 让系统去推，容器尺寸一变（收放列表、转屏、控制条出现）
                 // 就会错位，用户看到的就是「画面贴在上边/左边、另一边一大片黑」。
                 // 现在宽高按视频真实比例算死，再用 position 摆到容器正中心 —— 永远居中、永远不变形。
-                if store.webMode {
-                    // **网页内嵌播放（1.10.88 / 139）**：画面是页面自己的播放器。
-                    // 整块铺满交给它，比例由页面自己保（object-fit: contain 在注入的 CSS 里）。
-                    WebSurface(box: web)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                } else {
-                    let disp = displaySize(in: geo.size)
-                    MPVSurface(engine: engine)
-                        .frame(width: disp.width, height: disp.height)
-                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                        .allowsHitTesting(false)
-                        .onAppear { logGeom(box: geo.size, disp: disp) }
-                        .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
-                }
+                stage(geo)
 
                 // 点画面：单击显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
                 //
@@ -1378,12 +1694,7 @@ struct PlayerPane: View {
                         .transition(.opacity)
                 }
 
-                // 网页模式下内核永远没有画面尺寸，不能拿 showLoading 判；
-                // 页面加载完就交给页面自己（它白屏/有播放器都真实可见）。
-                let loadingNow = store.webMode
-                    ? (!web.ready && !web.status.contains("页面已加载") && !web.status.contains("点一下画面"))
-                    : showLoading
-                if loadingNow {
+                if stageLoading {
                     VStack(spacing: 10) {
                         ProgressView().progressViewStyle(.circular).tint(.white)
                         Text(store.current?.name ?? "ZakaTV")
@@ -1399,44 +1710,7 @@ struct PlayerPane: View {
                 }
 
                 VStack(spacing: 0) {
-                    HStack(spacing: 10) {
-                        Text(store.current?.name ?? "未选台")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                        Text(store.webMode ? web.status : store.status)
-                            .font(.system(size: 11))
-                            .foregroundColor(.white.opacity(0.6))
-                            .lineLimit(1)
-                        Spacer()
-                        Button {
-                            // 磁力片播不出来时，用户第一件事就是找「到底卡在哪」。
-                            // 自检入口必须在主界面上，不能只在设置第二屏。
-                            NotificationCenter.default.post(name: .zakaShowDiag, object: nil)
-                        } label: {
-                            Image(systemName: "stethoscope")
-                                .font(.system(size: 17))
-                                .foregroundColor(.white)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button { withAnimation(.easeInOut(duration: 0.18)) { showLists.toggle() } } label: {
-                            Image(systemName: showLists
-                                  ? "sidebar.left"
-                                  : "list.bullet")
-                                .font(.system(size: 18))
-                                .foregroundColor(.white)
-                                .frame(width: 52, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(LinearGradient(colors: [Color.black.opacity(0.72), Color.clear],
-                                               startPoint: .top, endPoint: .bottom))
+                    topBar
 
                     Spacer()
 
@@ -1449,247 +1723,10 @@ struct PlayerPane: View {
                     // **119 修：不再限定磁力片。** 成人A片区里 115 云盘那批（c115）也是点播清单，
                     // 内核报得出时长；以前 `isMagnetPlayback` 这一条把它们全挡在门外 → 进度条整个不出现。
                     // 现在只要有时长（>1 秒；直播台报 0/inf 自然不出现）就显示，115 点播也能拖。
-                    // 进度条：原生看内核上报的时长，网页看页面 <video> 的 duration
-                    // （网页模式下内核是停的，engine.duration 恒为 0，以前这条就不出现）。
-                    let totalDur = store.webMode ? web.duration : engine.duration
-                    let curPos = store.webMode ? web.time : engine.position
-                    if totalDur > 1 {
-                        HStack(spacing: 10) {
-                            Text(fmtClock(scrubbing ? scrubPos : curPos))
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundColor(.white.opacity(0.9))
-                                .frame(width: 46, alignment: .trailing)
+                    progressBar
 
-                            Slider(
-                                value: Binding(
-                                    get: {
-                                        let d = max(1, totalDur)
-                                        let v = scrubbing ? scrubPos : curPos
-                                        return min(max(v, 0), d)
-                                    },
-                                    set: { scrubPos = $0; scrubbing = true }
-                                ),
-                                in: 0...max(1, totalDur),
-                                onEditingChanged: { editing in
-                                    if editing {
-                                        // 拖的时候别让控制条自己收走
-                                        scheduleHide()
-                                    } else {
-                                        let target = scrubPos
-                                        scrubbing = false
-                                        if store.webMode {
-                                            // 网页模式：直接改页面 <video> 的 currentTime
-                                            web.seek(target)
-                                        } else {
-                                            engine.seek(to: target)
-                                        }
-                                        if !store.webMode, store.isMagnetPlayback, target > engine.bufferedTo + 3 {
-                                            seekTipToken += 1
-                                            let token = seekTipToken
-                                            seekTip = "这一段还没下到 · 正在缓冲，等几秒出画面"
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
-                                                if token == seekTipToken { seekTip = nil }
-                                            }
-                                        }
-                                        scheduleHide()
-                                    }
-                                }
-                            )
-                            .tint(.white)
-                            .frame(height: 30)
 
-                            Text(fmtClock(totalDur))
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundColor(.white.opacity(0.6))
-                                .frame(width: 46, alignment: .leading)
-
-                            if let tip = seekTip {
-                                Text(tip)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(.white.opacity(0.75))
-                                    .lineLimit(1)
-                                    .transition(.opacity)
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.top, 2)
-                    }
-
-                    HStack(spacing: 12) {
-                        Button { store.step(-1) } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "backward.end.fill").font(.system(size: 16))
-                                Text("上一台").font(.system(size: 15, weight: .medium))
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 46)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            // 网页模式下内核是停的，暂停要打到页面自己的 <video> 上
-                            if store.webMode { web.playPause() } else { engine.togglePause() }
-                        } label: {
-                            Image(systemName: (store.webMode ? web.paused : engine.paused)
-                                  ? "play.fill" : "pause.fill")
-                                .font(.system(size: 22))
-                                .frame(width: 52, height: 46)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        Button { store.step(1) } label: {
-                            HStack(spacing: 6) {
-                                Text("下一台").font(.system(size: 15, weight: .medium))
-                                Image(systemName: "forward.end.fill").font(.system(size: 16))
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 46)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        if store.webMode {
-                            // 网页里音量归系统管（iOS 上 <video>.volume 只读），
-                            // 摆一个拖不动的滑块只会让人以为坏了，直接说明。
-                            HStack(spacing: 5) {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .font(.system(size: 13))
-                                Text("音量用机身键").font(.system(size: 12))
-                            }
-                            .foregroundColor(.white.opacity(0.6))
-                        } else {
-                            Image(systemName: "speaker.wave.2.fill")
-                                .font(.system(size: 14))
-                                .foregroundColor(.white.opacity(0.7))
-                            Slider(value: Binding(get: { Prefs.volume }, set: { v in
-                                Prefs.volume = v
-                                store.engine.setVolume(v)
-                            }), in: 0...100)
-                            .frame(width: 120)
-                        }
-
-                        Spacer()
-
-                        if store.webMode {
-                            // 网页模式下没有「换源」这回事（片源页就一个），
-                            // 但页面卡住/白屏时要能重开一次
-                            Button { web.reload() } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "arrow.clockwise").font(.system(size: 15))
-                                    Text("重载页面").font(.system(size: 14, weight: .medium))
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 46)
-                                .background(Color.white.opacity(0.18))
-                                .clipShape(Capsule())
-                                .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Button { store.switchSource() } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
-                                    Text(store.sourceCount > 1
-                                         ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
-                                         : "换源")
-                                    .font(.system(size: 14, weight: .medium))
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 46)
-                                .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
-                                .clipShape(Capsule())
-                                .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(store.sourceCount <= 1)
-                        }
-
-                        // 铺满三档和字幕都是内核那套（engine），网页模式下没有意义，藏起来别摆假控件
-                        if !store.webMode {
-                        // **画面铺法三档（1.10.67 / 118）**：夜匣那套常用全屏按钮照过来
-                        // 铺满（等比裁边）/ 还原比例（留黑边）/ 拉伸（非等比铺满）
-                        HStack(spacing: 4) {
-                            ForEach(FitMode.allCases, id: \.rawValue) { m in
-                                Button { applyFit(m) } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: m.icon).font(.system(size: 13))
-                                        Text(m.title).font(.system(size: 13, weight: .medium))
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .frame(minHeight: 40)
-                                    .background(Color.white.opacity(fitMode == m ? 0.30 : 0.10))
-                                    .clipShape(Capsule())
-                                    .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-
-                        // **字幕（1.10.67 / 118）**：本地导入 / 在线搜 / 偏差微调
-                        Button { showSubPanel = true; showChrome() } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: engine.subLabel.isEmpty
-                                      ? "captions.bubble" : "captions.bubble.fill")
-                                    .font(.system(size: 15))
-                                Text("字幕").font(.system(size: 13, weight: .medium))
-                            }
-                            .padding(.horizontal, 11)
-                            .frame(minHeight: 40)
-                            .background(Color.white.opacity(engine.subLabel.isEmpty ? 0.10 : 0.26))
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        }
-
-                        // **网页 ⇄ 原生（1.10.88 / 139）**
-                        // MissAV 区的片源 CDN 按出口 IP 拦，原生路要借中继（出口在人家黑名单上），
-                        // 网页路让页面自己发请求（走设备 IP）。哪条能播不靠猜，给用户一个当场切的按钮。
-                        if MavResolve.slug(store.current?.id ?? "") != nil {
-                            Button { store.toggleWebMode(); showChrome() } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "globe").font(.system(size: 15))
-                                    Text(store.webMode ? "网页播放" : "原生播放")
-                                        .font(.system(size: 13, weight: .medium))
-                                }
-                                .padding(.horizontal, 11)
-                                .frame(minHeight: 40)
-                                .background(Color.white.opacity(store.webMode ? 0.30 : 0.10))
-                                .clipShape(Capsule())
-                                .contentShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        .buttonStyle(.plain)
-
-                        if let c = store.current {
-                            Button { store.toggleFav(c) } label: {
-                                Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
-                                    .font(.system(size: 19))
-                                    .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
-                                    .frame(width: 46, height: 46)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        // 全屏：收起控制条，画面铺满整屏
-                        Button { hideChrome() } label: {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 18))
-                                .frame(width: 52, height: 46)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.78)],
-                                               startPoint: .top, endPoint: .bottom))
+                    bottomBar
                 }
                 .opacity(chromeHidden ? 0 : 1)
                 .allowsHitTesting(!chromeHidden)

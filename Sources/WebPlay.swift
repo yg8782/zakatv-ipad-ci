@@ -326,8 +326,10 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGest
                 let tail = src.split(separator: "/").suffix(3).joined(separator: "/")
                 Diag.shared.add("网页内嵌播放 · 页面在用 \(tail)")
             }
-            if self.waitTicks == 18, !self.box.ready {
-                self.box.status = "页面还没出画面 · 可点「重载」再试一次"
+            if self.waitTicks == 15, !self.box.ready,
+               !self.box.status.contains("内嵌页") {
+                // 页面里压根没 video，也不是 iframe：这条路对这页无效，得让用户能一键切回去
+                self.box.status = "页面里没找到播放器 · 点控制条那颗地球切回原生，或点「重载页面」再试"
             }
         }
     }
