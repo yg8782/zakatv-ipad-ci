@@ -667,11 +667,19 @@ enum SelfCheck {
                 out.append("  ▸ 115 抽查 \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(trim(r.detail, 120))")
             }
             var badLines = 0
+            var shortN = 0
             for r in rs where !r.verdict.isOK && !r.verdict.isUntested {
+                // 同主机短路那一大批合起来报一行：MissAV 这种 2424 台同一个 CDN 的区，
+                // 逐台列就是 2400 多行一样的话，报告又会长到装不下、用户也看不出信息。
+                if r.detail.hasPrefix("同主机前面") { shortN += 1; continue }
                 var line = "  \(pad(r.channel, 12)) \(pad(r.verdict.rawValue, 14)) \(r.ms)ms  \(trim(r.detail))"
                 if let b = r.backupVerdict { line += " · 备源：\(b.rawValue)" }
+                // 动画名里有中文引号/竖线，一行太长会糊成一团，这里再收一道
                 out.append(line)
                 badLines += 1
+            }
+            if shortN > 0 {
+                out.append("  同主机另 \(shortN) 台未重复测（同一条 CDN，与上面第一个错因相同）")
             }
             if badN == 0 { out.append("  （这个区测到的全部通）") }
             if skipN > 0 {
