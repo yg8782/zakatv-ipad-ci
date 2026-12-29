@@ -148,6 +148,20 @@ final class MavResolve {
                     break
                 }
             }
+        } else if cdnCookie.isEmpty {
+            // **146：快速路（只取页面 HTML 抓地址）根本不跑浏览器，所以 cookie 一直是空的。**
+            // 144 真机日志里「MissAV 重新解析 · 页面里现成地址 3 条」走的正是这条路 ——
+            // 地址抓到了，凭据一个没收到，后面所有请求都靠裸请求硬撞。
+            // 地址已经有了，这里补跑一次真浏览器，只为把 CDN 的放行凭据收下来：
+            // 后台跑、不挡这次起播，下次进区就有凭据可用了。
+            let slug0 = slug
+            Task.detached {
+                let probe = MavProbe()
+                for host in Self.hosts {
+                    if let more = await probe.captures(page: "\(host)/cn/\(slug0)", timeout: 10),
+                       !more.isEmpty { break }
+                }
+            }
         }
         if let first = live.first {
             remember(slug, first)
@@ -225,9 +239,12 @@ final class MavResolve {
             var req = URLRequest(url: u)
             req.timeoutInterval = timeout
             req.cachePolicy = .reloadIgnoringLocalCacheData
-            req.setValue(ua, forHTTPHeaderField: "User-Agent")
-            req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
-            req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
+            // **146：这里原来自己拼了一套头（UA / Accept-Language / Referer），
+            // 和中继取清单那套（`PlaylistRelay.decorate`）是两个身份 ——
+            // 少了 Cookie、UA 也不一样，于是同一个地址会出现
+            // 「预检判能播、中继取到拦截页」或者反过来的分裂判断（144 真机日志里两种都出现了）。
+            // 统一走一套：预检过了，才算真过；预检不过，中继那条也一样不过。
+            PlaylistRelay.decorate(&req)
             if withRange { req.setValue("bytes=0-4095", forHTTPHeaderField: "Range") }
             guard let (d, resp) = try? await URLSession.shared.data(for: req),
                   let http = resp as? HTTPURLResponse else { return nil }

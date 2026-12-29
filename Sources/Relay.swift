@@ -2292,6 +2292,17 @@ final class PlaylistRelay {
     private func scanMissavNodes(_ u: URL, why: String) {
         let host = u.host ?? ""
         guard !host.isEmpty, beginMavScan(host) else { return }
+        // **146：手里一个 CDN 放行凭据都没有的时候，换节点是白换。**
+        // 这个 CDN 是「出口 + 凭据」一起判的：换一条没有凭据的线，换到哪条都是同一张拦截页
+        // （144 真机日志 16:42:46~48 连换 3 个家宽，三行一模一样的 200/378068 无清单）。
+        // 更糟的是它扫完还会把钉住的节点清掉，顺手把正在连的那条也打断。
+        // 与其花 18 秒空扫，不如把时间留给「真浏览器跑一遍、把 cookie 拿下来」那条路。
+        if Self.mavCookie.isEmpty {
+            endMavScan(host)
+            Diag.shared.addThrottled("MissAV 还没拿到 CDN 的放行凭据 · 这轮不换节点（换了也是同一张拦截页）· \(host)",
+                                     key: "mav.nocookie.\(host)", seconds: 300)
+            return
+        }
         lock.lock()
         let downAt = mavHostDown[host]
         lock.unlock()
@@ -2541,6 +2552,24 @@ final class PlaylistRelay {
                 Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（节点 · 404 Not Found · 同一部下面几档画质一起跳过）→ 换下一条候选，不算整台不通",
                                          key: "mav.gone.\(Self.mavUUIDKey(u))", seconds: 120)
                 return directRes
+            }
+            // **146：带分块头的请求能过、不带的过不了 —— 这是同一分钟、同一台机器、
+            // 同一个 uuid 上量出来的差别（144 真机日志 16:42:45）：**
+            //   · 预检（带 `Range: bytes=0-4095`）→ 200 · 58695 字节 · 含 #EXTM3U ✔
+            //   · 中继取清单（不带 Range）      → 200 · 378068 字节 · 无 #EXTM3U（CF 拦截页）✘
+            // 差别只有这一个头。清单本身才几十 KB，分块要它不影响解析。
+            // 所以：先按原样要，没要到真清单就补一次分块请求，别把「本来就拿得到的清单」判成被挡。
+            if playlist, !Self.mavGone(viaRes) {
+                var ranged = build(viaTunnel)
+                ranged.setValue("bytes=0-262143", forHTTPHeaderField: "Range")
+                let rr = fetch(u, using: ranged)
+                if missavAccept(rr, playlist: playlist) {
+                    Tunnel.shared.setEgressHint(host, viaTunnel: true)
+                    noteGoodEgress(host, viaTunnel: true)
+                    Diag.shared.addThrottled("MissAV 补分块请求头取到了真清单（\(missavBrief(rr))）· \(host)",
+                                             key: "mav.range.\(host)", seconds: 300)
+                    return rr
+                }
             }
             if playlist, Self.mavCFBlocked(viaRes) {
                 noteMavEgressBlocked(host, viaTunnel: true)

@@ -235,9 +235,15 @@ enum AppConfig {
         missavReferer = next
         return true
     }
-    /// 片源 CDN 认的浏览器 UA（用 App 自己的 UA 会被当成爬虫）
-    static let missavUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    /// 片源 CDN 认的浏览器 UA（用 App 自己的 UA 会被当成爬虫）。
+    ///
+    /// **146：必须和 `MavResolve.ua` 是同一个字符串。**
+    /// Cloudflare 发下来的放行凭据（`cf_clearance`）是**按 UA + 出口 IP 绑定**的：
+    /// 真浏览器内核用 iPad Safari 的 UA 跑过挑战、拿到的 cookie，
+    /// 拿去配一条 Mac 版 Chrome 的 UA 就是一张废票 —— CDN 照样回拦截页。
+    /// 142 之前这里是 Mac Chrome UA，而预检和网页那边是 iPad Safari，
+    /// 三处两个身份，谁拿到的凭据都用不上。现在统一成一份。
+    static let missavUA = MavResolve.ua
 
     // MARK: - 每区默认走法（站点下发 zone_routes）
 
