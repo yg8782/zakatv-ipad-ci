@@ -178,6 +178,9 @@ final class Offline: ObservableObject {
         Self.sizeText(entries[id]?.bytes ?? 0)
     }
 
+    /// 已经存到本机的片数（设置页 / 管理列表用）
+    var count: Int { entries.count }
+
     var totalBytes: Int { entries.values.reduce(0) { $0 + $1.bytes } }
     var totalText: String { Self.sizeText(totalBytes) }
     var list: [Entry] { entries.values.sorted { $0.at > $1.at } }
