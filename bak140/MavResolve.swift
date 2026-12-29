@@ -24,7 +24,11 @@ final class MavResolve {
     static let acceptLanguage = "zh-CN,zh-Hans;q=0.9,en;q=0.8"
 
     /// 站上换过好几次域名：按顺序试，哪个能开出页面用哪个。
-    static let hosts = ["https://missav.ws", "https://missav.ai", "https://missav.live"]
+    ///
+    /// **140 用户指定 `missav.live` 为准、放第一位。** 用户原话：「missav 网站的网址是
+    /// missav.live，用这个网站做 miss 区的内置播放应该比原生强」。.ws 和 .ai 留在后面当备胎：
+    /// 这站一直三域名轮换，谁先挂都不一定，只是**首选**听用户的。
+    static let hosts = ["https://missav.live", "https://missav.ws", "https://missav.ai"]
 
     /// 片单里 MissAV 条目的 id 就是 `mav_<slug>`，slug 直接能拼出片源页。
     static func slug(_ id: String) -> String? {
@@ -109,7 +113,7 @@ final class MavResolve {
         var sawChallenge = false
         if let c = cached(slug) {
             // 缓存里的也要当场再确认一次（可能是十几分钟前的地址，早就撤了）
-            let k = await Self.probeKind(c, timeout: 4)
+            let k = await Self.probeKind(c, timeout: 6)
             if k == "ok" { return [c] }
             kinds.append(k)
             lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
@@ -209,7 +213,13 @@ final class MavResolve {
     ///
     /// 返回：`ok` 有 #EXTM3U / `timeout` 请求根本没回来 / `gone` 404 撤片
     ///      / `blocked` 200 但不是清单（CDN 拦截页）/ `http<code>` 其它状态码
-    static func probeKind(_ url: String, timeout: Double = 3.5) async -> String {
+    ///
+    /// **140 把默认超时从 3.5 秒放到 6 秒**：139 真机日志（14:57:16 / 19 / 23）三条候选
+    /// 的间隔正好是 3.5 秒 —— 说明不是地址错、也不是 403，是**每一条都被 3.5 秒掐死**。
+    /// 而同一分钟里设备直连 c.surrit.com 明明拿到过 `HTTP 200 · 58695 字节 · #EXTM3U`
+    /// （14:56:22 那行），同一时刻台湾直播源也「连着 3 次没给出结论」——
+    /// 那会儿是整条网络在抖，3.5 秒的量法必然全灭。CF 首次回源本来就要几秒。
+    static func probeKind(_ url: String, timeout: Double = 6.0) async -> String {
         guard let u = URL(string: url) else { return "bad" }
         func once(_ withRange: Bool) async -> (Int, Data)? {
             var req = URLRequest(url: u)

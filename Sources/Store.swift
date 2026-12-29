@@ -800,7 +800,9 @@ final class LiveStore: ObservableObject {
         sourceCount = 1
         webMode = true
         webBox.hostIndex = 0
-        webBox.pageURL = "https://missav.ws/cn/\(slug)"
+        // **140：域名不再写死 .ws，用 `MavResolve.hosts` 的首选（用户指定 missav.live）。**
+        // 写死过一次的教训：站方换域名时，这里不动就等于整区开不出页面。
+        webBox.pageURL = "\(MavResolve.hosts[0])/cn/\(slug)"
         webBox.pageToken += 1
         webBox.reset()
         webBox.status = "网页内嵌播放 · 正在打开片源页"

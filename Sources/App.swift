@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 女优海报墙与封面墙放到最大（左栏/频道列跟着内容变宽，成人A片区图标与封面同步放大） · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · MissAV 区内嵌网页播放（页面自己发请求、走设备 IP，原生路照留在按钮里能切回去） · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面 · MissAV 默认回原生直连（设备直连实测 200 真清单，不再默认开网页） · 网页播放修「自己取消被当成域名打不开」（点开 14 毫秒就乱换域名那件事） · 片源页 15 秒没响应给提示不再黑屏干等 · 一条超时不再判整区不通（刚成功过就不许判死）· 候选实检 3.5 秒改 6 秒（网络抖时不再全灭）· 整台不通的标记 3 分钟改 45 秒 · 重解析先试片单里的原地址（真地址排在猜出来的地址前面）· 片源页换域名日志带错误码")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 女优海报墙与封面墙放到最大（左栏/频道列跟着内容变宽，成人A片区图标与封面同步放大） · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · MissAV 区内嵌网页播放（页面自己发请求、走设备 IP，原生路照留在按钮里能切回去） · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面 · MissAV 内置网页播放改用 missav.live（你指定的域名，.ws/.ai 留作备胎） · 网页播放修「自己取消被当成域名打不开」（点开 14 毫秒就乱换域名那件事） · 片源页 15 秒没响应给提示不再黑屏干等 · 一条超时不再判整区不通 · 候选实检 3.5 秒改 6 秒 · 整台不通的标记 3 分钟改 45 秒 · 重解析先试片单里的原地址 · 封面按图片自身宽高显示（修成人A区横图被竖框裁掉半张脸） · 卡片小字不再显示「115 原档/直链/GB」 · 台标换横版容器 104×60（修横版 logo 塞进方框只剩一条）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -639,6 +639,27 @@ struct PosterWall: View {
     }
 }
 
+/// 清单 `note` 的展示清洗（1.10.89 / 140）
+///
+/// 清单里 note 的原始形态是：
+/// `Melissa Stratton · 2026-05-05 · 4K · 3.21 GB · 115 原档 直链（3.21 GB）`
+/// 后两段是**内部存储信息**（网盘原始档 / 文件多大 / 从哪条直链来），
+/// 摆在卡片上又长又乱 —— 用户截图里那行就是它。
+/// 这里按「·」切段，丢掉网盘/大小/直链这类，只留日期、画质、字幕这些用户看得懂的。
+func cleanNote(_ raw: String?) -> String? {
+    guard let n = raw, !n.isEmpty else { return nil }
+    let drop = ["gb", "mb", "kb", "115", "原档", "直链", "网盘", "云盘", "秒传", "转码", "http"]
+    let parts = n.components(separatedBy: "·")
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { p in
+            guard !p.isEmpty else { return false }
+            let low = p.lowercased()
+            return !drop.contains { low.contains($0) }
+        }
+    let out = parts.joined(separator: " · ")
+    return out.isEmpty ? nil : out
+}
+
 /// 一格封面卡：封面 + 角标（4K / 中文字幕）+ 收藏星 + 片名 + 一行小字
 struct PosterCard: View {
     let channel: ChannelDTO
@@ -658,11 +679,8 @@ struct PosterCard: View {
         return Array(t.prefix(2))
     }
 
-    /// 片名下面那行小字：日期 · 画质 · 时长（note 里已经带了，直接显示）
-    private var subline: String? {
-        guard let n = channel.note, !n.isEmpty else { return nil }
-        return n
-    }
+    /// 片名下面那行小字：日期 · 画质 · 字幕（140 起走 cleanNote，网盘/大小那些内部信息不再露出来）
+    private var subline: String? { cleanNote(channel.note) }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -767,7 +785,31 @@ struct PosterCover: View {
         return nil
     }
 
-    private var ratio: CGFloat { portrait ? 0.75 : 1.62 }
+    /// 卡片比例：**以封面图自己的真实宽高为准**（1.10.89 / 140）
+    ///
+    /// 之前是「清单给了 poster 字段就听它，没给就按分区猜：非 missav 一律竖版」。
+    /// 实测包内清单 34 个区里**只有 6 个区**给了 poster，其余全是 None ——
+    /// 于是 `covers_a` 里那批 499×281 的横版官方图被塞进 3:4 竖框，`fill` 把左右各裁掉一大块。
+    /// 用户截图里 Melissa Stratton 那个区「张张都显示成这样」就是这么来的。
+    /// 现在：图一进内存就量它自己的宽高，横图用横框、竖图用竖框，不再猜、也不用等清单补字段。
+    private var ratio: CGFloat {
+        if let r = loadedRatio { return clampRatio(r) }
+        if let img = local, img.size.height > 0 {
+            return clampRatio(img.size.width / img.size.height)
+        }
+        return portrait ? 0.75 : 1.62
+    }
+
+    /// 极端长条（超宽横幅 / 细长条）夹一下，别把一行撑得太高或压得太扁
+    private func clampRatio(_ r: CGFloat) -> CGFloat { min(max(r, 0.62), 2.2) }
+
+    /// 远程图加载成功后把它的真实比例记下来（只记一次，避免布局反复抖）
+    private func noteRatio(_ img: UIImage) {
+        guard img.size.height > 0 else { return }
+        let r = clampRatio(img.size.width / img.size.height)
+        if let cur = loadedRatio, abs(cur - r) < 0.03 { return }
+        DispatchQueue.main.async { loadedRatio = r }
+    }
 
     var body: some View {
         ZStack {
@@ -783,6 +825,8 @@ struct PosterCover: View {
 
     /// 主地址取不到时换上的镜像地址（jsDelivr 整包超限就 403）
     @State private var mirrorURL: URL?
+    /// 远程图量出来的真实宽高比（140：横图别再用竖框裁）
+    @State private var loadedRatio: CGFloat?
 
     @ViewBuilder
     private var content: some View {
@@ -795,6 +839,7 @@ struct PosterCover: View {
                 switch phase {
                 case .success(let img):
                     img.resizable().aspectRatio(contentMode: .fill)
+                        .onAppear { noteRatio(img) }
                 case .failure:
                     if mirrorURL == nil, let alt = CoverMirror.alt(u) {
                         Color.clear.onAppear { mirrorURL = alt }
@@ -1106,16 +1151,26 @@ struct ChannelLogo: View {
         return Double(h % 360) / 360.0
     }
 
+    /// 台标容器尺寸（1.10.89 / 140）
+    ///
+    /// **这是「改了多少版还是老样子」的根子**：以前是 72×72 方框 + `.fit`，
+    /// 而电视 logo 绝大多数是横的（16:9 甚至 3:1）。横图在方框里**宽度顶到 72、
+    /// 高度只剩 20~30**，看着就是一条细线。前面几版一直在调方框（46→58→72→80），
+    /// 方向就是错的 —— 方框再大，横图也大不起来。
+    /// 现在换成横版容器 104×60：横 logo 能铺满宽度，方 logo 按高度居中，两边都不亏。
+    private var boxW: CGFloat { 104 }
+    private var boxH: CGFloat { 60 }
+
     var body: some View {
         if let img = SeriesLogo.load(raw) {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: 72, height: 72)
-                .padding(4)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(white: 0.16)))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14)
+                .frame(width: boxW - 12, height: boxH - 12)
+                .frame(width: boxW, height: boxH)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.16)))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12)
                     .stroke(Color.white.opacity(0.16), lineWidth: 0.8))
         } else {
             colorBlock
@@ -1124,20 +1179,19 @@ struct ChannelLogo: View {
 
     private var colorBlock: some View {
         let t = abbr
-        // 134：色块跟真台标同尺寸（80 = 72 + 内边距 4×2），一行里不会一高一矮。
-        // 133 只从 46 加到 58，用户看了两版都说「还是老样子」—— 这次直接 72。
+        // 色块跟真台标同一个容器尺寸：一行里不会一高一矮，也不会一个宽一个窄
         let fs: CGFloat = t.count >= 4 ? 17 : (t.count == 3 ? 18.5 : 21)
         return ZStack {
-            RoundedRectangle(cornerRadius: 11)
+            RoundedRectangle(cornerRadius: 12)
                 .fill(Color(hue: hue, saturation: 0.58, brightness: 0.70))
             Text(t.isEmpty ? "台" : t)
                 .font(.system(size: fs, weight: .heavy))
                 .foregroundColor(.white)
                 .minimumScaleFactor(0.7)
                 .lineLimit(1)
-                .padding(.horizontal, 2)
+                .padding(.horizontal, 4)
         }
-        .frame(width: 80, height: 80)
+        .frame(width: boxW, height: boxH)
     }
 }
 
@@ -1164,7 +1218,7 @@ struct ChannelRow: View {
                                           weight: (channel.cover == nil || active) ? .semibold : .regular))
                             .lineLimit(channel.cover == nil ? 2 : 2)
                             .multilineTextAlignment(.leading)
-                        if channel.cover != nil, let n = channel.note, !n.isEmpty {
+                        if channel.cover != nil, let n = cleanNote(channel.note) {
                             Text(n)
                                 .font(.system(size: 10))
                                 .foregroundColor(active ? Color(white: 0.85) : Color(white: 0.55))

@@ -800,7 +800,9 @@ final class LiveStore: ObservableObject {
         sourceCount = 1
         webMode = true
         webBox.hostIndex = 0
-        webBox.pageURL = "https://missav.ws/cn/\(slug)"
+        // **140：域名不再写死 .ws，用 `MavResolve.hosts` 的首选（用户指定 missav.live）。**
+        // 写死过一次的教训：站方换域名时，这里不动就等于整区开不出页面。
+        webBox.pageURL = "\(MavResolve.hosts[0])/cn/\(slug)"
         webBox.pageToken += 1
         webBox.reset()
         webBox.status = "网页内嵌播放 · 正在打开片源页"
@@ -1921,16 +1923,21 @@ final class LiveStore: ObservableObject {
            Date().timeIntervalSince(t) < 120 { return false }
         if PlaylistRelay.shared.hasCachedPlaylist(u) { return false }
         var req = URLRequest(url: u)
-        req.timeoutInterval = 4
+        // **140：4 → 8 秒。** 139 真机日志 14:57:09 这 4 秒没等满就判「清单确认超时」，
+        // 而同一分钟里设备直连同一台 CDN 拿到过 `200 · 58695 字节 · #EXTM3U`（14:56:22），
+        // 台湾直播源也在「连着 3 次没给出结论」—— 那是整条网络在抖，不是清单没了。
+        // 这一判的代价太大：它直接引出十几秒的浏览器重解析，还会把整台记成不通。
+        req.timeoutInterval = 8
         req.cachePolicy = .reloadIgnoringLocalCacheData
         PlaylistRelay.decorate(&req)
         guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse else {
-            Diag.shared.add("\(ch.name)：清单确认超时 → 走真浏览器重新解析")
+            Diag.shared.add("\(ch.name)：清单确认超时（8 秒）→ 走真浏览器重新解析")
             return true
         }
         let text = String(data: data.prefix(4000), encoding: .utf8) ?? ""
         let ok = (200..<400).contains(http.statusCode) && text.contains("#EXTM3U")
+        if ok, let h = u.host { PlaylistRelay.shared.noteMavHostOK(h) }
         if !ok {
             Diag.shared.add("\(ch.name)：清单不活（HTTP \(http.statusCode) · \(data.count) 字节 · \(text.isEmpty ? "非文本" : "无 #EXTM3U")）→ 走真浏览器重新解析")
         }
@@ -1975,13 +1982,27 @@ final class LiveStore: ObservableObject {
             return false
         }
         if gen != playGen { return true }
+        if let h = live.first.flatMap({ URL(string: $0)?.host }) {
+            // 140：验通了就是这台的活证据，先把「整台不通」清掉
+            PlaylistRelay.shared.noteMavHostOK(h)
+        }
         var nc = ch
         // **验通的全部塞进去（132）**：第一条起播，剩下的当兜底候选。
         // 131 只塞一条，那条 404 之后就只剩老清单里那条死链，来回跳两次直接判死。
         for u in live { mavJustVerified[u] = Date() }
         var srcs: [SrcDTO] = live.map { SrcDTO(url: $0, label: "重新解析", verified: true) }
-        let freshSet = Set(live)
-        srcs.append(contentsOf: ch.sources.filter { !freshSet.contains($0.url ?? "") })
+        // **140：片单里存的那条原地址排第一。**
+        // 它是历史真地址：真机 14:56:22 预检就是拿这条拿到 `200 · 58695 字节 · #EXTM3U` 的。
+        // 而重新解析现拼的那三条（同一 uuid 的 1080p/720p/480p）是**猜**出来的路径，全超时。
+        // 先给真地址一个机会，再给猜出来的，别让猜的挡在前面。
+        let liveSet = Set(live)
+        let olds = ch.sources.filter { !liveSet.contains($0.url ?? "") }
+        if let i = olds.firstIndex(where: { !($0.url ?? "").isEmpty }) {
+            srcs.insert(olds[i], at: 0)
+            srcs.append(contentsOf: olds.enumerated().filter { $0.offset != i }.map { $0.element })
+        } else {
+            srcs.append(contentsOf: olds)
+        }
         nc.sources = srcs
         Fast.shared.clearBads(for: ch.id)
         Diag.shared.add("\(ch.name)：重新解析到 \(live.count) 条能播清单（先播 \(live[0].prefix(72))）→ 重开")

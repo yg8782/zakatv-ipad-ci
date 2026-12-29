@@ -24,7 +24,11 @@ final class MavResolve {
     static let acceptLanguage = "zh-CN,zh-Hans;q=0.9,en;q=0.8"
 
     /// 站上换过好几次域名：按顺序试，哪个能开出页面用哪个。
-    static let hosts = ["https://missav.ws", "https://missav.ai", "https://missav.live"]
+    ///
+    /// **140 用户指定 `missav.live` 为准、放第一位。** 用户原话：「missav 网站的网址是
+    /// missav.live，用这个网站做 miss 区的内置播放应该比原生强」。.ws 和 .ai 留在后面当备胎：
+    /// 这站一直三域名轮换，谁先挂都不一定，只是**首选**听用户的。
+    static let hosts = ["https://missav.live", "https://missav.ws", "https://missav.ai"]
 
     /// 片单里 MissAV 条目的 id 就是 `mav_<slug>`，slug 直接能拼出片源页。
     static func slug(_ id: String) -> String? {

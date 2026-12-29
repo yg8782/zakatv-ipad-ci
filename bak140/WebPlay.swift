@@ -294,6 +294,15 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGest
             box.reset()
             box.status = "网页内嵌播放 · 正在打开片源页"
         }
+        // **加载看门狗（140）**：片源页 15 秒既没加载完也没报错，不能让用户对着黑屏干等。
+        // 139 真机日志：14:56:26 打开后 24 秒一声不响，用户只能自己切走 —— 什么都看不出来。
+        let token = "\(box.pageURL)#\(box.pageToken)"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+            guard let self, self.loadedKey == token else { return }
+            guard !self.box.ready, self.box.status.contains("正在打开片源页") else { return }
+            self.box.status = "片源页 15 秒没响应 · 点「重载页面」再试，或用那颗地球切原生"
+            Diag.shared.add("网页内嵌播放 · 15 秒没等到页面加载 · \(self.box.pageURL)")
+        }
     }
 
     func stop() {
@@ -352,7 +361,15 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGest
     }
 
     /// 片源站会换域名：这个打不开就换下一个，别让用户对着黑屏猜
+    ///
+    /// **140 修的第一个真机 bug**：139 把所有错误都当「域名打不开」。
+    /// 可换片/重载时，上一次 load 会被系统 cancel，回调拿到的是
+    /// `NSURLErrorDomain -999 cancelled` —— 那不是失败。
+    /// 真机日志 14:56:50.939 点开、**14 毫秒后**就打「换域名重试 missav.ai」，
+    /// 就是这个假失败把域名乱跳的，用户看到的是黑屏 + 域名乱换。
     private func retryOtherHost(_ error: Error) {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
         let list = box.hostList
         guard !list.isEmpty else { return }
         box.hostIndex += 1
@@ -369,7 +386,7 @@ final class WebCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGest
         box.pageURL = next.absoluteString
         loadedKey = "\(next.absoluteString)#\(box.pageToken)"
         box.status = "这个域名打不开 · 换 \(comp.host ?? "") 再试"
-        Diag.shared.add("网页内嵌播放 · 换域名重试 \(comp.host ?? "")")
+        Diag.shared.add("网页内嵌播放 · 换域名重试 \(comp.host ?? "")（\(ns.domain)#\(ns.code)）")
         box.web?.load(URLRequest(url: next))
     }
 
