@@ -1142,22 +1142,23 @@ struct ChannelLogo: View {
         return Double(h % 360) / 360.0
     }
 
-    /// 台标容器尺寸（1.10.89 / 140）
+    /// 台标容器尺寸（1.10.93 / 144）
     ///
-    /// **这是「改了多少版还是老样子」的根子**：以前是 72×72 方框 + `.fit`，
-    /// 而电视 logo 绝大多数是横的（16:9 甚至 3:1）。横图在方框里**宽度顶到 72、
-    /// 高度只剩 20~30**，看着就是一条细线。前面几版一直在调方框（46→58→72→80），
-    /// 方向就是错的 —— 方框再大，横图也大不起来。
-    /// 现在换成横版容器 104×60：横 logo 能铺满宽度，方 logo 按高度居中，两边都不亏。
-    private var boxW: CGFloat { 104 }
-    private var boxH: CGFloat { 60 }
+    /// 140 把这里改成 104×60 的"横版容器"，前提是台标是横 logo —— **这个前提是错的**：
+    /// 包里 260 张台标**全是 96×96 的方形图标**（图形 + 频道中文名排在一个方图里），
+    /// 96 方图 `.fit` 进 104×60 的实际显示只有 **48×48**，比上一版的 80 方框还小一半，
+    /// 所以用户看到的还是"小方块、字看不清"。
+    /// 现在按素材真实形状来：76×76 方形容器、内框 68（原图 96 按 0.71 缩，几乎 1:1），
+    /// 图形和里面的中文名都比 140 大 42%。
+    private var boxW: CGFloat { 76 }
+    private var boxH: CGFloat { 76 }
 
     var body: some View {
         if let img = SeriesLogo.load(raw) {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: boxW - 12, height: boxH - 12)
+                .frame(width: boxW - 8, height: boxH - 8)
                 .frame(width: boxW, height: boxH)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.16)))
                 .clipShape(RoundedRectangle(cornerRadius: 12))
