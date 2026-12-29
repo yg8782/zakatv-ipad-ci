@@ -727,6 +727,11 @@ final class MPVEngine: ObservableObject {
             // 用户看到的就是「播一播 App 自己闪退」（松视2台）。
             // copy 模式让解码器先拿到一份完整帧再交出去，代价是一次内存拷贝，
             // 换来不掉进程。其它源（HLS / 115 / MissAV）照旧 zero-copy，性能不动。
+            // 1.10.99 / 150：这段从 `load` 的 core.async 闭包里抽成了独立方法，
+            // `raw` / `softOnly` 原本是 load 里的局部变量（闭包能捕获，方法不能），
+            // 这里必须自己算一遍 —— 漏了就是 `cannot find 'raw' in scope`（150 第一次构建的编译错误）。
+            let raw = Net.isRaw(url)
+            let softOnly = raw || self.softOnlySource(url)
             let fragileHost = URL(string: url)?.host ?? ""
             let fragile = raw || AppConfig.isKernelDirectHost(fragileHost)
                 || AppConfig.isRawRelayHost(fragileHost)
