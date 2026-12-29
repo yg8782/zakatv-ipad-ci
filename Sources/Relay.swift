@@ -419,8 +419,9 @@ final class PlaylistRelay {
 
     static func decorate(_ req: inout URLRequest) {
         let us = req.url?.absoluteString ?? ""
-        // **MissAV 片源（1.10.64 / 115）**：c.surrit.com / d.surrit.com 只认
-        // `Referer: https://missav.ws/` + 浏览器 UA，少一样 403（实测三种组合）。
+        // **MissAV 片源**：`c.surrit.com` / `d.surrit.com` 按 Referer + 浏览器 UA 放行，
+        // 少一样 403（131 实测三种组合）。142 起 Referer 首选 `missav.live`（主站域名），
+        // `.ws` 兜底 —— 见 `AppConfig.missavReferers` 的说明。
         if let h = req.url?.host, AppConfig.isMissavCDN(h) {
             req.setValue(AppConfig.missavUA, forHTTPHeaderField: "User-Agent")
             req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
@@ -429,7 +430,12 @@ final class PlaylistRelay {
             // 同一地址机房出口 200 真清单、App 这边回 CDN 的拦截页，除了出口，
             // 请求特征是最可能被拿去做二次判定的地方 —— 补齐它，成本低、不伤别的源。
             req.setValue("*/*", forHTTPHeaderField: "Accept")
-            req.setValue("https://missav.ws", forHTTPHeaderField: "Origin")
+            // Origin 必须跟着当前 Referer 走：写死 .ws 的话，Referer 换成 .live 之后
+            // 两个头互相矛盾，比不带更容易被判成伪造。
+            req.setValue(AppConfig.missavReferer.hasSuffix("/")
+                         ? String(AppConfig.missavReferer.dropLast())
+                         : AppConfig.missavReferer,
+                         forHTTPHeaderField: "Origin")
             req.setValue("cross-site", forHTTPHeaderField: "Sec-Fetch-Site")
             req.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
             req.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
@@ -3463,6 +3469,15 @@ final class PlaylistRelay {
         // 日志里就一律是「超时」。现在 3 秒/8 秒那套预算才真的按写的那样生效。
         _ = sem.wait(timeout: .now() + 12)
         if out.status == 0, out.error == nil { out.error = "超时" }
+        // **142 兜底：片源 CDN 回 403 就说明 Referer 这张通行证不对了。**
+        // 主站从 missav.ws 挪到 missav.live 之后，老的 .ws 就不再被认。
+        // 这里不作当场重试（不改每个调用点的控制流），只把通行证换掉：
+        // 下一次请求（App 本来就会再要清单/分片）自动换成另一个，日志里能看出换了哪一个。
+        if out.status == 403, let h = u.host, AppConfig.isMissavCDN(h),
+           AppConfig.switchMissavReferer() {
+            Diag.shared.addThrottled("MissAV 片源 403 → Referer 换成 \(AppConfig.missavReferer)（下次请求用这张）",
+                                     key: "mav.referer.switch", seconds: 60)
+        }
         return out
     }
 

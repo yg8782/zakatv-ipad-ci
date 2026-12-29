@@ -201,9 +201,10 @@ enum AppConfig {
     /// · `d.surrit.com` —— 封面、中文字幕
     /// · `c.surrit.com` —— 播放清单（m3u8）与分片（.ts）
     ///
-    /// 这两个 CDN **只认两样东西**：`Referer: https://missav.ws/` + 浏览器 UA。
-    /// 少一样就回 403（实测：只带 UA 403、只带 Referer 403、两样都带 200）。
-    /// 所以凡是这几个域名的请求，一律由中继替它带上这两样。
+    /// 这两个 CDN **按 Referer + 浏览器 UA 放行**，两样都要：
+    /// 只带 UA 403、只带 Referer 403、两样都带 200（131 实测）。
+    /// 但**Referer 的域名必须跟主站一致** —— 主站搬到 `missav.live` 之后，
+    /// 还拿 `https://missav.ws/` 当 Referer 就是在拿旧通行证（142 起 .live 优先，见下）。
     static func isMissavCDN(_ host: String?) -> Bool {
         guard let h = host?.lowercased(), !h.isEmpty else { return false }
         if h.hasSuffix("surrit.com") { return true }
@@ -213,8 +214,27 @@ enum AppConfig {
         return false
     }
 
-    /// 片源 CDN 认的那个 Referer
-    static let missavReferer = "https://missav.ws/"
+    /// 片源 CDN 认的那个 Referer（1.10.91 / 142：首选 missav.live）
+    ///
+    /// **这里就是「一开始网站就弄错了」那条怀疑的落点。**
+    /// 用户指出主站是 `missav.live`，而我们从 115 版起一直写死 `https://missav.ws/`。
+    /// 这个站的 CDN（`c.surrit.com` / `d.surrit.com`）是**按 Referer 放行**的 ——
+    /// 少它一律 403（131 实测：只带 UA 403、只带 Referer 403、两样都带 200）。
+    /// 主站换域名、`.ws` 变成旧镜像之后，还拿 `.ws` 当通行证，就是拿了一张过期的牌。
+    ///
+    /// 现在 `.live` 优先、`.ws` 兜底；哪个真的被认下来就记住，后续请求不再先撞一次被拒的。
+    static let missavReferers = ["https://missav.live/", "https://missav.ws/"]
+    /// 当前正在用的那个（`switchMissavReferer` 会换）
+    static var missavReferer = "https://missav.live/"
+
+    /// 换到另一个 Referer，返回是否还有别的可试
+    @discardableResult
+    static func switchMissavReferer() -> Bool {
+        let others = missavReferers.filter { $0 != missavReferer }
+        guard let next = others.first else { return false }
+        missavReferer = next
+        return true
+    }
     /// 片源 CDN 认的浏览器 UA（用 App 自己的 UA 会被当成爬虫）
     static let missavUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
         + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

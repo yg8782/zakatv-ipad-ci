@@ -227,7 +227,7 @@ final class MavResolve {
             req.cachePolicy = .reloadIgnoringLocalCacheData
             req.setValue(ua, forHTTPHeaderField: "User-Agent")
             req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
-            req.setValue("https://missav.ws/", forHTTPHeaderField: "Referer")
+            req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
             if withRange { req.setValue("bytes=0-4095", forHTTPHeaderField: "Range") }
             guard let (d, resp) = try? await URLSession.shared.data(for: req),
                   let http = resp as? HTTPURLResponse else { return nil }
@@ -236,6 +236,13 @@ final class MavResolve {
         var r = await once(true)
         // 有的 CDN 不认 Range（回 416 或直接 200 全量），退一步不带 Range 再问一次
         if let x = r, x.0 != 200, x.0 != 206 { r = await once(false) }
+        // **142：403 很可能是 Referer 不对**（主站已经从 missav.ws 挪到 missav.live）。
+        // 换另一个 Referer 再问一次；哪个被认下来，AppConfig 会记住，后面的请求就用它。
+        if let x = r, x.0 == 403, AppConfig.switchMissavReferer() {
+            Diag.shared.add("MissAV 片源 403 · 换 Referer 重试 · \(AppConfig.missavReferer)")
+            r = await once(true)
+            if let y = r, y.0 != 200, y.0 != 206 { r = await once(false) }
+        }
         guard let (code, data) = r else { return "timeout" }
         if code == 404 { return "gone" }
         guard code == 200 || code == 206 else { return "http\(code)" }
