@@ -25,7 +25,7 @@ struct ZakaTVApp: App {
         Tunnel.shared.start()
         AppConfig.loadBundled()
         // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 女优海报墙与封面墙放到最大（左栏/频道列跟着内容变宽，成人A片区图标与封面同步放大） · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 女优海报墙与封面墙放到最大（左栏/频道列跟着内容变宽，成人A片区图标与封面同步放大） · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · MissAV 区内嵌网页播放（页面自己发请求、走设备 IP，原生路照留在按钮里能切回去） · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -1292,6 +1292,8 @@ struct PlayerPane: View {
     @ObservedObject var store: LiveStore
     @Binding var showLists: Bool
     @ObservedObject private var engine: MPVEngine
+    /// 网页内嵌播放的状态（MissAV 区，1.10.88 / 139）
+    @ObservedObject private var web: WebBox
     /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
     @State private var chromeHidden = false
     /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
@@ -1316,6 +1318,7 @@ struct PlayerPane: View {
         _store = ObservedObject(wrappedValue: store)
         _showLists = showLists
         _engine = ObservedObject(wrappedValue: store.engine)
+        _web = ObservedObject(wrappedValue: store.webBox)
     }
 
     private var showLoading: Bool { engine.videoWidth == 0 }
@@ -1332,23 +1335,35 @@ struct PlayerPane: View {
                 // 以前是 aspectRatio + frame 让系统去推，容器尺寸一变（收放列表、转屏、控制条出现）
                 // 就会错位，用户看到的就是「画面贴在上边/左边、另一边一大片黑」。
                 // 现在宽高按视频真实比例算死，再用 position 摆到容器正中心 —— 永远居中、永远不变形。
-                let disp = displaySize(in: geo.size)
-                MPVSurface(engine: engine)
-                    .frame(width: disp.width, height: disp.height)
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                    .allowsHitTesting(false)
-                    .onAppear { logGeom(box: geo.size, disp: disp) }
-                    .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+                if store.webMode {
+                    // **网页内嵌播放（1.10.88 / 139）**：画面是页面自己的播放器。
+                    // 整块铺满交给它，比例由页面自己保（object-fit: contain 在注入的 CSS 里）。
+                    WebSurface(box: web)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                } else {
+                    let disp = displaySize(in: geo.size)
+                    MPVSurface(engine: engine)
+                        .frame(width: disp.width, height: disp.height)
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                        .allowsHitTesting(false)
+                        .onAppear { logGeom(box: geo.size, disp: disp) }
+                        .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+                }
 
                 // 点画面：单击显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
                 //
                 // 这两个手势必须自己做防抖：SwiftUI 把单击和双击叠在同一个视图上时，
                 // 双击那一下会先把单击也触发一次 —— 表现就是「想切铺满，结果控制条先弹出来」，
                 // 或者控制条刚收起来又被双击带出来，看着像闪。单击延迟 0.26 秒确认没有第二下再执行。
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { onDoubleTap() }
-                    .onTapGesture { onSingleTap() }
+                // 网页模式下这一层不加：它会把页面自己的播放键、音量条全挡住。
+                // 网页那边自己挂了一个不吞点击的手势，点画面照样能呼出控制条。
+                if !store.webMode {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { onDoubleTap() }
+                        .onTapGesture { onSingleTap() }
+                }
 
                 // 双击切换时中间闪一下，免得不知道有没有生效
                 if let tip = fillTip {
@@ -1363,13 +1378,18 @@ struct PlayerPane: View {
                         .transition(.opacity)
                 }
 
-                if showLoading {
+                // 网页模式下内核永远没有画面尺寸，不能拿 showLoading 判；
+                // 页面加载完就交给页面自己（它白屏/有播放器都真实可见）。
+                let loadingNow = store.webMode
+                    ? (!web.ready && !web.status.contains("页面已加载") && !web.status.contains("点一下画面"))
+                    : showLoading
+                if loadingNow {
                     VStack(spacing: 10) {
                         ProgressView().progressViewStyle(.circular).tint(.white)
                         Text(store.current?.name ?? "ZakaTV")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(.white)
-                        Text(store.status)
+                        Text(store.webMode ? web.status : store.status)
                             .font(.system(size: 12))
                             .foregroundColor(.white.opacity(0.65))
                             .multilineTextAlignment(.center)
@@ -1384,7 +1404,7 @@ struct PlayerPane: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(.white)
                             .lineLimit(1)
-                        Text(store.status)
+                        Text(store.webMode ? web.status : store.status)
                             .font(.system(size: 11))
                             .foregroundColor(.white.opacity(0.6))
                             .lineLimit(1)
@@ -1429,9 +1449,13 @@ struct PlayerPane: View {
                     // **119 修：不再限定磁力片。** 成人A片区里 115 云盘那批（c115）也是点播清单，
                     // 内核报得出时长；以前 `isMagnetPlayback` 这一条把它们全挡在门外 → 进度条整个不出现。
                     // 现在只要有时长（>1 秒；直播台报 0/inf 自然不出现）就显示，115 点播也能拖。
-                    if engine.duration > 1 {
+                    // 进度条：原生看内核上报的时长，网页看页面 <video> 的 duration
+                    // （网页模式下内核是停的，engine.duration 恒为 0，以前这条就不出现）。
+                    let totalDur = store.webMode ? web.duration : engine.duration
+                    let curPos = store.webMode ? web.time : engine.position
+                    if totalDur > 1 {
                         HStack(spacing: 10) {
-                            Text(fmtClock(scrubbing ? scrubPos : engine.position))
+                            Text(fmtClock(scrubbing ? scrubPos : curPos))
                                 .font(.system(size: 12, weight: .medium).monospacedDigit())
                                 .foregroundColor(.white.opacity(0.9))
                                 .frame(width: 46, alignment: .trailing)
@@ -1439,13 +1463,13 @@ struct PlayerPane: View {
                             Slider(
                                 value: Binding(
                                     get: {
-                                        let d = max(1, engine.duration)
-                                        let v = scrubbing ? scrubPos : engine.position
+                                        let d = max(1, totalDur)
+                                        let v = scrubbing ? scrubPos : curPos
                                         return min(max(v, 0), d)
                                     },
                                     set: { scrubPos = $0; scrubbing = true }
                                 ),
-                                in: 0...max(1, engine.duration),
+                                in: 0...max(1, totalDur),
                                 onEditingChanged: { editing in
                                     if editing {
                                         // 拖的时候别让控制条自己收走
@@ -1453,8 +1477,13 @@ struct PlayerPane: View {
                                     } else {
                                         let target = scrubPos
                                         scrubbing = false
-                                        engine.seek(to: target)
-                                        if store.isMagnetPlayback, target > engine.bufferedTo + 3 {
+                                        if store.webMode {
+                                            // 网页模式：直接改页面 <video> 的 currentTime
+                                            web.seek(target)
+                                        } else {
+                                            engine.seek(to: target)
+                                        }
+                                        if !store.webMode, store.isMagnetPlayback, target > engine.bufferedTo + 3 {
                                             seekTipToken += 1
                                             let token = seekTipToken
                                             seekTip = "这一段还没下到 · 正在缓冲，等几秒出画面"
@@ -1469,7 +1498,7 @@ struct PlayerPane: View {
                             .tint(.white)
                             .frame(height: 30)
 
-                            Text(fmtClock(engine.duration))
+                            Text(fmtClock(totalDur))
                                 .font(.system(size: 12, weight: .medium).monospacedDigit())
                                 .foregroundColor(.white.opacity(0.6))
                                 .frame(width: 46, alignment: .leading)
@@ -1498,8 +1527,12 @@ struct PlayerPane: View {
                         }
                         .buttonStyle(.plain)
 
-                        Button { engine.togglePause() } label: {
-                            Image(systemName: engine.paused ? "play.fill" : "pause.fill")
+                        Button {
+                            // 网页模式下内核是停的，暂停要打到页面自己的 <video> 上
+                            if store.webMode { web.playPause() } else { engine.togglePause() }
+                        } label: {
+                            Image(systemName: (store.webMode ? web.paused : engine.paused)
+                                  ? "play.fill" : "pause.fill")
                                 .font(.system(size: 22))
                                 .frame(width: 52, height: 46)
                                 .contentShape(Rectangle())
@@ -1517,34 +1550,64 @@ struct PlayerPane: View {
                         }
                         .buttonStyle(.plain)
 
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 14))
-                            .foregroundColor(.white.opacity(0.7))
-                        Slider(value: Binding(get: { Prefs.volume }, set: { v in
-                            Prefs.volume = v
-                            store.engine.setVolume(v)
-                        }), in: 0...100)
-                        .frame(width: 120)
+                        if store.webMode {
+                            // 网页里音量归系统管（iOS 上 <video>.volume 只读），
+                            // 摆一个拖不动的滑块只会让人以为坏了，直接说明。
+                            HStack(spacing: 5) {
+                                Image(systemName: "speaker.wave.2.fill")
+                                    .font(.system(size: 13))
+                                Text("音量用机身键").font(.system(size: 12))
+                            }
+                            .foregroundColor(.white.opacity(0.6))
+                        } else {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(.white.opacity(0.7))
+                            Slider(value: Binding(get: { Prefs.volume }, set: { v in
+                                Prefs.volume = v
+                                store.engine.setVolume(v)
+                            }), in: 0...100)
+                            .frame(width: 120)
+                        }
 
                         Spacer()
 
-                        Button { store.switchSource() } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
-                                Text(store.sourceCount > 1
-                                     ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
-                                     : "换源")
-                                .font(.system(size: 14, weight: .medium))
+                        if store.webMode {
+                            // 网页模式下没有「换源」这回事（片源页就一个），
+                            // 但页面卡住/白屏时要能重开一次
+                            Button { web.reload() } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.clockwise").font(.system(size: 15))
+                                    Text("重载页面").font(.system(size: 14, weight: .medium))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 46)
+                                .background(Color.white.opacity(0.18))
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
                             }
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 46)
-                            .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
-                            .clipShape(Capsule())
-                            .contentShape(Capsule())
+                            .buttonStyle(.plain)
+                        } else {
+                            Button { store.switchSource() } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
+                                    Text(store.sourceCount > 1
+                                         ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
+                                         : "换源")
+                                    .font(.system(size: 14, weight: .medium))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 46)
+                                .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.sourceCount <= 1)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(store.sourceCount <= 1)
 
+                        // 铺满三档和字幕都是内核那套（engine），网页模式下没有意义，藏起来别摆假控件
+                        if !store.webMode {
                         // **画面铺法三档（1.10.67 / 118）**：夜匣那套常用全屏按钮照过来
                         // 铺满（等比裁边）/ 还原比例（留黑边）/ 拉伸（非等比铺满）
                         HStack(spacing: 4) {
@@ -1578,6 +1641,28 @@ struct PlayerPane: View {
                             .clipShape(Capsule())
                             .contentShape(Capsule())
                         }
+                        .buttonStyle(.plain)
+                        }
+
+                        // **网页 ⇄ 原生（1.10.88 / 139）**
+                        // MissAV 区的片源 CDN 按出口 IP 拦，原生路要借中继（出口在人家黑名单上），
+                        // 网页路让页面自己发请求（走设备 IP）。哪条能播不靠猜，给用户一个当场切的按钮。
+                        if MavResolve.slug(store.current?.id ?? "") != nil {
+                            Button { store.toggleWebMode(); showChrome() } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "globe").font(.system(size: 15))
+                                    Text(store.webMode ? "网页播放" : "原生播放")
+                                        .font(.system(size: 13, weight: .medium))
+                                }
+                                .padding(.horizontal, 11)
+                                .frame(minHeight: 40)
+                                .background(Color.white.opacity(store.webMode ? 0.30 : 0.10))
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
                         .buttonStyle(.plain)
 
                         if let c = store.current {
@@ -1621,8 +1706,15 @@ struct PlayerPane: View {
         }
         .onAppear {
             engine.setFitMode(fitMode)
+            // 网页模式：点画面呼出控制条。手势挂在 WebSurface 上（不吞页面自己的点击），
+            // 不能走上面那层 Color.clear —— 那会把页面播放键、音量条全挡住。
+            web.onTap = { showChrome() }
             // 起台就是全屏：只留画面，点一下才出控制条
             if store.current != nil { chromeHidden = true }
+        }
+        .onChange(of: store.webMode) { on in
+            // 切进网页播放：直接全屏看画面，跟点开一部片的观感一致
+            if on { chromeHidden = true }
         }
         .onChange(of: store.current?.id) { _ in
             guard let cur = store.current else { return }

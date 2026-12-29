@@ -641,6 +641,14 @@ enum SelfCheck {
             var head = "【\(name)】\(rs.count) 台 → 通 \(okN) / 不通 \(badN)"
             if skipN > 0 { head += " / 未测 \(skipN)" }
             out.append(head)
+            // **139**：MissAV 区已经改走「网页内嵌播放」——
+            // 这区点开后是片源页自己的播放器在 App 内发请求（走设备 IP 和指纹），
+            // 下面这些判定是**原生路（中继换出口）**的结论，跟网页路不是一条线。
+            // 不写这句，用户会拿「要换出口」当成「这区还是播不了」，白放弃 2400 多部。
+            if name.contains("MissAV") {
+                out.append("  注：这区走「网页内嵌播放」（片源页自己发请求，走你的网络），")
+                out.append("      下面是原生路的体检结论，仅供参考；这区能不能播，点开一部最快。")
+            }
 
             // 根因归类：按「判定 + 主机」聚合，最多的排前面
             var buckets: [String: Int] = [:]

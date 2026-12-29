@@ -117,6 +117,16 @@ final class LiveStore: ObservableObject {
 
     let engine = MPVEngine()
 
+    /// **网页内嵌播放（1.10.88 / 139）**
+    ///
+    /// MissAV 区的片源 CDN 按出口 IP 段拦（机房/家宽/专线全 403，131 实测），
+    /// 原生路只能借中继，中继出口在人家的黑名单上。这一条是绕过它唯一还走得通的道：
+    /// 开一个真 WebKit 把片源页跑起来，清单和分片由**页面自己**去要 —— 走设备的 IP 和指纹，
+    /// 站方就不拦。代价是自带进度条/字幕/选集用不上，由这一层自己补（见 WebBox）。
+    let webBox = WebBox()
+    /// 当前这部是不是正在走网页内嵌播放
+    @Published var webMode = false
+
     private var playGen = 0
     private var playTask: Task<Void, Never>?
     private var heatTask: Task<Void, Never>?
@@ -762,7 +772,59 @@ final class LiveStore: ObservableObject {
         playGen += 1
         let gen = playGen
         playTask?.cancel()
+
+        // **网页内嵌播放（1.10.88 / 139）**
+        //
+        // MissAV 区的片源（c.surrit.com）在 Cloudflare 后面按出口 IP 段拦：
+        // 131 拿台湾/香港/日本家宽、美国直连、美国 IEPL、新加坡逐条打过，**全线 403**；
+        // 同一批地址从不被当成代理的 IP 取就是 200 真清单。
+        // 原生路必须经过中继，而中继出口在人家的黑名单上 —— 换几条线都一样，整区 2400 多部全黑。
+        //
+        // 所以这个区默认改走「让页面自己播」：清单和分片由 WebKit 以页面自己的身份发出，
+        // 走设备 IP 和指纹，站方认得出来，就不拦。开关在设置里可关（关了回原生路）。
+        if Prefs.mavWeb, let slug = MavResolve.slug(ch.id) {
+            playTask = nil
+            startWebPlay(ch: ch, slug: slug)
+            return
+        }
+        stopWebPlay()
         playTask = Task { await run(ch, gen) }
+    }
+
+    /// 进网页内嵌播放：引擎先收声/收画，页面接管
+    private func startWebPlay(ch: ChannelDTO, slug: String) {
+        engine.stop()
+        stopMagnetWatch()
+        playingURL = ""
+        sourceIndex = 0
+        sourceCount = 1
+        webMode = true
+        webBox.hostIndex = 0
+        webBox.pageURL = "https://missav.ws/cn/\(slug)"
+        webBox.pageToken += 1
+        webBox.reset()
+        webBox.status = "网页内嵌播放 · 正在打开片源页"
+        status = "网页内嵌播放 · 这条 CDN 按出口 IP 拦，改由页面自己播"
+        Diag.shared.add("\(ch.name)：走网页内嵌播放 · \(webBox.pageURL)")
+    }
+
+    /// 离开网页内嵌播放（页面停掉，别让它在后台继续拉流）
+    func stopWebPlay() {
+        guard webMode else { return }
+        webMode = false
+        webBox.teardown()
+    }
+
+    /// 网页 ⇄ 原生 切换（控制条那个地球按钮）
+    func toggleWebMode() {
+        guard let ch = current else { return }
+        guard MavResolve.slug(ch.id) != nil else {
+            status = "这台不是 MissAV 片 · 没有网页播放模式"
+            return
+        }
+        Prefs.mavWeb.toggle()
+        Diag.shared.add("MissAV 播放方式切成 \(Prefs.mavWeb ? "网页内嵌" : "原生")")
+        play(ch)
     }
 
     /// 换源：不换台，只切到本台的下一路源（用户按了就立刻换，不合口味再按）
@@ -831,6 +893,7 @@ final class LiveStore: ObservableObject {
 
     func stop() {
         stopMagnetWatch()
+        stopWebPlay()
         // 停止播放就把磁力缓存清掉：用户要的是「不看的立刻腾空间」，
         // 不能等他切台或重开 App 才删（4K 一部几 GB，iPad 装不下）。
         MagnetEngine.shared.stopAll()

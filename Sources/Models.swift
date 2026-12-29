@@ -547,4 +547,16 @@ enum Prefs {
         get { d.bool(forKey: "c115.4k") }
         set { d.set(newValue, forKey: "c115.4k") }
     }
+
+    /// **MissAV 区走「网页内嵌播放」（1.10.88 / 139）。默认开。**
+    ///
+    /// 这个区的片源 CDN（c.surrit.com）按出口 IP 段拦，机房/家宽/专线全 403（131 实测），
+    /// 原生 AVPlayer 那条路只能借中继，中继出口在人家的黑名单上 —— 整区会一律播不了。
+    /// 打开这个开关，点开就开一个真 WebKit 把片源页跑起来，让页面自己的播放器去要清单和分片，
+    /// 请求走设备的 IP 和指纹，站方就不拦。
+    /// 关掉 = 回到原来的原生播放（中继换出口那套）。
+    static var mavWeb: Bool {
+        get { d.object(forKey: "mav.web") == nil ? true : d.bool(forKey: "mav.web") }
+        set { d.set(newValue, forKey: "mav.web") }
+    }
 }
