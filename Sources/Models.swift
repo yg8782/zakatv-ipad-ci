@@ -246,7 +246,39 @@ enum SourceRepo {
         return p
     }
 
-    /// 拉线上清单（版本不低于本地才用）
+    /// 上次成功取到清单的那个源（下次优先试它）
+    private static var prefURL: String? {
+        get { UserDefaults.standard.string(forKey: "remote.prefURL") }
+        set { UserDefaults.standard.set(newValue, forKey: "remote.prefURL") }
+    }
+
+    /// 只取前 512 字节探版本号（132）。
+    ///
+    /// sources.json 的 `version` 就在开头，几百字节足够。132 真机日志里
+    /// 本机已经是 v196，却把 3MB 的 v193 从头拉了六遍（`线上清单 v193 · 3171166 字节`
+    /// 前后出现 3 次），既费流量又把主线程压出 1.6 秒卡顿。
+    /// 现在先探版本：不比本机新的源，一个字节都不多拉。
+    private static func peekVersion(_ addr: String, timeout: Double = 6) async -> Int? {
+        guard let url = URL(string: addr) else { return nil }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("bytes=0-511", forHTTPHeaderField: "Range")
+        req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
+        guard let (d, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              http.statusCode == 200 || http.statusCode == 206 else { return nil }
+        let t = String(decoding: d, as: UTF8.self)
+        guard let r = t.range(of: "\"version\"") else { return nil }
+        let digits = t[r.upperBound...].drop(while: { $0 == " " || $0 == ":" }).prefix(9)
+        return Int(digits.prefix(while: { $0.isNumber }))
+    }
+
+    private static func hostOf(_ addr: String) -> String {
+        URL(string: addr)?.host ?? addr
+    }
+
+    /// 拉线上清单（版本不低于 `minVersion` 才值得拉）
     ///
     /// 两处必须是现在这样（改了线上清单用户却看不到，就是这两处造成的）：
     /// 1. `cachePolicy = .reloadIgnoringLocalCacheData`——以前走 URLSession 共享缓存，
@@ -267,15 +299,44 @@ enum SourceRepo {
         set { UserDefaults.standard.set(newValue, forKey: "remote.status") }
     }
 
-    static func fetchRemote(retries: Int = 1) async -> PlaylistDTO? {
+    static func fetchRemote(retries: Int = 1, minVersion: Int = 0) async -> PlaylistDTO? {
         var lastErr = "未知"
         var best: PlaylistDTO? = nil
         var bestData: Data? = nil
         var bestTag = ""
-        // 四个源都试一遍，取版本号最大的那份（每日自动更新的清单走 jsDelivr，
-        // 原来那个站是手动发的，两边版本会差开，不能「谁先回就用谁」）。
+        var bestAddr = ""
+        // 上次成功的源排最前：132 原来固定从 zakatv-src 开始，每次先拉那份 3MB 旧清单
+        var addrs = remoteURLs
+        if let p = prefURL, let i = addrs.firstIndex(of: p), i > 0 {
+            addrs.remove(at: i)
+            addrs.insert(p, at: 0)
+        }
+        // ① 先探版本：不比本机新的源直接跳过
+        var worth: [String] = []
+        var topSeen = minVersion
+        for a in addrs {
+            if let v = await peekVersion(a) {
+                if v > topSeen {
+                    worth.append(a)
+                    topSeen = v
+                } else {
+                    Diag.shared.addThrottled("线上清单旧版跳过 v\(v) · \(hostOf(a))（本机 v\(minVersion)）",
+                                             key: "pl.skip.\(a)", seconds: 300)
+                }
+            } else {
+                // 探不出来（有的源不认 Range）就老实拉一次
+                worth.append(a)
+            }
+        }
+        if worth.isEmpty {
+            lastRemoteStatus = "线上都是旧版 · 本机已是最新 v\(minVersion)"
+            Diag.shared.addThrottled("线上清单没有新版 · 本机已是 v\(minVersion)",
+                                     key: "pl.nonew", seconds: 300)
+            return nil
+        }
+        // ② 只拉确实更新的那几份，取版本号最大的
         for attempt in 0...max(0, retries) {
-            for addr in remoteURLs {
+            for addr in worth {
                 guard let url = URL(string: addr) else { continue }
                 var req = URLRequest(url: url)
                 // 25 秒：联通/移动家宽到 CF 的链路高峰期很慢，15 秒经常拉不完 100KB
@@ -289,11 +350,19 @@ enum SourceRepo {
                     guard http.statusCode == 200 else { lastErr = "\(host) HTTP \(http.statusCode)"; continue }
                     guard let p = decode(data) else { lastErr = "\(host) 解析失败 \(data.count) 字节"; continue }
                     let total = p.groups.reduce(0) { $0 + $1.channels.count }
+                    if p.version <= minVersion {
+                        // 探针说不新、结果拉下来也不新（版本在 512 字节之外）：当作旧版跳过，别刷屏
+                        lastErr = "\(host) 是旧版 v\(p.version)"
+                        Diag.shared.addThrottled("线上清单旧版跳过 v\(p.version) · \(host)（本机 v\(minVersion)）",
+                                                 key: "pl.skip.\(addr)", seconds: 300)
+                        continue
+                    }
                     Diag.shared.add("线上清单 v\(p.version) · \(p.groups.count) 组 / \(total) 台 · \(data.count) 字节 · \(host)")
                     if best == nil || p.version > best!.version {
                         best = p
                         bestData = data
                         bestTag = host
+                        bestAddr = addr
                     }
                 } catch {
                     lastErr = "\(host) \(error.localizedDescription)"
@@ -304,6 +373,7 @@ enum SourceRepo {
         }
         if let b = best, let d = bestData {
             try? d.write(to: remoteCacheURL)
+            if !bestAddr.isEmpty { prefURL = bestAddr }
             let total = b.groups.reduce(0) { $0 + $1.channels.count }
             lastRemoteStatus = "线上清单 v\(b.version) · \(b.groups.count) 区 / \(total) 台 · 取到 \(d.count) 字节 · \(bestTag)"
             Diag.shared.add("线上清单选定 v\(b.version) · \(b.groups.count) 组 / \(total) 台 · 来源 \(bestTag)")

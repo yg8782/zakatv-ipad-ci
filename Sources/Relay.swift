@@ -2062,7 +2062,20 @@ final class PlaylistRelay {
     }
 
     /// 这部片本机有没有存着清单（有就不用再去确认 CDN 那边活不活了）
-    func hasCachedPlaylist(_ u: URL) -> Bool { Self.mavCacheLoad(u) != nil }
+    /// 本机存的那份清单现在算不算「活着能用」（132）。
+    ///
+    /// 以前只看「有缓存、不到 12 小时」。132 日志里缓存下来的其实是 CDN 那页
+    /// 27150 字节的 `Not Found`，被当成活着 → 之后永不再解析，点开就是黑屏。
+    /// 现在连内容一起验：必须有 #EXTM3U，并且真有一条分片（#EXTINF）。
+    func hasCachedPlaylist(_ u: URL) -> Bool {
+        guard let c = Self.mavCacheLoad(u) else { return false }
+        guard c.text.contains("#EXTM3U"), c.text.contains("#EXTINF") else {
+            // 坏缓存当场删掉，别让它继续骗下一次判断
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: Self.mavCachePath(u)))
+            return false
+        }
+        return true
+    }
 
     /// 读本机那份清单：返回（清单原文, 这份清单自己的地址）。超过 12 小时就当没有。
     static func mavCacheLoad(_ root: URL) -> (text: String, base: URL)? {
@@ -2248,8 +2261,18 @@ final class PlaylistRelay {
     /// 一条死片把整区 2408 部带下水。这里把「这条网址死了」和「这台主机被挡」分开记。
     private var mavGoneSrc: [String: Date] = [:]
 
+    /// 记「源站撤片」和查「源站撤片」都按 **uuid** 算，不看画质（132）。
+    ///
+    /// 132 真机日志：`…/c544a778-…/1080p/video.m3u8` 回 404 撤片，紧接着
+    /// `…/c544a778-…/720p/video.m3u8` 超时 —— 同一个 uuid，上面这条已经证明源站撤了，
+    /// 下面这条根本不用再试，更不该因为它超时就去换 3 个节点（白花 14 秒）。
+    private static func mavUUIDKey(_ u: URL) -> String {
+        let seg = u.path.split(separator: "/").first.map(String.init) ?? ""
+        return seg.isEmpty ? u.absoluteString : seg
+    }
+
     private func mavSrcIsGone(_ u: URL) -> Bool {
-        let k = u.absoluteString
+        let k = Self.mavUUIDKey(u)
         lock.lock(); defer { lock.unlock() }
         guard let t = mavGoneSrc[k] else { return false }
         if Date().timeIntervalSince(t) > 1800 { mavGoneSrc.removeValue(forKey: k); return false }
@@ -2257,7 +2280,7 @@ final class PlaylistRelay {
     }
 
     private func markMavSrcGone(_ u: URL) {
-        let k = u.absoluteString
+        let k = Self.mavUUIDKey(u)
         lock.lock(); mavGoneSrc[k] = Date(); lock.unlock()
     }
 
@@ -2266,6 +2289,9 @@ final class PlaylistRelay {
         guard r.status == 404, !r.body.isEmpty else { return false }
         let t = decodeText(r.body) ?? ""
         if t.contains("#EXTM3U") { return false }
+        // 最硬的证据：CDN 缓存过期（源站已经不再给这个 uuid 内容）。
+        // 131/132 实测撤片的地址都是 404 + `cf-cache-status: EXPIRED`。
+        if let cc = r.headers["cf-cache-status"], cc.uppercased() == "EXPIRED" { return true }
         return t.contains("<title>Not Found</title>") || r.body.count == 27150
     }
 
@@ -2391,6 +2417,14 @@ final class PlaylistRelay {
                 }
                 return directRes
             }
+            // **132：先判「源站把这部撤了」，再谈出口。**
+            // 撤片跟出口一点关系都没有 —— 换 3 个节点只会白花 14 秒（132 日志就是这么耗掉的）。
+            if playlist, Self.mavGone(directRes) {
+                markMavSrcGone(u)
+                Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（直连 · 404 Not Found · 同一部下面几档画质一起跳过）→ 换下一条候选，不算整台不通",
+                                         key: "mav.gone.\(Self.mavUUIDKey(u))", seconds: 120)
+                return directRes
+            }
             if playlist, Self.mavCFBlocked(directRes) { noteMavEgressBlocked(host, viaTunnel: false) }
             guard !host.isEmpty, tunnelUp, !nodeDead else { return directRes }
             let viaRes = fetch(u, using: build(viaTunnel))
@@ -2401,14 +2435,14 @@ final class PlaylistRelay {
                                          key: "mav.node.\(host)", seconds: 300)
                 return viaRes
             }
+            if playlist, Self.mavGone(viaRes) {
+                markMavSrcGone(u)
+                Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（节点 · 404 Not Found · 同一部下面几档画质一起跳过）→ 换下一条候选，不算整台不通",
+                                         key: "mav.gone.\(Self.mavUUIDKey(u))", seconds: 120)
+                return directRes
+            }
             if playlist, Self.mavCFBlocked(viaRes) {
                 noteMavEgressBlocked(host, viaTunnel: true)
-            } else if playlist, Self.mavGone(directRes) || Self.mavGone(viaRes) {
-                // 源站真撤了这一条（不是挡）：记下来，别拿它判整台 CDN，也别浪费一趟扫线
-                markMavSrcGone(u)
-                Diag.shared.addThrottled("MissAV 这条源已被源站撤掉（直连\(Self.mavGone(directRes) ? "是" : "否") / 节点\(Self.mavGone(viaRes) ? "是" : "否") · 404 Not Found）→ 换下一条候选，不算整台不通",
-                                         key: "mav.gone.\(u.path)", seconds: 120)
-                return directRes
             }
             Diag.shared.addThrottled("MissAV 片源直连和节点都没取到（直连 \(missavBrief(directRes)) / 节点 \(missavBrief(viaRes))）· \(host)",
                                      key: "mav.bothfail.\(host)", seconds: 60)

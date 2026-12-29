@@ -61,35 +61,106 @@ final class MavResolve {
         PlaylistRelay.shared.setMavCookie(t)
     }
 
-    /// 重新解析出一条现在能播的清单地址。
-    func freshStream(slug: String) async -> String? {
-        if let c = cached(slug) { return c }
-        // ① 页面 HTML 里现成的
-        for host in Self.hosts {
-            if let u = await Self.quickCapture(page: "\(host)/cn/\(slug)") {
-                remember(slug, u)
-                Diag.shared.add("MissAV 重新解析 · 页面里现成地址 · \(slug)")
-                return u
-            }
+    /// 重新解析出**现在真能播**的清单地址（132 起改成「多候选 + 逐条验」）。
+    ///
+    /// 132 真机日志（08:17:38）把旧做法的毛病全暴露了：
+    /// ```
+    /// 页面里现成地址 · rki-778-uncensored-leak
+    /// 重新解析到清单 https://c.surrit.com/c544a778-…/1080p/video.m3u8 → 重开
+    /// 上游不通 · 这条源已被源站撤掉（404 Not Found）
+    /// ```
+    /// 三个错叠加在一起：
+    /// ① 页面里第一个 surrit uuid 未必是这部片的（广告位、预载位也挂同一个 CDN）；
+    /// ② 同一个 uuid 下 1080P 死了，720P 不一定死；只挑一条就是赌；
+    /// ③ **拿到就直接当「已验证」起播**，404 让用户白等一轮。
+    /// 现在：把能拼的候选都拼出来，逐条用 `alive()` 实检，验通的才算数。
+    func freshStreams(slug: String) async -> [String] {
+        if let c = cached(slug) {
+            // 缓存里的也要当场再确认一次（可能是十几分钟前的地址，早就撤了）
+            if await Self.alive(c, timeout: 4) { return [c] }
+            lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
         }
-        // ② 真浏览器内核跑一遍
-        let probe = MavProbe()
-        for (i, host) in Self.hosts.enumerated() {
-            if let u = await probe.capture(page: "\(host)/cn/\(slug)", timeout: i == 0 ? 14 : 8) {
-                remember(slug, u)
-                Diag.shared.add("MissAV 重新解析 · 真浏览器取到 · \(slug)")
-                return u
-            }
-            if await probe.sawChallenge {
-                Diag.shared.add("MissAV 重新解析 · 撞上人机校验页（\(host)）· \(slug)")
+        var cands: [String] = []
+        // ① 页面 HTML 里现成的（快，约 1 秒）
+        for host in Self.hosts {
+            if let more = await Self.quickCaptures(page: "\(host)/cn/\(slug)"), !more.isEmpty {
+                cands = more
+                Diag.shared.add("MissAV 重新解析 · 页面里现成地址 \(more.count) 条 · \(slug)")
                 break
             }
         }
-        return nil
+        // ② 真浏览器内核跑一遍
+        if cands.isEmpty {
+            let probe = MavProbe()
+            for (i, host) in Self.hosts.enumerated() {
+                if let more = await probe.captures(page: "\(host)/cn/\(slug)", timeout: i == 0 ? 14 : 8),
+                   !more.isEmpty {
+                    cands = more
+                    Diag.shared.add("MissAV 重新解析 · 真浏览器取到 \(more.count) 条 · \(slug)")
+                    break
+                }
+                if await probe.sawChallenge {
+                    Diag.shared.add("MissAV 重新解析 · 撞上人机校验页（\(host)）· \(slug)")
+                    break
+                }
+            }
+        }
+        guard !cands.isEmpty else { return [] }
+        // ③ 逐条实检：最多验 3 条，命中就够（第一条通常 0.3~1 秒就回）
+        var live: [String] = []
+        for u in cands.prefix(3) {
+            if await Self.alive(u) {
+                live.append(u)
+                if live.count >= 2 { break }
+            } else {
+                Diag.shared.add("MissAV 重新解析 · 这条候选不通（\(Self.short(u))）· 往下验")
+            }
+        }
+        if let first = live.first { remember(slug, first) }
+        return live
     }
 
-    /// 片源页 HTML 里直接写着的清单地址（含 uuid 拼装）。
-    static func quickCapture(page: String) async -> String? {
+    /// 兼容旧调用：只要一条。
+    func freshStream(slug: String) async -> String? {
+        await freshStreams(slug: slug).first
+    }
+
+    /// 这条清单现在真能播吗。
+    ///
+    /// 只取前 4KB：HLS 清单第一行必定是 `#EXTM3U`，拿到它就说明源站真在给清单。
+    /// 回 CF 那页 27150 字节的 `Not Found`、或者人机校验页，都过不了这一关。
+    /// 一次几百毫秒 —— 比让用户点开黑屏等 30 秒划算太多。
+    static func alive(_ url: String, timeout: Double = 3.5) async -> Bool {
+        guard let u = URL(string: url) else { return false }
+        func once(_ withRange: Bool) async -> (Int, Data)? {
+            var req = URLRequest(url: u)
+            req.timeoutInterval = timeout
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
+            req.setValue(acceptLanguage, forHTTPHeaderField: "Accept-Language")
+            req.setValue("https://missav.ws/", forHTTPHeaderField: "Referer")
+            if withRange { req.setValue("bytes=0-4095", forHTTPHeaderField: "Range") }
+            guard let (d, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse else { return nil }
+            return (http.statusCode, d)
+        }
+        var r = await once(true)
+        // 有的 CDN 不认 Range（回 416 或直接 200 全量），退一步不带 Range 再问一次
+        if let x = r, x.0 != 200, x.0 != 206 { r = await once(false) }
+        guard let (code, data) = r, code == 200 || code == 206 else { return false }
+        let text = String(data: data.prefix(4096), encoding: .utf8) ?? ""
+        return text.contains("#EXTM3U")
+    }
+
+    private static func short(_ u: String) -> String {
+        // 日志里只留 uuid + 画质，别把整条地址铺满一行
+        let parts = u.components(separatedBy: "/")
+        guard parts.count >= 3 else { return u }
+        return parts.suffix(3).joined(separator: "/")
+    }
+
+    /// 片源页 HTML 里能拼出的**全部**清单地址（按优先级排好，去重）。
+    static func quickCaptures(page: String) async -> [String]? {
         guard let u = URL(string: page) else { return nil }
         var req = URLRequest(url: u)
         req.timeoutInterval = 8
@@ -100,7 +171,13 @@ final class MavResolve {
               let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return nil }
         let text = String(data: data, encoding: .utf8) ?? ""
         guard !text.isEmpty, !text.contains("Just a moment") else { return nil }
-        return pick(from: [text])
+        let all = pickAll(from: [text])
+        return all.isEmpty ? nil : all
+    }
+
+    /// 兼容旧调用
+    static func quickCapture(page: String) async -> String? {
+        await quickCaptures(page: page)?.first
     }
 
     /// 从一批文本里挑一条清单地址：1080P 优先，其次 720P，再其次任意 m3u8。
@@ -157,6 +234,63 @@ final class MavResolve {
         _ = anyUUIDs
         return nil
     }
+
+    /// 从一批文本里挑出**所有**可能的清单地址（按优先级排好，去重）。
+    ///
+    /// 132 真机日志（08:17:38）说明「只挑一条」是错的：
+    /// ① 页面里第一个 surrit uuid 未必是这部片的（广告位、预载位也挂同一个 CDN）；
+    /// ② 同一个 uuid 下 1080P 死了，720P 不一定死。
+    /// 所以这里把能拼的都拼出来，交给 `alive()` 逐条实检，验通的那条才算数。
+    static func pickAll(from texts: [String]) -> [String] {
+        var urls: [String] = []
+        var cdnUUIDs: [String] = []
+        var anyUUIDs: [String] = []
+        let urlRe = try? NSRegularExpression(pattern: "https?://[^\"'<>\\s]+?\\.m3u8[^\"'<>\\s]*")
+        let cdnRe = try? NSRegularExpression(
+            pattern: "c\\.surrit\\.com/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+        let uuidRe = try? NSRegularExpression(
+            pattern: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        for raw in texts {
+            let t = raw.replacingOccurrences(of: "\\/", with: "/")
+            let ns = t as NSString
+            let all = NSRange(location: 0, length: ns.length)
+            for m in urlRe?.matches(in: t, range: all) ?? [] {
+                let v = ns.substring(with: m.range)
+                if !urls.contains(v) { urls.append(v) }
+            }
+            for m in cdnRe?.matches(in: t, range: all) ?? [] {
+                if m.numberOfRanges > 1 {
+                    let v = ns.substring(with: m.range(at: 1))
+                    if !cdnUUIDs.contains(v) { cdnUUIDs.append(v) }
+                }
+            }
+            for m in uuidRe?.matches(in: t, range: all) ?? [] {
+                let v = ns.substring(with: m.range)
+                if !anyUUIDs.contains(v) { anyUUIDs.append(v) }
+            }
+        }
+        func rank(_ u: String) -> Int {
+            let l = u.lowercased()
+            if l.contains("/2160p/") || l.contains("/4k/") { return 5 }
+            if l.contains("/1080p/") { return 4 }
+            if l.contains("/720p/") { return 3 }
+            if l.contains("/480p/") || l.contains("/360p/") { return 1 }
+            if l.contains("playlist.m3u8") || l.contains("master") { return 2 }
+            return 0
+        }
+        var out: [String] = []
+        // ① 页面里真写着的 m3u8，画质高的在前
+        for u in urls.sorted(by: { rank($0) > rank($1) }) where !out.contains(u) { out.append(u) }
+        // ② 每个 surrit uuid 按三档画质拼（先把所有 uuid 的 1080P 试完，再下 720P）
+        for q in ["1080p", "720p", "480p"] {
+            for id in cdnUUIDs {
+                let v = "https://c.surrit.com/\(id)/\(q)/video.m3u8"
+                if !out.contains(v) { out.append(v) }
+            }
+        }
+        _ = anyUUIDs
+        return out
+    }
 }
 
 /// 用真浏览器内核把片源页跑起来，把播放器自己在用的那条清单地址抄出来。
@@ -169,7 +303,13 @@ final class MavProbe {
     /// 从后台任务里造实例是安全的（真正的 WebKit 操作都在 MainActor 的 capture 里）
     nonisolated init() {}
 
+    /// 兼容旧调用：只要一条
     func capture(page: String, timeout: Double = 14) async -> String? {
+        await captures(page: page, timeout: timeout)?.first
+    }
+
+    /// 抄出**所有**候选（132）：一条死了还有下一条，不用再跑一遍十六秒的浏览器。
+    func captures(page: String, timeout: Double = 14) async -> [String]? {
         guard let url = URL(string: page) else { return nil }
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
@@ -210,9 +350,12 @@ final class MavProbe {
         while Date() < deadline {
             try? await Task.sleep(nanoseconds: 700_000_000)
             let raw = await evaluate(js, in: web)
-            if let raw, let best = MavResolve.pick(from: decodeList(raw)) {
-                await rememberCookies(from: web)
-                return best
+            if let raw {
+                let cands = MavResolve.pickAll(from: decodeList(raw))
+                if !cands.isEmpty {
+                    await rememberCookies(from: web)
+                    return cands
+                }
             }
             if Task.isCancelled { return nil }
         }

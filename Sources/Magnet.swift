@@ -41,6 +41,9 @@ final class MagnetEngine {
     /// 1.10.47 真机日志里 7335b761 20 秒超时后又在 11:57:06 被起了一遍（白占一路并发、
     /// 还让用户以为「一直在连」）。
     private var prefetchFailedAt: [String: Date] = [:]
+    /// 上一轮预热内容 + 时间（132：同一批不重复跑）
+    private var lastPrefetchKey = ""
+    private var lastPrefetchAt = Date.distantPast
     /// 预热任务是否在跑（同一时间只跑一轮，几个区连着点不用排好几队）
     private var prefetching = false
     /// 预热在跑时进来的新需求，排队等这一轮跑完接着跑（不丢）
@@ -373,6 +376,15 @@ final class MagnetEngine {
     func prefetch(_ ihs: [String]) {
         guard !ihs.isEmpty else { return }
         cond.lock()
+        // 132：同一个区连着进两次会跑两轮（日志里 08:16:56 和 08:17:15 各刷了一遍
+        // 「进磁力区 · 预热前 5 部首段」）。同一批 20 秒内不重复跑。
+        let key = ihs.joined(separator: ",")
+        if key == lastPrefetchKey, Date().timeIntervalSince(lastPrefetchAt) < 20 {
+            cond.unlock()
+            return
+        }
+        lastPrefetchKey = key
+        lastPrefetchAt = Date()
         if prefetching {
             // **已经在预热就排队，别丢掉**：用户点开一部新片时，最需要跟着预热的
             // 就是它后面那几部 —— 丢掉这一轮，下一部又得等元数据。
@@ -457,7 +469,26 @@ final class MagnetEngine {
                                      key: "mag.pf.\(key)", seconds: 30)
         } else {
             Diag.shared.add("磁力预热没到位 \(key.prefix(8)) · 首段 \(headGot / 1024)KB\(note.isEmpty ? "" : " · " + note)")
+            // **132：首段基本没下来的冷种，不留在池子里。**
+            // 132 日志里 e390821d / 18e82766 算出来「按 2 KB/s 还要 869 秒」，
+            // 任务却一直挂在引擎里 announce，把池子名额和连接配额都占着，
+            // 跟用户正在看的那部抢 peer。清掉之后用户点开它照样会重新起，
+            // 而且 90 秒内不再自动预热它（prefetchFailedAt）。
+            if headGot < (256 << 10) {
+                closeOne(key)
+                cond.lock(); prefetchFailedAt[key] = Date(); cond.unlock()
+            }
         }
+    }
+
+    /// 关掉池子里某一部并记一笔（132）。
+    private func closeOne(_ key: String) {
+        cond.lock()
+        let s = streams.removeValue(forKey: key)
+        order.removeAll { $0 == key }
+        if pinned == key { pinned = nil }
+        cond.unlock()
+        if let s { record(s); s.close() }
     }
 
     /// 清掉落单的空白任务：1.10.48 起元数据超时不再 Drop（为了「预热没到位，用户点开

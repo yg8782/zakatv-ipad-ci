@@ -148,6 +148,8 @@ final class LiveStore: ObservableObject {
     /// 播放界面据此决定要不要出进度条 —— 直播台没有时长，出进度条只会误导。
     var isMagnetPlayback: Bool { magnetInfohash != nil }
     private var refreshing = false
+    /// 清单同步正在进行（132）：三个入口撞在一起时不重复拉那份 3MB
+    private var syncingPlaylist = false
     /// 这一轮是否已经为「全都不通」重问过网关（防一台死源上无限重问）
     private var gwDropped = false
     /// 「已验证线路」的台：点开先播那条（0.2 秒出画面），同时后台把**其余候选**并行探一遍。
@@ -183,7 +185,20 @@ final class LiveStore: ObservableObject {
     // MARK: 分组
 
     var groups: [GroupDTO] { playlist.groups }
-    var channels: [ChannelDTO] { groups.flatMap { $0.channels } }
+
+    /// 全量台表（132 加缓存）。
+    ///
+    /// 原来是 `groups.flatMap { $0.channels }` —— 每次访问都把 5570 台重新摊一遍、
+    /// 分配一个新数组。清单换一版时所有视图同时重算，几遍下来就是 132 日志里
+    /// 那句「主线程卡住 1.6 秒」。同一版本里 DTO 是不变的，按版本号缓存一次就够。
+    private var cachedAllChannels: (version: Int, list: [ChannelDTO])?
+
+    var channels: [ChannelDTO] {
+        if let c = cachedAllChannels, c.version == playlist.version { return c.list }
+        let list = playlist.groups.flatMap { $0.channels }
+        cachedAllChannels = (playlist.version, list)
+        return list
+    }
 
     /// 当前分组。`__section` = 大区聚合视图（成人A片区跨分区搜片）。
     var currentGroup: GroupDTO? {
@@ -253,7 +268,21 @@ final class LiveStore: ObservableObject {
         }
     }
 
+    /// 可见列表的缓存（132）。清单版本、分区、搜索词、排序、收藏任一变了就重算，
+    /// 否则直接给上一份 —— 这个属性在 SwiftUI 里每次重绘都会被读，重算一次是几十毫秒。
+    private var visCache: (key: String, list: [ChannelDTO])?
+
     var visibleChannels: [ChannelDTO] {
+        let key = "\(playlist.version)|\(groupId)|\(sectionScope ?? "")|\(favorites.count)"
+            + "|\(autoNew[groupId]?.count ?? 0)|\(search)|\(channelSort.rawValue)"
+            + "|\(Prefs.showEmptyChannels)"
+        if let c = visCache, c.key == key { return c.list }
+        let r = computeVisible()
+        visCache = (key, r)
+        return r
+    }
+
+    private func computeVisible() -> [ChannelDTO] {
         var base: [ChannelDTO]
         if groupId == "__fav" {
             base = channels.filter { favorites.contains($0.id) }
@@ -415,9 +444,15 @@ final class LiveStore: ObservableObject {
             let since = Date().timeIntervalSince(Prefs.remoteChecked)
             if since >= 0, since < 300 { return "刚同步过" }
         }
+        // 132：三个入口（启动 / 回前台 / 手动点）会撞在一起，同时拉同一份清单。
+        // 日志里 08:17:57 和 08:17:59 那两条就是这么来的 —— 一次同步还没完又起一次。
+        if syncingPlaylist { return "正在同步" }
+        syncingPlaylist = true
+        defer { syncingPlaylist = false }
         Prefs.remoteChecked = Date()
-        guard let r = await SourceRepo.fetchRemote() else {
+        guard let r = await SourceRepo.fetchRemote(minVersion: playlist.version) else {
             let why = SourceRepo.lastRemoteStatus
+            if why.contains("旧版") { return "已是最新（v\(playlist.version)）" }
             return why.isEmpty ? "没取到线上清单（稍后再点一次）" : "没取到线上清单 · \(why)"
         }
         let total = r.groups.reduce(0) { $0 + $1.channels.count }
@@ -658,7 +693,20 @@ final class LiveStore: ObservableObject {
                 if !ihs.isEmpty { MagnetEngine.shared.prefetch(ihs) }
             }
         } else {
-            MagnetEngine.shared.stopAll()
+            // **132：切到 MissAV 点播片时不再清空预热池。**
+            // 132 日志：08:16:56 进磁力区预热了 4 部，08:17:25 点开一部 MissAV 片
+            // 立刻「磁力缓存已清（停止/切台）」，刚抢好的首段全没了，切回去又得重来一遍。
+            // 预热每部只占首段 1~2MB + 尾索引，留 3 部 ≈ 5MB，不占地方。
+            // 切到直播台仍然整体清空（那才是真占空间的场景）。
+            let isMissavVod = MavResolve.slug(ch.id) != nil
+                || ch.sources.contains {
+                    AppConfig.isMissavCDN(URL(string: $0.url ?? "")?.host ?? "")
+                }
+            if isMissavVod {
+                MagnetEngine.shared.trim(to: 3)
+            } else {
+                MagnetEngine.shared.stopAll()
+            }
         }
         current = ch
         Prefs.lastChannel = ch.id
@@ -1739,19 +1787,28 @@ final class LiveStore: ObservableObject {
         refreshing = true
         Prefs.remoteTriedAt = Date()
         defer { refreshing = false }
-        guard let remote = await SourceRepo.fetchRemote() else { return false }
-        if remote.version >= playlist.version {
-            if remote.version > playlist.version {
-                playlist = remote
-                Diag.shared.add("线上清单已自动更新 v\(remote.version) · \(channels.count) 台")
-            }
-            return true
-        }
-        return false
+        guard let remote = await SourceRepo.fetchRemote(minVersion: playlist.version) else { return false }
+        guard remote.version > playlist.version else { return false }
+        playlist = remote
+        Diag.shared.add("线上清单已自动更新 v\(remote.version) · \(channels.count) 台")
+        return true
     }
 
-    /// 这一条 MissAV 片已经用真浏览器重新解析过了（每条只解析一次，别进来回死循环）
-    private var mavResolved: Set<String> = []
+    /// 每条 MissAV 片已经重新解析过几轮（132）。
+    ///
+    /// 131 是 `Set<String>` 永久标记：一轮解析拿到条死地址、播挂了，第二次点开就被
+    /// 「这条已经重新解析过了」直接挡回去 —— 132 日志里 RKI 778 就死在这一句上，
+    /// 1080P 404、720P 超时之后彻底没路可走。现在给 2 轮机会，15 分钟后重置。
+    private var mavResolveRounds: [String: Int] = [:]
+    private var mavResolvedAt: [String: Date] = [:]
+    private let mavResolveMaxRounds = 2
+
+    private func mavCanResolve(_ id: String) -> Bool {
+        if let t = mavResolvedAt[id], Date().timeIntervalSince(t) > 15 * 60 {
+            mavResolveRounds[id] = 0
+        }
+        return (mavResolveRounds[id] ?? 0) < mavResolveMaxRounds
+    }
     /// 用线上最新那份里同一个台（先按 id、再按台名）的地址重开。
     /// 地址一个字没变就不重开 —— 重开一遍还是同一条死链，只是让用户多等一轮。
 
@@ -1782,26 +1839,31 @@ final class LiveStore: ObservableObject {
     @discardableResult
     private func resolveMavAndReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
         guard MavResolve.slug(ch.id) != nil else { return false }
-        guard !mavResolved.contains(ch.id) else {
-            Diag.shared.add("\(ch.name)：这条已经重新解析过了，不再重跑")
+        guard mavCanResolve(ch.id) else {
+            Diag.shared.add("\(ch.name)：这条已经重新解析过 \(mavResolveRounds[ch.id] ?? 0) 轮了，不再重跑")
             return false
         }
-        mavResolved.insert(ch.id)
+        mavResolveRounds[ch.id] = (mavResolveRounds[ch.id] ?? 0) + 1
+        mavResolvedAt[ch.id] = Date()
         status = "片源地址失效，正在用真浏览器重新解析（十几秒）…"
         Diag.shared.add("\(ch.name)：清单取不到 → 开真浏览器内核跑片源页重新解析")
-        guard let slug = MavResolve.slug(ch.id),
-              let fresh = await MavResolve.shared.freshStream(slug: slug) else {
+        guard let slug = MavResolve.slug(ch.id) else { return false }
+        let live = await MavResolve.shared.freshStreams(slug: slug)
+        guard !live.isEmpty else {
             Diag.shared.add("\(ch.name)：重新解析没拿到可播地址（源站可能真没这部了）")
             status = "这部在源站已经没有可用片源了 · 换一部试试"
             return false
         }
         if gen != playGen { return true }
         var nc = ch
-        var srcs: [SrcDTO] = [SrcDTO(url: fresh, label: "重新解析", verified: true)]
-        srcs.append(contentsOf: ch.sources.filter { ($0.url ?? "") != fresh })
+        // **验通的全部塞进去（132）**：第一条起播，剩下的当兜底候选。
+        // 131 只塞一条，那条 404 之后就只剩老清单里那条死链，来回跳两次直接判死。
+        var srcs: [SrcDTO] = live.map { SrcDTO(url: $0, label: "重新解析", verified: true) }
+        let freshSet = Set(live)
+        srcs.append(contentsOf: ch.sources.filter { !freshSet.contains($0.url ?? "") })
         nc.sources = srcs
         Fast.shared.clearBads(for: ch.id)
-        Diag.shared.add("\(ch.name)：重新解析到清单 \(fresh.prefix(80)) → 重开")
+        Diag.shared.add("\(ch.name)：重新解析到 \(live.count) 条能播清单（先播 \(live[0].prefix(72))）→ 重开")
         play(nc)
         return true
     }
