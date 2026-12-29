@@ -2214,19 +2214,68 @@ final class PlaylistRelay {
     /// 连着换同区域的节点基本都是同一个结果，所以整台记下来，十分钟内不再重复烧首帧。
     private var mavHostDown: [String: Date] = [:]
 
+    /// 这台 CDN **最近成功拿到过清单**的时刻（140）。
+    ///
+    /// 存在的理由是 139 真机日志里那对自相矛盾的行：
+    /// ```
+    /// 14:56:22  MissAV 片源预检通过 · c.surrit.com · 直连 · HTTP 200 · 58695 字节 · 含 #EXTM3U
+    /// 14:57:32  重新解析没取到 · 原因 network
+    /// 14:58:04  MissAV 进区预检跳过（这台 3 分钟内证实过连不上）· c.surrit.com
+    /// ```
+    /// 90 秒前同一台机器刚拿到 200 和真清单，90 秒后就被判「整条不通」——
+    /// 那只是当时网络在抖（同一分钟台湾直播源也「连着 3 次没给出结论」），
+    /// 结果整区被跳过三分钟，用户以为这部片没了。
+    /// 所以：**刚成功过，就不允许一次超时把它判死**。
+    private var mavHostOK: [String: Date] = [:]
+
+    private func noteMavHostOKLocked(_ host: String) {
+        mavHostOK[host] = Date()
+        // 成功一次就把「不通」清掉，别让旧标记继续拦着
+        mavHostDown.removeValue(forKey: host)
+    }
+
+    /// 这台 CDN 刚成功过（5 分钟内）——超时不能据此判死，只当这一轮没赶上。
+    func mavHostRecentlyOK(_ host: String, window: Double = 300) -> Bool {
+        guard !host.isEmpty else { return false }
+        lock.lock(); defer { lock.unlock() }
+        guard let t = mavHostOK[host] else { return false }
+        return Date().timeIntervalSince(t) <= window
+    }
+
+    /// 自证：这台 CDN 刚拿到过真清单（预检通过 / 重解析验通时记一笔）
+    func noteMavHostOK(_ host: String) {
+        guard !host.isEmpty else { return }
+        lock.lock(); noteMavHostOKLocked(host); lock.unlock()
+    }
+
     /// 这台 CDN 现在是否已证实「整条不通」（134）。
+    ///
+    /// **140：180 秒 → 45 秒。** 三分钟太长了：用户点开一部没播成，隔半分钟再点另一部，
+    /// 一路都被「这台连不上」挡住，看起来就是整区坏了。45 秒足够躲开网络抖那一波，
+    /// 又不至于让人以为功能没了。
     func mavHostIsDown(_ host: String) -> Bool {
         guard !host.isEmpty else { return false }
         lock.lock(); defer { lock.unlock() }
         guard let t = mavHostDown[host] else { return false }
-        if Date().timeIntervalSince(t) > 180 { mavHostDown.removeValue(forKey: host); return false }
+        if Date().timeIntervalSince(t) > 45 { mavHostDown.removeValue(forKey: host); return false }
         return true
     }
 
     /// 别处（比如点开片重解析）证实「网络连不上」时也记一笔，之后点开就别再白等。
+    ///
+    /// **140：刚成功过的不记。** 见 `mavHostOK` 那段日志 —— 一次超时不能推翻 90 秒前的 200。
     func markMavHostDown(_ host: String) {
         guard !host.isEmpty else { return }
-        lock.lock(); mavHostDown[host] = Date(); lock.unlock()
+        lock.lock()
+        let okAt = mavHostOK[host]
+        let veto = okAt.map { Date().timeIntervalSince($0) <= 300 } ?? false
+        if !veto { mavHostDown[host] = Date() }
+        lock.unlock()
+        // 日志放在锁外（Diag 自己有锁，嵌套容易踩死）
+        if veto, let okAt {
+            Diag.shared.addThrottled("MissAV 这台 \(Int(Date().timeIntervalSince(okAt))) 秒前刚拿到过真清单 · 这次超时不算整台不通 · \(host)",
+                                     key: "mav.okveto.\(host)", seconds: 300)
+        }
     }
 
     /// 这台片源被挡时，挨个换节点试，谁能取到清单就把谁钉住。
@@ -2240,9 +2289,9 @@ final class PlaylistRelay {
         lock.lock()
         let downAt = mavHostDown[host]
         lock.unlock()
-        if let t = downAt, Date().timeIntervalSince(t)  < 180 {
+        if let t = downAt, Date().timeIntervalSince(t) < 45 {
             endMavScan(host)
-            Diag.shared.addThrottled("MissAV 这台整条不通 · \(host)（\(Int(180 - Date().timeIntervalSince(t))) 秒后再试，不白耗起播时间）",
+            Diag.shared.addThrottled("MissAV 这台整条不通 · \(host)（\(Int(45 - Date().timeIntervalSince(t))) 秒后再试，不白耗起播时间）",
                                      key: "mav.down.\(host)", seconds: 300)
             return
         }
@@ -2530,8 +2579,8 @@ final class PlaylistRelay {
         lock.lock()
         let downAt = mavHostDown[host]
         lock.unlock()
-        if let t = downAt, Date().timeIntervalSince(t)  < 180 {
-            Diag.shared.addThrottled("MissAV 进区预检跳过（这台 3 分钟内证实过连不上）· \(host)",
+        if let t = downAt, Date().timeIntervalSince(t) < 45 {
+            Diag.shared.addThrottled("MissAV 进区预检跳过（这台 45 秒前证实过连不上）· \(host)",
                                      key: "mav.down.prewarm", seconds: 600)
             return
         }
@@ -2549,6 +2598,9 @@ final class PlaylistRelay {
             last = got
             guard missavAccept(got) else { continue }
             let via = (lastGoodViaTunnel(host) ?? false) ? "走节点" : "直连"
+            // 140：**这一笔是给「一次超时别判死整台」用的**。预检刚拿到真清单，
+            // 之后哪怕某条候选超时，也不能反过来把整台判成不通（139 就是这么整区跳过的）。
+            noteMavHostOK(host)
             Diag.shared.addThrottled("MissAV 片源预检通过 · \(host) · \(via) · \(missavBrief(got))（只作提示，不改判出口）",
                                      key: "mav.prewarm", seconds: 300)
             return

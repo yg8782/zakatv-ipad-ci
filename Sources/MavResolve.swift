@@ -109,7 +109,7 @@ final class MavResolve {
         var sawChallenge = false
         if let c = cached(slug) {
             // 缓存里的也要当场再确认一次（可能是十几分钟前的地址，早就撤了）
-            let k = await Self.probeKind(c, timeout: 4)
+            let k = await Self.probeKind(c, timeout: 6)
             if k == "ok" { return [c] }
             kinds.append(k)
             lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
@@ -209,7 +209,13 @@ final class MavResolve {
     ///
     /// 返回：`ok` 有 #EXTM3U / `timeout` 请求根本没回来 / `gone` 404 撤片
     ///      / `blocked` 200 但不是清单（CDN 拦截页）/ `http<code>` 其它状态码
-    static func probeKind(_ url: String, timeout: Double = 3.5) async -> String {
+    ///
+    /// **140 把默认超时从 3.5 秒放到 6 秒**：139 真机日志（14:57:16 / 19 / 23）三条候选
+    /// 的间隔正好是 3.5 秒 —— 说明不是地址错、也不是 403，是**每一条都被 3.5 秒掐死**。
+    /// 而同一分钟里设备直连 c.surrit.com 明明拿到过 `HTTP 200 · 58695 字节 · #EXTM3U`
+    /// （14:56:22 那行），同一时刻台湾直播源也「连着 3 次没给出结论」——
+    /// 那会儿是整条网络在抖，3.5 秒的量法必然全灭。CF 首次回源本来就要几秒。
+    static func probeKind(_ url: String, timeout: Double = 6.0) async -> String {
         guard let u = URL(string: url) else { return "bad" }
         func once(_ withRange: Bool) async -> (Int, Data)? {
             var req = URLRequest(url: u)

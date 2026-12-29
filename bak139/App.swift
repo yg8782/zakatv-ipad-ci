@@ -1,0 +1,2293 @@
+import SwiftUI
+import AVFoundation
+import UIKit
+
+@main
+struct ZakaTVApp: App {
+    init() {
+        // 写一个对端已经关掉的 socket 会触发 SIGPIPE —— iOS 上默认动作是**直接杀进程**，
+        // 没有任何日志、没有崩溃栈，用户看到的就是「点开台闪一下 App 就没了」。
+        // 本机中继给播放器送分片时，换台 / 超时跳源都会让内核先把连接掐掉，
+        // 中继还在往那条连接上写几 MB 的分片 → 必中。整个进程忽略 SIGPIPE，
+        // 之后 send 只会返回 -1（EPIPE），由我们自己的代码收尾。
+        _ = signal(SIGPIPE, SIG_IGN)
+        // 封面缓存放大：默认 URLCache 只有几 MB 内存 + 几十 MB 磁盘，滚两屏就丢光，
+        // 每次回滚都重新下载、重新等。这里给到 128MB 内存 / 1GB 磁盘，
+        // 除了包里内置的那批（欧美中文区 199 张），其余区的封面第二次打开就是本地命中。
+        URLCache.shared = URLCache(memoryCapacity: 128 * 1024 * 1024,
+                                   diskCapacity: 1024 * 1024 * 1024,
+                                   directory: FileManager.default
+                                       .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                                       .appendingPathComponent("covercache"))
+        // YouTube 那批台家里直连到不了 googlevideo，隧道必须先就绪（本地 SOCKS5，
+        // 只对 googlevideo/youtube 的地址生效，其它区一行都不碰）。
+        AppConfig.loadPersisted()
+        Tunnel.shared.start()
+        AppConfig.loadBundled()
+        // 每次启动写一行横幅：日志里没有这行，说明装的还是旧包（旧包磁力片只会提示去填播放服务地址）。
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 女优海报墙与封面墙放到最大（左栏/频道列跟着内容变宽，成人A片区图标与封面同步放大） · 磁力边下边播已接线 · 每连接独立读游标 · 磁力流按引擎速率判死 · 115 云盘直连播放已内置 · 115 走中继带登录态 · 磁力只走 TCP · 分区按大区收拢 · 成人A片区封面 2736 部已内置 · 115 直链 2735 部（文件夹假地址已穿透）· 115 子清单与分片全由中继代取·空清单先实检·整片由中继转发 · 115 清单 CR/LF 双换行解析（修 591 字节被误判空壳） · 115 条目不探活 · 115 默认 1080P（设置里可切 4K） · 成人A片区与 MissAV 区改封面墙（夜匣分区样式）· 女优专区官网海报 14 张内置（官网名字，左栏+区头都读包内）· 台标名写法归一（下划线/横线都能认） · MissAV 封面 \(BundleStats.mavCovers) 部 / 中文字幕 \(BundleStats.mavSubs) 部内置 · MissAV 片源被挡时自动换节点（最多试 4 个出口，取到就钉住，日志写明是 CDN 拦截页还是人机校验页） · 直播台换成真台标（\(BundleStats.tvLogos) 张内置进包，清单下发 bundle: 名字直接读，缺的台回落色块） · 封面带远程兜底（清单下发 coverRemote，每日新收的封面装旧包也能显示）· 女优区不再收 sample 预览片段进包 · 成人A片区大区搜索（片名/番号，跨分区一起搜）· 两部一序（最近更新/发行日期）手点切换 · MissAV 片源走中继带 Referer · MissAV 片源直连不通自动走节点（进区先定走法，记一辈子） · 经中继的候选首帧给足 14 秒（修 115 清单刚取到就被判超时） · MissAV CDN 不探活不写限流名单 · 发行日期同日按番号重排（修两键点了没反应） · 外挂字幕（本地导入 / 在线搜番号 / 直链，±0.1s 按片记住）· 全屏三档（铺满 / 还原比例 / 拉伸） · MissAV 片源直连优先（每次进区先试直连，通了就直连、不通才走节点） · MissAV 预检只认真清单（200 且含 #EXTM3U，修误报直连通过）· MissAV 走节点只挑家宽节点（机房出口被 CDN 挡）· MissAV 不再走多余阶梯（修起播白等 24 秒） · 点播进度条放开到 115 云盘（有片长就显示·可拖）· 播放时自动挂在线中文字幕（按番号自动搜/下载/自检/按片记住，12 小时节流） · 直播台不搜在线字幕（只点播片搜） · 起播成功锁死出口（后台预检只提示不改判） · 预检日志写清字节与 #EXTM3U · 云盘点播/直连流断流改看内核缓冲（修 ∞ 秒误判断流） · 台湾成人裸流改内核直连（修没声音） · 旧台收尾不再原地续播（续接只在当前台） · YouTube 起播前丢 5 分钟前的旧直链 · 直播台台标+中文名（18pt 大字） · 115 新片自动更新（每日自动扫各区文件夹 + 新片更新按钮） · 5 位新女优专区（Isa Bella / Ambar Lapiedra / Nicole Vaunt / Bonni Gee / Azul Hermosa 共 193 部，同片取最高画质）· 女优区封面按横版海报出图（清单下发 poster，不再把 499×281 原图裁掉一半） · 新女优封面 193 张全内置进包（官方原图 166 · 站上没有的老片用原片画面 27） · 6 位新女优区也接上了新片更新（各扫自己的 115 文件夹）· 第 6 位 Ella Reese（94 部 · 4K 56） · 每日自动更新：清单多源取最新（线上站 + jsDelivr 每日自动生成的新片清单，谁版本高用谁） · 每日新片封面收进包（covers_a / covers_mav · 远程只是兜底） · 8 大系列区显示品牌官网英文 logo（9 张官网矢量字标内置进包，左栏直接看品牌名） · 系列区台数按「部」计（片库 / 女优区不再混写「台」） · 清单 v187 起每个系列区下发 logo 字段（包里读，不走网络） · MissAV 片源被 CDN 挡时自动换节点（不再钉死一个出口，换 4 个再定） · MissAV 取数日志标出「CDN 拦截页 / 人机校验页」 · 直播台换成真台标（146 台台标内置进包，没有公开台标源的台才回落色块） · 系列区窄字标按比例放大（DEEPER 这类不再显小） · 台标文件名全部改成纯英文（中文名台标在 ipa 里会变乱码，39 张读不出来，这版全部改成 ASCII 名） · 包内图片名 Unicode 归一化兜底（万一还有中文名也读得到） · MissAV 节点出口被 CF 一律拦（实测家宽/专线 7 个全 403）→ 只走直连、换线最多试 3 个 · 一条片被源站撤了不再连累整区（404 Not Found 记 30 分钟、直接跳下一条） · 进区预检抽 3 部不同片（单部死片判不了整台 CDN） · 取数硬顶 9 秒改 12 秒（原来按地址定的 8 秒跑不完，一律记成超时） · 出口被证过挡住的不再重复撞（30 分钟） · MissAV 片源页用真浏览器内核重解析（页面自己的播放器在用哪条清单就抄哪条，顺手收 surrit cookie） · MissAV 清单抓到就存本机（12 小时内再点开直接用本机这份，只跟 CDN 要分片） · MissAV 解析出来的地址先实检再起播（验通几条用几条，不再拿死地址硬起） · 同一部片一条画质被源站撤了，其余画质一起跳过（不再白试 3 个节点） · 本机缓存清单先验内容才算活（修缓存到拦截页后永不再解析） · 线上清单先探版本再决定拉不拉（旧版直接跳过，不再反复拉 3MB） · 全量台表与可见列表按版本缓存（修清单更新时主线程卡 1.6 秒） · 磁力预热同一批不重复跑、首段没下来的冷种不占池子 · 切到点播片不再清空预热池 · 云盘区不预热（不再误报整区 0 命中） · 超时和撤片分开报（超时不再写成「源站没这部了」） · 连不上时换节点只试 2 个（一进区不再白等 40 秒） · 整台不通记 3 分钟（这期间点开直接说网不通，不再开浏览器白解析） · 一个 peer 都没连上就判这张网封了 BT（预热不再逐个排 35 秒） · 线上清单只是旧版时报「无新版」不再报「没取到」 · 全区自检报告瘦身并存文件（修「自检跑完闪退」）· 台标 58→72 · 115 新片按番号取 DMM 封面")
+        MainThreadWatchdog.shared.start()
+        let s = AVAudioSession.sharedInstance()
+        // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
+        // 拒了以前整段 catch 掉、会话根本没激活 —— 表现就是「有的台没声音」。
+        do {
+            try s.setCategory(.playback, mode: .moviePlayback, options: [.allowAirPlay])
+        } catch {
+            do {
+                try s.setCategory(.playback, mode: .default)
+            } catch {
+                Diag.shared.add("音频会话设置失败：\(error.localizedDescription)")
+            }
+        }
+        do {
+            try s.setActive(true)
+        } catch {
+            Diag.shared.add("音频会话激活失败：\(error.localizedDescription)")
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .preferredColorScheme(.dark)
+        }
+    }
+}
+
+struct RootView: View {
+    @StateObject private var store = LiveStore()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showLists = true
+    @State private var showSettings = false
+    @State private var showDiag = false
+    @State private var passAsk: GroupDTO? = nil
+    @State private var passWrong = false
+    /// 女优专区展开时把左栏让宽（136）——海报墙要用上「最大尺寸」
+    @State private var actorWallOpen = false
+
+    var body: some View {
+        // 画面拿满整块屏幕，列表改成浮在上面的抽屉。
+        //
+        // 这是「下面一大片黑」的真病根：以前左右两栏是写在 HStack 里的兄弟视图，
+        // 侧栏 172 + 频道列 288 + 两条分割线，一共吃掉 462pt 宽度。
+        // iPad 横屏是 1024×768（4:3），播放区就剩 562×768 的竖条；
+        // 16:9 的直播流按等比塞进这个竖条 → 562×316，上下各空 226pt，
+        // **整个播放区 59% 是黑的**，画面还被顶在上半截（下半截全黑）。
+        // 现在列表浮层不占宽度，播放区就是整屏 1024×768，16:9 只留 96pt 的上下边。
+        GeometryReader { geo in
+        // **136：两个宽度都改成跟着内容走。**
+        // 用户原话：「女优海报尺寸还是小必须要最大的尺寸」「成人A片区所有图标及内置的片子封面
+        // 尺寸必须要最大而且清晰」。原来左栏死 220、频道列死 288 —— 这就是海报一格只有 96pt、
+        // 封面卡只有 148~208pt 的硬顶，字号怎么调都显小。
+        // 现在：女优专区展开时左栏让到 420；点播封面区时频道列让到 540。
+        // 两个都夹在屏幕宽度的比例内，iPad 竖屏（768）也不会溢出。
+        let sideW: CGFloat = min(actorWallOpen ? 420 : 264, geo.size.width * 0.56)
+        let chW: CGFloat = min(store.isPosterZone ? 540 : 320,
+                               max(236, geo.size.width - sideW - 2))
+        ZStack(alignment: .topLeading) {
+            PlayerPane(store: store, showLists: $showLists)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showLists {
+                HStack(spacing: 0) {
+                    // 133：左栏 172 → 220；136：220 → 264，女优专区展开时 420（见上面 sideW）。
+                    Sidebar(store: store, showSettings: $showSettings,
+                            actorWallOpen: $actorWallOpen, onGroup: openGroup)
+                        .frame(width: sideW)
+                    Divider().background(Color(white: 0.18))
+                    ChannelList(store: store)
+                        .frame(width: chW)
+                }
+                .frame(maxHeight: .infinity)
+                .background(Color.black.opacity(0.97))
+                .overlay(alignment: .trailing) {
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1)
+                }
+                .transition(.move(edge: .leading))
+                .zIndex(3)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color.black)
+        .ignoresSafeArea(.keyboard)
+        .onChange(of: store.current?.id) { _ in
+            // 选中一台就收起抽屉，画面立刻占满整屏；要看列表点右上角那颗按钮
+            if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsSheet(store: store)
+        }
+        // 自检别再藏进设置里兜圈子：播放区右上角一颗按钮直接开。
+        .onReceive(NotificationCenter.default.publisher(for: .zakaShowDiag)) { _ in
+            showDiag = true
+        }
+        .sheet(isPresented: $showDiag) {
+            SelfCheckSheet(store: store)
+        }
+        // 回到前台就对一次线上清单：以前只在启动拉一次，App 一直挂着不退出，
+        // 线上发了新分区也永远看不到（这就是「没看见新开的区」的根因）。
+        .onChange(of: scenePhase) { ph in
+            guard ph == .active else { return }
+            Task { @MainActor in
+                let msg = await store.syncPlaylist()
+                if msg.hasPrefix("已更新") { Diag.shared.add(msg) }
+            }
+        }
+        .sheet(item: $passAsk, onDismiss: { passWrong = false }) { g in
+            PasswordSheet(groupName: g.name, wrong: $passWrong) { pw in
+                if pw == Prefs.adultPass {
+                    store.adultUnlocked = true
+                    store.selectGroup(g.id)
+                    passAsk = nil
+                    passWrong = false
+                } else {
+                    passWrong = true
+                }
+            }
+        }
+    }
+
+    private func openGroup(_ g: GroupDTO) {
+        if g.id.hasPrefix("adult"), !store.adultUnlocked, !Prefs.adultPass.isEmpty {
+            passAsk = g
+            return
+        }
+        if g.id.hasPrefix("adult") { store.adultUnlocked = true }
+        store.selectGroup(g.id)
+    }
+}
+
+// MARK: - 左栏
+
+struct Sidebar: View {
+    @ObservedObject var store: LiveStore
+    @Binding var showSettings: Bool
+    /// 女优专区展开时置真，RootView 据此把左栏放宽（136）
+    @Binding var actorWallOpen: Bool
+    let onGroup: (GroupDTO) -> Void
+
+    /// 展开着的「大区」（现在只有成人A片区）
+    @State private var openSections: Set<String> = []
+
+    /// 大区搜索框的内容（成人A片区这一层直接搜片名/番号）
+    @State private var sectionQuery: String = ""
+
+    /// 没有大区归属的分区：直接摆左栏顶层（直播那批）
+    private var plainGroups: [GroupDTO] {
+        store.groups.filter { $0.section == nil }
+    }
+
+    /// 有大区归属的分区：按清单里的顺序聚成「大区 → 分区」。
+    /// 8 大系列 + 8 个女优 + LTX + 欧美中文 = 19 行，全平铺在左栏要翻半屏才到底。
+    private var sections: [(name: String, groups: [GroupDTO])] {
+        var order: [String] = []
+        var map: [String: [GroupDTO]] = [:]
+        for g in store.groups {
+            guard let s = g.section, !s.isEmpty else { continue }
+            if map[s] == nil { order.append(s) }
+            map[s, default: []].append(g)
+        }
+        return order.map { (name: $0, groups: map[$0] ?? []) }
+    }
+
+    @ViewBuilder
+    private func groupRow(_ g: GroupDTO) -> some View {
+        Button {
+            onGroup(g)
+        } label: {
+            HStack(spacing: 9) {
+                if let poster = g.image {
+                    // 女优专区（132）：官网那张竖版女优海报，按官网原比例摆，不裁不拉
+                    // 136：42/46 → 66/74（左栏也放宽了，图标跟着放到最大）
+                    ActorPoster(raw: poster, width: store.groupId == g.id ? 74 : 66)
+                } else if g.logo != nil {
+                    // 8 大系列区：显示品牌官网的英文 logo（1.10.75 / 126）
+                    // 136：25/28 → 34/38，宽字标不再被压扁
+                    SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 38 : 34)
+                } else {
+                    Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
+                        .font(.system(size: 27))
+                        .frame(width: 32)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    if g.logo == nil {
+                        Text(g.name)
+                            .font(.system(size: 15, weight: store.groupId == g.id ? .bold : .regular))
+                            .lineLimit(1)
+                    }
+                    Text(g.id.hasPrefix("vmg_") ? "\(g.channels.count) 部" : "\(g.channels.count) 台")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.gray)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(store.groupId == g.id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+            .cornerRadius(8)
+            .foregroundColor(store.groupId == g.id ? .white : .init(white: 0.82))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 大区标题：点一下展开/收起下面的分区。默认收着，省地方；
+    /// 当前正在看的台属于这个区时自动展开（不然一开 App 找不到自己看到哪了）。
+    @ViewBuilder
+    private func sectionBlock(_ sec: (name: String, groups: [GroupDTO])) -> some View {
+        let open = openSections.contains(sec.name)
+        let total = sec.groups.reduce(0) { $0 + $1.channels.count }
+        Button {
+            if open { openSections.remove(sec.name) } else { openSections.insert(sec.name) }
+        } label: {
+            HStack(spacing: 8) {
+                Text("🔞").font(.system(size: 30))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sec.name).font(.system(size: 17, weight: .bold)).lineLimit(1)
+                    Text("\(sec.groups.count) 个分区 · \(total) 台")
+                        .font(.system(size: 11)).foregroundColor(.gray)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: open ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 12)).foregroundColor(.gray)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(red: 0.13, green: 0.10, blue: 0.13))
+            .cornerRadius(8)
+            .foregroundColor(.init(white: 0.9))
+        }
+        .buttonStyle(.plain)
+        if open {
+            // **大区搜索（1.10.65 / 116）**：用户要的是「在成人A片区这一层就能搜」，
+            // 而不是先进某个分区再翻封面。这里输入即切到聚合视图，19 个分区一起搜。
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11)).foregroundColor(.gray)
+                TextField("搜整个\(sec.name) · 片名 / 番号", text: $sectionQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .autocorrectionDisabled(true)
+                    .onChange(of: sectionQuery) { v in
+                        let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !t.isEmpty else { return }
+                        store.search = t
+                        if store.groupId != LiveStore.sectionGroupId || store.sectionScope != sec.name {
+                            store.selectSection(sec.name)
+                        }
+                    }
+                if !sectionQuery.isEmpty {
+                    Button {
+                        sectionQuery = ""
+                        if store.groupId == LiveStore.sectionGroupId { store.search = "" }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11)).foregroundColor(.gray)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color(white: 0.16))
+            .cornerRadius(8)
+            .padding(.leading, 10)
+
+            // **133：女优专区改成官网那种海报墙。**
+            // 用户原话：「以前是海报+女优名，改成用官网女优海报墙的海报展示，
+            // 因为那海报上每个女优都带名字，看起来更方便」。
+            // 名字在打包时已经烧进海报本身（Resources/actors_a），所以这里只负责排成墙：
+            // 一行三张，一眼一张脸一个名字，不用再去旁边小字里对是谁。
+            let actors = sec.groups.filter { $0.id.hasPrefix("vmg_a_") }
+            let others = sec.groups.filter { !$0.id.hasPrefix("vmg_a_") }
+            if !actors.isEmpty {
+                Text("女优专区 · \(actors.count) 位")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(Color(white: 0.60))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 12)
+                    .padding(.top, 6)
+                actorWall(actors).padding(.horizontal, 10)
+            }
+            ForEach(others) { g in
+                groupRow(g).padding(.leading, 10)
+            }
+        }
+    }
+
+    /// 女优海报墙（133 起；136 放到最大）
+    ///
+    /// 133：一行两张、每格约 96pt（220 宽左栏）—— 用户看了两版都说「海报尺寸还是小」。
+    /// 136：左栏在女优专区展开时让到 420，这里改成自适应，每格落在 190pt 上下
+    /// （420 - 左右边距 20 - 列间距 10 → 每格约 195pt，是 133 的两倍宽、四倍面积）。
+    /// 屏幕窄的时候自动降列，不会把海报挤成一条。
+    private func actorWall(_ list: [GroupDTO]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 176, maximum: 320), spacing: 10)],
+                  spacing: 12) {
+            ForEach(list) { g in
+                Button { onGroup(g) } label: {
+                    VStack(spacing: 5) {
+                        ActorPoster(raw: g.image ?? "", width: nil)
+                        Text("\(g.channels.count) 部")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(store.groupId == g.id ? .white : Color(white: 0.66))
+                            .lineLimit(1)
+                    }
+                    .padding(4)
+                    .background(store.groupId == g.id
+                                ? Color(red: 0.24, green: 0.10, blue: 0.15) : Color.clear)
+                    .cornerRadius(11)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("ZakaTV").font(.system(size: 21, weight: .heavy))
+                Text("iPad · 直播盒子").font(.system(size: 10)).foregroundColor(.gray)
+                // 把清单版本摆在脸上：以后「改了我看不到」一眼就能定位是没拉到新清单
+                Text("清单 v\(store.playlist.version) · \(store.groups.count) 个区 · \(store.playlistIsRemote ? "线上" : "自带")")
+                    .font(.system(size: 9))
+                    .foregroundColor(.init(white: 0.55))
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 16)
+            .padding(.bottom, 10)
+
+            ScrollView {
+                VStack(spacing: 3) {
+                    ForEach(plainGroups) { g in
+                        groupRow(g)
+                    }
+                    ForEach(sections, id: \.name) { sec in
+                        sectionBlock(sec)
+                    }
+
+                    if !store.favorites.isEmpty {
+                        Button {
+                            store.selectGroup("__fav")
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("★").font(.system(size: 14)).foregroundColor(.yellow)
+                                Text("收藏").font(.system(size: 13))
+                                Spacer(minLength: 0)
+                                Text("\(store.favorites.count)").font(.system(size: 9)).foregroundColor(.gray)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .background(store.groupId == "__fav" ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+                            .cornerRadius(8)
+                            .foregroundColor(store.groupId == "__fav" ? .white : .init(white: 0.82))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+
+            Divider().background(Color(white: 0.2))
+
+            Button {
+                showSettings = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape")
+                    Text("设置 · 播放自检").font(.system(size: 12))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+                .foregroundColor(.init(white: 0.8))
+            }
+            .buttonStyle(.plain)
+        }
+        .background(Color(red: 0.07, green: 0.07, blue: 0.09))
+        .onAppear {
+            // 一开 App 就在看成人A片区里某一台时，把这个大区默认展开
+            if let sec = store.currentGroup?.section, !sec.isEmpty {
+                openSections.insert(sec)
+            }
+            syncActorWallWidth()
+        }
+        .onChange(of: openSections) { _ in syncActorWallWidth() }
+    }
+
+    /// 136：女优专区一展开就把左栏让宽。
+    /// 海报墙要「最大尺寸」，而 220 宽里两列每格只有 96pt —— 那就是它一直显小的真正原因。
+    private func syncActorWallWidth() {
+        let open = sections.contains { sec in
+            openSections.contains(sec.name) && sec.groups.contains { $0.id.hasPrefix("vmg_a_") }
+        }
+        if actorWallOpen != open { actorWallOpen = open }
+    }
+
+    private func icon(_ id: String) -> String {
+        switch id {
+        case "taiwan": return "🇨🇳"
+        case "liaoning": return "📺"
+        case "unicom": return "📡"
+        case "cctv": return "🎬"
+        default: return "📻"
+        }
+    }
+}
+
+// MARK: - 频道列表
+
+struct ChannelList: View {
+    @ObservedObject var store: LiveStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(.gray)
+                TextField(store.groupId == LiveStore.sectionGroupId
+                          ? "搜整个\(store.sectionScope ?? "大区") · 片名 / 番号"
+                          : "搜索台名", text: $store.search)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15))
+                    .autocorrectionDisabled(true)
+                if !store.search.isEmpty {
+                    Button { store.search = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.gray)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color(white: 0.14))
+            .cornerRadius(8)
+            .padding(10)
+
+            // 女优专区头图（132）：官网竖版海报 + 官网名字，按官网比例，一眼认出是谁。
+            if let g = store.currentGroup, let poster = g.image {
+                ActorPosterHeader(raw: poster, name: g.name, count: g.channels.count)
+            }
+
+            // **点播片区顶上一排排序（1.10.64 / 115）**：最近更新 / 发行日期 / 名称。
+            // 纯本地重排，点一下立刻换序，不联网、不转圈。
+            if store.isPosterZone {
+                SortBar(store: store)
+            }
+
+            ScrollView {
+                if store.isPosterZone {
+                    PosterWall(store: store)
+                } else {
+                    LazyVStack(spacing: 2) {
+                        ForEach(store.visibleChannels) { ch in
+                            ChannelRow(
+                                channel: ch,
+                                active: store.current?.id == ch.id,
+                                fav: store.favorites.contains(ch.id),
+                                onTap: { store.play(ch) },
+                                onFav: { store.toggleFav(ch) }
+                            )
+                            // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
+                            // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
+                            // 现在每行露出来就把这部排进预热队列（队列自己限流、已在池里的直接跳过），
+                            // 手指停在哪儿，那一屏就是热的。
+                            .onAppear { store.sawRow(ch) }
+                        }
+                        if store.visibleChannels.isEmpty {
+                            Text(store.groupId == "__fav"
+                                 ? "还没有收藏的台"
+                                 : (store.hiddenEmptyCount > 0
+                                    ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
+                                    : "这个分组是空的"))
+                                .multilineTextAlignment(.center)
+                                .font(.system(size: 12))
+                                .foregroundColor(.gray)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 30)
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 16)
+                }
+            }
+        }
+        .background(Color(red: 0.10, green: 0.10, blue: 0.12))
+    }
+}
+
+// MARK: - 封面墙（夜匣分区那种摆法，1.10.64 / 115）
+
+/// 点播片区的排序条：最近更新 / 发行日期 / 名称。
+/// 只在本地重排数组，点下去立刻换序 —— 不重新联网、不重取清单。
+struct SortBar: View {
+    @ObservedObject var store: LiveStore
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // 8 大系列区（1.10.75 / 126）：进区第一眼就是品牌官网那个英文 logo，
+            // 排在排序键前面，一眼知道自己站在哪个厂牌的库里。
+            if let lg = store.currentGroup?.logo {
+                SeriesLogo(raw: lg, height: 30)
+                    .padding(.trailing, 2)
+                Rectangle()
+                    .fill(Color(white: 0.28))
+                    .frame(width: 1, height: 14)
+            }
+            ForEach(ChannelSort.allCases) { m in
+                // 这个区没有发行日期就不摆那个键，免得点了没反应
+                if m != .release || store.hasReleaseDates {
+                    Button {
+                        store.channelSort = m
+                    } label: {
+                        Text(m.label)
+                            .font(.system(size: 14, weight: store.channelSort == m ? .semibold : .regular))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(store.channelSort == m
+                                        ? Color(red: 0.62, green: 0.15, blue: 0.24)
+                                        : Color(white: 0.16))
+                            .foregroundColor(store.channelSort == m ? .white : Color(white: 0.72))
+                            .cornerRadius(7)
+                            .overlay(RoundedRectangle(cornerRadius: 7)
+                                .stroke(store.channelSort == m ? Color(red: 0.85, green: 0.30, blue: 0.38)
+                                                               : Color(white: 0.24), lineWidth: 0.6))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer(minLength: 0)
+            if !store.newScanTip.isEmpty {
+                Text(store.newScanTip)
+                    .font(.system(size: 10))
+                    .foregroundColor(Color(white: 0.72))
+                    .lineLimit(1)
+            }
+            // **新片更新（1.10.70 / 121）**：手动扫一遍本区的 115 文件夹（自动的每 24 小时跑一次）
+            if AutoUpdate.zoneFolders[store.groupId] != nil {
+                Button {
+                    store.scanNewPicks(zone: store.groupId, manual: true)
+                } label: {
+                    Text(store.newScanning ? "扫描中…" : "新片更新")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 0.16, green: 0.34, blue: 0.26))
+                        .foregroundColor(.white)
+                        .cornerRadius(7)
+                        .overlay(RoundedRectangle(cornerRadius: 7)
+                            .stroke(Color(red: 0.28, green: 0.52, blue: 0.40), lineWidth: 0.6))
+                }
+                .buttonStyle(.plain)
+                .disabled(store.newScanning)
+            }
+            Text("\(store.visibleChannels.count) 部")
+                .font(.system(size: 12))
+                .foregroundColor(Color(white: 0.50))
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+    }
+}
+
+/// 封面墙本体：一格一部的封面卡片（iPad 宽屏自适应 4~6 列）
+struct PosterWall: View {
+    @ObservedObject var store: LiveStore
+
+    private var cols: [GridItem] {
+        // 136：一格从 148~208 → 236~340（频道列在点播区让宽到 540，一屏两列大卡）。
+        // 包里 covers_a 的横版原图是 499×281，两列时每卡约 250pt（@2x 500px），
+        // 正好按原图 1:1 铺，不会出现放大糊掉那种「看着大但虚」。
+        [GridItem(.adaptive(minimum: 236, maximum: 340), spacing: 14, alignment: .top)]
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LazyVGrid(columns: cols, alignment: .leading, spacing: 14) {
+                ForEach(store.visibleChannels) { ch in
+                    PosterCard(
+                        channel: ch,
+                        active: store.current?.id == ch.id,
+                        fav: store.favorites.contains(ch.id),
+                        // 聚合视图里大人区是竖版海报、MissAV 那批是横版截图，
+                        // 同一面墙混着摆，比例得按每一部的封面来源定。
+                        portrait: ch.id.hasPrefix("mav_") ? false : store.postersArePortrait,
+                        onTap: { store.play(ch) },
+                        onFav: { store.toggleFav(ch) }
+                    )
+                    // 滚到哪预热哪：封面一露出来就把这部排进预热队列
+                    .onAppear { store.sawRow(ch) }
+                }
+            }
+            .padding(.horizontal, 10)
+
+            if store.visibleChannels.isEmpty {
+                Text(store.groupId == "__fav"
+                     ? "还没有收藏的片"
+                     : (store.hiddenEmptyCount > 0
+                        ? "这个区暂时没有可播的片（\(store.hiddenEmptyCount) 部暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看片名"
+                        : "这个分组是空的"))
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: 12))
+                    .foregroundColor(.gray)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 30)
+            }
+        }
+        .padding(.bottom, 20)
+    }
+}
+
+/// 一格封面卡：封面 + 角标（4K / 中文字幕）+ 收藏星 + 片名 + 一行小字
+struct PosterCard: View {
+    let channel: ChannelDTO
+    let active: Bool
+    let fav: Bool
+    let portrait: Bool
+    let onTap: () -> Void
+    let onFav: () -> Void
+
+    /// 角标：从清单的 note 里取（4K / 中文字幕 / 無碼），取不到就不摆
+    private var tags: [String] {
+        let n = channel.note ?? ""
+        var t: [String] = []
+        if n.uppercased().contains("4K") { t.append("4K") }
+        if n.contains("中文") || channel.sub != nil { t.append("中文字幕") }
+        if n.contains("無碼") || n.contains("无码") { t.append("無碼") }
+        return Array(t.prefix(2))
+    }
+
+    /// 片名下面那行小字：日期 · 画质 · 时长（note 里已经带了，直接显示）
+    private var subline: String? {
+        guard let n = channel.note, !n.isEmpty else { return nil }
+        return n
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            VStack(alignment: .leading, spacing: 8) {
+                Button(action: onTap) {
+                    PosterCover(raw: channel.cover, remote: channel.coverRemote,
+                                portrait: portrait, active: active)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(channel.name)
+                        .font(.system(size: 15, weight: active ? .semibold : .regular))
+                        .foregroundColor(active ? .white : Color(white: 0.88))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let s = subline {
+                        Text(s)
+                            .font(.system(size: 11.5))
+                            .foregroundColor(Color(white: 0.50))
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            HStack(alignment: .top, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(tags, id: \.self) { t in
+                        Text(t)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.black.opacity(0.62))
+                            .foregroundColor(Color(white: 0.95))
+                            .cornerRadius(3)
+                    }
+                }
+                Spacer(minLength: 0)
+                Button(action: onFav) {
+                    Image(systemName: fav ? "star.fill" : "star")
+                        .font(.system(size: 15))
+                        .foregroundColor(fav ? .yellow : Color(white: 0.75))
+                        .padding(5)
+                        .background(Color.black.opacity(0.45))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(8)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// 卡片封面：包里内置的图直接同步读（不走网络），远程的才异步拉
+struct PosterCover: View {
+    let raw: String?
+    let portrait: Bool
+    let active: Bool
+    @State private var local: UIImage?
+
+    /// 内置封面的三个目录：成人A片区官方原图 / 欧美中文 / MissAV（本轮新增）
+    static let bundleDirs = ["covers_a", "covers_cn", "covers_mav"]
+
+    /// `remote`：包里没有这张图时按它取（1.10.76 / 127）。
+    ///
+    /// 清单里的封面多是 `bundle:xxx.jpg` —— 图片打在**发出去那一版包**里。
+    /// 每日流水线新收进来的封面还没进包，装着的旧包找不到文件，
+    /// 原先只能一直显示占位图标；现在清单同时下发远程地址，包里找不到就走它。
+    let remote: String?
+
+    init(raw: String?, remote: String? = nil, portrait: Bool, active: Bool) {
+        self.raw = raw
+        self.remote = remote
+        self.portrait = portrait
+        self.active = active
+        _local = State(initialValue: PosterCover.loadBundled(raw))
+    }
+
+    static func loadBundled(_ raw: String?) -> UIImage? {
+        guard let raw, raw.hasPrefix("bundle:") else { return nil }
+        let fn = String(raw.dropFirst("bundle:".count))
+        let ns = fn as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        for dir in bundleDirs {
+            if let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
+               let img = UIImage(contentsOfFile: p.path) {
+                return img
+            }
+        }
+        return nil
+    }
+
+    /// 远程兜底地址：`cover` 本身是 URL 就用它；是 `bundle:` 且包里没这张图，用 `remote`。
+    private var posterURL: URL? {
+        if let raw, !raw.hasPrefix("bundle:"), let u = URL(string: raw) { return u }
+        if local == nil, let remote, let u = URL(string: remote) { return u }
+        return nil
+    }
+
+    private var ratio: CGFloat { portrait ? 0.75 : 1.62 }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 9).fill(Color(white: 0.18))
+            content
+        }
+        .aspectRatio(ratio, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9)
+            .stroke(active ? Color(red: 0.88, green: 0.26, blue: 0.36) : Color(white: 0.26),
+                    lineWidth: active ? 1.8 : 0.6))
+    }
+
+    /// 主地址取不到时换上的镜像地址（jsDelivr 整包超限就 403）
+    @State private var mirrorURL: URL?
+
+    @ViewBuilder
+    private var content: some View {
+        if let img = local {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else if let u = (mirrorURL ?? posterURL) {
+            AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+                switch phase {
+                case .success(let img):
+                    img.resizable().aspectRatio(contentMode: .fill)
+                case .failure:
+                    if mirrorURL == nil, let alt = CoverMirror.alt(u) {
+                        Color.clear.onAppear { mirrorURL = alt }
+                    } else {
+                        Image(systemName: "photo").font(.system(size: 20)).foregroundColor(Color(white: 0.42))
+                    }
+                default:
+                    ProgressView().scaleEffect(0.7)
+                }
+            }
+        } else {
+            // 132：清单里没封面（新收进来的片子还没抓图）时别只丢一块黑，
+            // 明写「暂无封面」，用户一眼知道是缺图，不是加载失败、也不是片坏了。
+            VStack(spacing: 5) {
+                Image(systemName: "photo").font(.system(size: 20))
+                    .foregroundColor(Color(white: 0.50))
+                Text("暂无封面").font(.system(size: 9))
+                    .foregroundColor(Color(white: 0.45))
+            }
+        }
+    }
+}
+
+
+/// 封面远程地址的镜像兜底（1.10.77 / 128）
+///
+/// 127 起清单里的 `coverRemote` 走 jsDelivr。但 jsDelivr 对 GitHub 仓库有个
+/// **整包 50MB** 的上限，这个仓库早就超了 —— 结果只有被 CDN 缓存过的老封面还能出，
+/// 每天流水线新收进来的封面一律 403（`Package size exceeded the configured limit of 50 MB`），
+/// App 就拿不到 → 新片封面全是黑的（用户原话：「新加入的片子封面都是黑的」）。
+/// 所以主地址失败时，换 GitHub raw 再取一次（实测同一个文件 200 / 151KB，不受包大小限制）。
+enum CoverMirror {
+    static func alt(_ u: URL?) -> URL? {
+        guard let s = u?.absoluteString else { return nil }
+        var t = s
+        if t.contains("cdn.jsdelivr.net/gh/") {
+            t = t.replacingOccurrences(of: "cdn.jsdelivr.net/gh/", with: "raw.githubusercontent.com/")
+        } else if t.contains("fastly.jsdelivr.net/gh/") {
+            t = t.replacingOccurrences(of: "fastly.jsdelivr.net/gh/", with: "raw.githubusercontent.com/")
+        } else if t.contains("raw.githubusercontent.com/") {
+            // 反过来也兜一次：raw 在某些网络下不通，换 jsDelivr 的 fastly 节点
+            // （实测同一个文件 200 / 151KB，那边没吃整包 50MB 的限制）
+            t = t.replacingOccurrences(of: "raw.githubusercontent.com/",
+                                       with: "fastly.jsdelivr.net/gh/")
+            t = t.replacingOccurrences(of: "/main/", with: "@main/")
+        } else {
+            return nil
+        }
+        t = t.replacingOccurrences(of: "@main/@main/", with: "@main/")
+        t = t.replacingOccurrences(of: "/main/", with: "/main/")
+        return URL(string: t)
+    }
+}
+
+/// 分区品牌的官方英文 logo（1.10.75 / 126）
+///
+/// 用户原话：「8 大系列的区都换成官网英文 logo 图标」。
+/// 取的是各品牌官网上那个矢量字标（BLACKED / TUSHY / DEEPER / VIXEN / SLAYED /
+/// MILFY / WIFEY / BLACKED RAW / TUSHY RAW），透明底白字，渲染成 PNG 打进包
+/// （Resources/logos_series），左栏点开就有，不等网络。
+struct SeriesLogo: View {
+    let raw: String?
+    let height: CGFloat
+    @State private var img: UIImage?
+
+    init(raw: String?, height: CGFloat) {
+        self.raw = raw
+        self.height = height
+        _img = State(initialValue: SeriesLogo.load(raw))
+    }
+
+    /// 文件名（不带扩展名），按它查高度补偿
+    private var fileKey: String {
+        guard let raw, raw.hasPrefix("bundle:") else { return "" }
+        return ((raw.dropFirst("bundle:".count)) as NSString).deletingPathExtension
+    }
+
+    /// 各品牌字标的画布宽度差得太远（DEEPER 470×144，BLACKED RAW 1526×144），
+    /// 统一按高度缩放时，窄的那个看着就「小一号」—— 用户原话：「Deeper 怎么做的那么小」。
+    ///
+    /// 所以按「画布宽高比」给窄字标补一点高度，宽的那些一律不动（它们本来够长）：
+    /// 只放大不缩，最多 +32%，别把整行撑变形。
+    /// 133：**统一高度，不再给窄字标单独放大。**
+    /// 132 给 DEEPER 补了 1.32 倍高，结果它自己跟旁边九个不在一个调上
+    /// （用户原话「peeper 图标还是和其他的不一致」——说的就是 DEEPER 这个被单独放大的）。
+    /// 现在九个品牌一律同高，靠统一高度和左对齐取得视觉一致，宽度各按自家字标比例走。
+    private static func heightScale(for fn: String) -> CGFloat { 1.0 }
+
+    /// bundle 资源名兼容（1.10.78 / 129）：
+    /// 清单里系列区 logo 写 `bundle:logo_blacked.png`，直播台台标写 `bundle:tv_<台id>.png`，
+    /// 但包内 logos_tv/ 下的文件是 `<台id>.png`（不带 tv_ 前缀）。
+    /// 上一版只在 logos_series 和拍平路径里找 → 146 个台标一个都读不出来，全回落成色块。
+    /// 现在：目录补 logos_tv，并且带 tv_ 前缀的名字再试一次去掉前缀。
+    static func load(_ raw: String?) -> UIImage? {
+        guard let raw, raw.hasPrefix("bundle:") else { return nil }
+        let fn = String(raw.dropFirst("bundle:".count))
+        let ns = fn as NSString
+        let name = ns.deletingPathExtension
+        let ext = ns.pathExtension.isEmpty ? "png" : ns.pathExtension
+        var names = [name]
+        if name.hasPrefix("tv_") { names.append(String(name.dropFirst(3))) }
+        for dir in ["actors_a", "logos_tv", "logos_series", nil] as [String?] {
+            for n in names {
+                if let p = Bundle.main.url(forResource: n, withExtension: ext, subdirectory: dir),
+                   let i = UIImage(contentsOfFile: p.path) {
+                    return i
+                }
+            }
+        }
+        // 130 兜底：万一还有中文名文件（ipa 里可能被存成 NFD / 别的编码形式），
+        // 直接按目录枚举，名字做 Unicode 归一化 + 忽略大小写再比一次。
+        for dir in ["actors_a", "logos_tv", "logos_series"] {
+            for n in names {
+                if let i = Self.looseLoad(dir: dir, name: n, ext: ext) {
+                    return i
+                }
+            }
+        }
+        // 132 兜底（真机上 130 的坑）：清单和包里的台标名写法不一致 ——
+        // 清单 `tv_tw_cti.png` / 包里 `tv-tw-cti.png`，清单 `tv_uni_cctv1.png` / 包里 `cctv1.png`。
+        // 130 实测 154 个台标里 107 个一个都读不出来，用户看到还是色块。
+        // 这里建一份「只留字母数字、去掉开头 tv」的索引，按索引再兜一次。
+        for dir in ["actors_a", "logos_tv", "logos_series"] {
+            for n in names {
+                if let i = Self.indexedLoad(dir: dir, name: n) {
+                    return i
+                }
+            }
+        }
+        return nil
+    }
+
+    /// 台标索引：把目录里所有 png 按「字母数字小写 + 去掉开头 tv」建表。
+    /// 键撞了（同一个台两种写法）保留先出现的那个，图是一样的。
+    private static func looseKey(_ s: String) -> String {
+        var t = s.precomposedStringWithCanonicalMapping.lowercased()
+        if t.hasPrefix("tv_") || t.hasPrefix("tv-") { t = String(t.dropFirst(3)) }
+        return t.filter { $0.isLetter || $0.isNumber }
+    }
+
+    private static func indexedLoad(dir: String, name: String) -> UIImage? {
+        guard let base = Bundle.main.resourceURL?.appendingPathComponent(dir),
+              let items = try? FileManager.default.contentsOfDirectory(atPath: base.path) else { return nil }
+        let want = looseKey(name)
+        guard !want.isEmpty else { return nil }
+        // 先找键完全相等的
+        for f in items where f.lowercased().hasSuffix(".png") {
+            if looseKey((f as NSString).deletingPathExtension) == want {
+                return UIImage(contentsOfFile: base.appendingPathComponent(f).path)
+            }
+        }
+        // 再找「清单名是包里文件名的一段」的情况（tv_tw_ttvnews2 / tw_ttvnews2_taiwan_news）
+        for f in items where f.lowercased().hasSuffix(".png") {
+            let key = looseKey((f as NSString).deletingPathExtension)
+            if !key.isEmpty && (key == want || want.hasPrefix(key) || key.hasPrefix(want)) {
+                return UIImage(contentsOfFile: base.appendingPathComponent(f).path)
+            }
+        }
+        return nil
+    }
+
+    private static func norm(_ s: String) -> String {
+        s.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    /// 目录枚举式查找：不做名字精确匹配，按归一化后的「名字.扩展名」比。
+    private static func looseLoad(dir: String, name: String, ext: String) -> UIImage? {
+        guard let base = Bundle.main.resourceURL?.appendingPathComponent(dir),
+              let items = try? FileManager.default.contentsOfDirectory(atPath: base.path) else { return nil }
+        let want = norm(name + "." + ext)
+        for f in items where norm(f) == want {
+            if let i = UIImage(contentsOfFile: base.appendingPathComponent(f).path) { return i }
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let img {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(height: height * SeriesLogo.heightScale(for: fileKey))
+                // 136：240 → 400。BLACKED RAW 这种 10.6:1 的宽字标在 34pt 高时要 360pt 宽，
+                // 240 会把右边切掉一截（看着像换了半个 logo）。
+                .frame(maxWidth: 400, alignment: .leading)
+        } else {
+            EmptyView()
+        }
+    }
+}
+
+/// 女优专区海报（132）
+///
+/// 用户原话：「女优海报+名字尺寸也按官网的来，让人看海报一眼就知道是哪个女优的专区」。
+/// 图是 Vixen Group 官网模特墙那张竖版海报（官网 150×256，包里存 300×512），
+/// 按宽给的等比高度摆，不裁不拉 —— 官网怎么显示的，这里就怎么显示。
+struct ActorPoster: View {
+    let raw: String
+    /// nil = 自适应父容器宽度（女优海报墙用）
+    let width: CGFloat?
+    @State private var img: UIImage?
+
+    /// 官网模特墙海报的比例：150 : 256
+    static let ratio: CGFloat = 256.0 / 150.0
+
+    init(raw: String, width: CGFloat?) {
+        self.raw = raw
+        self.width = width
+        _img = State(initialValue: SeriesLogo.load(raw))
+    }
+
+    var body: some View {
+        Group {
+            if let img {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.22))
+                    .overlay(Image(systemName: "person.fill").font(.system(size: 16))
+                        .foregroundColor(Color(white: 0.45)))
+            }
+        }
+        // width 为 nil 时跟着父容器（海报墙的一格）走，比例仍是官网那个 150:256
+        .aspectRatio(150.0 / 256.0, contentMode: .fit)
+        .frame(width: width)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5)
+            .stroke(Color(white: 0.30), lineWidth: 0.6))
+    }
+}
+
+/// 女优专区头图：官网竖版海报 + 官网名字（进区第一眼就知道站在谁的专区里）
+struct ActorPosterHeader: View {
+    let raw: String
+    let name: String
+    let count: Int
+    @State private var img: UIImage?
+
+    init(raw: String, name: String, count: Int) {
+        self.raw = raw
+        self.name = name
+        self.count = count
+        _img = State(initialValue: SeriesLogo.load(raw))
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let img {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    // 136：78 → 132，进区第一眼就看清是谁
+                    .frame(width: 132, height: 132 * ActorPoster.ratio)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color(white: 0.30), lineWidth: 0.6))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name)
+                    .font(.system(size: 26, weight: .heavy))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text("\(count) 部")
+                    .font(.system(size: 13))
+                    .foregroundColor(Color(white: 0.55))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+    }
+}
+
+/// 直播台台标（1.10.70 / 121）
+///
+/// 用户原话：「直播台的区都改成台标+名字的显示方式，举个例子辽宁都市台就是台的图标+中文名，
+/// 尺寸要一眼能看明白这是什么名，不必累眼睛」。
+/// 直播台没有封面图（封面是点播区的海报），以前就只有一行小字 15pt。
+/// 现在：每台配一块彩色台标方块（台名简称）+ 台名 18pt 加粗，扫一眼就知道是哪台。
+/// 颜色按台名哈希固定，同一个台每次都是同一个色，不闪不乱。
+struct ChannelLogo: View {
+    let name: String
+    /// 台标图（1.10.77 / 128）：清单下发 `bundle:tv_<台id>.png`，包里读。
+    /// 没给的台（成人台这类没有公开台标源的）照旧回落到色块+缩写。
+    var raw: String? = nil
+
+    /// 台名简称：拉丁开头取前 4 个字母/数字（TVBS → TVBS），中文取前两个字
+    /// （辽宁都市台 → 辽宁 · 东森新闻 → 东森 · 松视1台 → 松视 · 香蕉台 HD → 香蕉）
+    private var abbr: String {
+        var s = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = s.range(of: "（") { s = String(s[..<r.lowerBound]) }
+        if let r = s.range(of: "(") { s = String(s[..<r.lowerBound]) }
+        s = s.trimmingCharacters(in: .whitespaces)
+        let lead = s.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        if lead.count >= 2 { return String(lead.prefix(4)).uppercased() }
+        var core = s
+        for tail in ["频道", "综合", "台"] where core.hasSuffix(tail) {
+            core.removeLast(tail.count)
+        }
+        let cjk = core.filter { !$0.isWhitespace && !$0.isASCII }
+        return String(cjk.prefix(2))
+    }
+
+    private var hue: Double {
+        var h: UInt64 = 1469598103934665603
+        for b in name.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return Double(h % 360) / 360.0
+    }
+
+    var body: some View {
+        if let img = SeriesLogo.load(raw) {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 72, height: 72)
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 14).fill(Color(white: 0.16)))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                    .stroke(Color.white.opacity(0.16), lineWidth: 0.8))
+        } else {
+            colorBlock
+        }
+    }
+
+    private var colorBlock: some View {
+        let t = abbr
+        // 134：色块跟真台标同尺寸（80 = 72 + 内边距 4×2），一行里不会一高一矮。
+        // 133 只从 46 加到 58，用户看了两版都说「还是老样子」—— 这次直接 72。
+        let fs: CGFloat = t.count >= 4 ? 17 : (t.count == 3 ? 18.5 : 21)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 11)
+                .fill(Color(hue: hue, saturation: 0.58, brightness: 0.70))
+            Text(t.isEmpty ? "台" : t)
+                .font(.system(size: fs, weight: .heavy))
+                .foregroundColor(.white)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+                .padding(.horizontal, 2)
+        }
+        .frame(width: 80, height: 80)
+    }
+}
+
+struct ChannelRow: View {
+    let channel: ChannelDTO
+    let active: Bool
+    let fav: Bool
+    let onTap: () -> Void
+    let onFav: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: onTap) {
+                HStack(spacing: 10) {
+                    if let cv = channel.cover, let u = URL(string: cv) {
+                        CoverThumb(url: u, remote: channel.coverRemote)
+                    } else {
+                        // 直播台：彩色台标 + 台名（18pt 加粗，一眼看清）
+                        ChannelLogo(name: channel.name, raw: channel.logo)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(channel.name)
+                            .font(.system(size: channel.cover == nil ? 18 : 15,
+                                          weight: (channel.cover == nil || active) ? .semibold : .regular))
+                            .lineLimit(channel.cover == nil ? 2 : 2)
+                            .multilineTextAlignment(.leading)
+                        if channel.cover != nil, let n = channel.note, !n.isEmpty {
+                            Text(n)
+                                .font(.system(size: 10))
+                                .foregroundColor(active ? Color(white: 0.85) : Color(white: 0.55))
+                                .lineLimit(1)
+                        }
+                    }
+                    if channel.gw != nil {
+                        Text("网关")
+                            .font(.system(size: 8.5))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color(white: 0.25))
+                            .cornerRadius(3)
+                    }
+                    if channel.sources.isEmpty && (channel.gw ?? "").isEmpty {
+                        // 这台在清单里就是空的（台湾那批付费 OTT 台，公开转发全停推了）。
+                        // 先在列表上标出来，别让人点进去盯黑屏等到超时才明白。
+                        Text("暂无源")
+                            .font(.system(size: 8.5))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color(white: 0.20))
+                            .foregroundColor(Color(white: 0.50))
+                            .cornerRadius(3)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onFav) {
+                Image(systemName: fav ? "star.fill" : "star")
+                    .font(.system(size: 11))
+                    .foregroundColor(fav ? .yellow : Color(white: 0.35))
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 10)
+        .padding(.vertical, channel.cover == nil ? 8 : 7)
+        .contentShape(Rectangle())
+        .background(active ? Color(red: 0.30, green: 0.10, blue: 0.16) : Color.clear)
+        .cornerRadius(6)
+        .foregroundColor(active ? .white : .init(white: 0.85))
+    }
+}
+
+/// 4K 新片区 / 女优专区的封面缩略图：出自磁力站同一条目的海报
+struct CoverThumb: View {
+    let url: URL
+    /// 包里内置的封面（`bundle:xxx.jpg`）直接同步读，不走网络：
+    /// 成人A片区那 1500+ 张官方原图都在安装包里（covers_a / covers_cn），
+    /// 列表一滚出来就有图，不用等网络。
+    @State private var local: UIImage?
+
+    /// `bundle:` 且在包里找不到时改用的地址（1.10.76 / 127）
+    let remoteURL: URL?
+    /// 主地址 403 时换上的镜像（1.10.77 / 128）：jsDelivr 整包超 50MB 会拒新文件
+    @State private var mirrorURL: URL?
+
+    init(url: URL, remote: String? = nil) {
+        self.url = url
+        self.remoteURL = URL(string: remote ?? "")
+        let raw = url.absoluteString
+        guard raw.hasPrefix("bundle:") else { return }
+        let fn = String(raw.dropFirst("bundle:".count))
+        let ns = fn as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        for dir in ["covers_a", "covers_cn"] {
+            if let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
+               let img = UIImage(contentsOfFile: p.path) {
+                _local = State(initialValue: img)
+                return
+            }
+        }
+    }
+
+    var body: some View {
+        if let img = local {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 92, height: 122)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.28), lineWidth: 0.5))
+        } else {
+            remote
+        }
+    }
+
+    private var remote: some View {
+        let primary = remoteURL ?? url
+        let shown = mirrorURL ?? primary
+        return AsyncImage(url: shown, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
+            switch phase {
+            case .success(let img):
+                img.resizable().aspectRatio(contentMode: .fill)
+            case .failure:
+                if mirrorURL == nil, let alt = CoverMirror.alt(primary) {
+                    Color.clear.onAppear { mirrorURL = alt }
+                } else {
+                    ZStack {
+                        Color(white: 0.18)
+                        Image(systemName: "photo").font(.system(size: 14)).foregroundColor(Color(white: 0.45))
+                    }
+                }
+            default:
+                ZStack {
+                    Color(white: 0.16)
+                    ProgressView().scaleEffect(0.5)
+                }
+            }
+        }
+        .frame(width: 60, height: 80)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(white: 0.28), lineWidth: 0.5))
+    }
+}
+
+// MARK: - 播放区
+
+struct PlayerPane: View {
+    @ObservedObject var store: LiveStore
+    @Binding var showLists: Bool
+    @ObservedObject private var engine: MPVEngine
+    /// 控制条收起来 = 全屏只看画面（点画面任意处切回来）
+    @State private var chromeHidden = false
+    /// 画面铺满（等比放大裁掉多余边缘）/ 完整显示（可能留黑边）。
+    /// **默认完整显示**：整幅画面全在，台标、字幕、边角一个都不切。
+    /// 双击画面切换铺满，切的时候中间闪一下提示。
+    /// 画面铺法：还原比例 / 铺满 / 拉伸（1.10.67 / 118 给的三档按钮）
+    @State private var fitMode = Prefs.fitMode
+    @State private var fillTip: String? = nil
+    @State private var fillTipToken = 0
+    @State private var hideToken = 0
+    /// 单击延迟执行用的句柄（双击来了就取消掉，避免两下都生效）
+    @State private var pendingTap: DispatchWorkItem? = nil
+    /// 点播进度条：是否正在拖、拖到哪儿、拖动提示（磁力片拖到没下到的位置会说清在缓冲）
+    @State private var scrubbing = false
+    @State private var scrubPos: Double = 0
+    @State private var seekTip: String? = nil
+    @State private var seekTipToken = 0
+    /// 字幕面板（本地导入 / 在线搜索 / 偏差微调）
+    @State private var showSubPanel = false
+
+    init(store: LiveStore, showLists: Binding<Bool>) {
+        _store = ObservedObject(wrappedValue: store)
+        _showLists = showLists
+        _engine = ObservedObject(wrappedValue: store.engine)
+    }
+
+    private var showLoading: Bool { engine.videoWidth == 0 }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black
+
+                // 默认「完整」：整幅画面全放进来，台标字幕一个都不切，多出来的地方留黑边；
+                // 双击画面可切「铺满」（等比放大到溢出、裁掉边缘，不拉伸）。
+                // 内核固定 keepaspect=yes / panscan=0，等比出画，不会被拉扁。
+                // 画面矩形自己算、自己摆到正中：
+                // 以前是 aspectRatio + frame 让系统去推，容器尺寸一变（收放列表、转屏、控制条出现）
+                // 就会错位，用户看到的就是「画面贴在上边/左边、另一边一大片黑」。
+                // 现在宽高按视频真实比例算死，再用 position 摆到容器正中心 —— 永远居中、永远不变形。
+                let disp = displaySize(in: geo.size)
+                MPVSurface(engine: engine)
+                    .frame(width: disp.width, height: disp.height)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    .allowsHitTesting(false)
+                    .onAppear { logGeom(box: geo.size, disp: disp) }
+                    .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+
+                // 点画面：单击显示 / 收起控制条；双击：铺满 / 完整显示（没有按钮，不占画面）
+                //
+                // 这两个手势必须自己做防抖：SwiftUI 把单击和双击叠在同一个视图上时，
+                // 双击那一下会先把单击也触发一次 —— 表现就是「想切铺满，结果控制条先弹出来」，
+                // 或者控制条刚收起来又被双击带出来，看着像闪。单击延迟 0.26 秒确认没有第二下再执行。
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { onDoubleTap() }
+                    .onTapGesture { onSingleTap() }
+
+                // 双击切换时中间闪一下，免得不知道有没有生效
+                if let tip = fillTip {
+                    Text(tip)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(Color.black.opacity(0.62))
+                        .clipShape(Capsule())
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+
+                if showLoading {
+                    VStack(spacing: 10) {
+                        ProgressView().progressViewStyle(.circular).tint(.white)
+                        Text(store.current?.name ?? "ZakaTV")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text(store.status)
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.65))
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
+                    .allowsHitTesting(false)
+                }
+
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        Text(store.current?.name ?? "未选台")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(store.status)
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.6))
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            // 磁力片播不出来时，用户第一件事就是找「到底卡在哪」。
+                            // 自检入口必须在主界面上，不能只在设置第二屏。
+                            NotificationCenter.default.post(name: .zakaShowDiag, object: nil)
+                        } label: {
+                            Image(systemName: "stethoscope")
+                                .font(.system(size: 17))
+                                .foregroundColor(.white)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { withAnimation(.easeInOut(duration: 0.18)) { showLists.toggle() } } label: {
+                            Image(systemName: showLists
+                                  ? "sidebar.left"
+                                  : "list.bullet")
+                                .font(.system(size: 18))
+                                .foregroundColor(.white)
+                                .frame(width: 52, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(LinearGradient(colors: [Color.black.opacity(0.72), Color.clear],
+                                               startPoint: .top, endPoint: .bottom))
+
+                    Spacer()
+
+                    // **点播进度条（8 大系列区 / 女优专区）**
+                    // 用户原话：「播放的时候应该增加可以手点就出现的进度条，不用的时候自动消失」。
+                    // 所以它挂在控制条里：点画面出来、5 秒不碰跟着控制条一起收。
+                    // 只对有真实时长的片显示（直播台内核报 0/inf，这里自然不出现）。
+                    // 磁力片是边下边播：拖到还没下到的位置会先等数据，
+                    // 松手时按 `bufferedTo` 直接说清「这段还在缓冲」，不让用户以为拖坏了。
+                    // **119 修：不再限定磁力片。** 成人A片区里 115 云盘那批（c115）也是点播清单，
+                    // 内核报得出时长；以前 `isMagnetPlayback` 这一条把它们全挡在门外 → 进度条整个不出现。
+                    // 现在只要有时长（>1 秒；直播台报 0/inf 自然不出现）就显示，115 点播也能拖。
+                    if engine.duration > 1 {
+                        HStack(spacing: 10) {
+                            Text(fmtClock(scrubbing ? scrubPos : engine.position))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundColor(.white.opacity(0.9))
+                                .frame(width: 46, alignment: .trailing)
+
+                            Slider(
+                                value: Binding(
+                                    get: {
+                                        let d = max(1, engine.duration)
+                                        let v = scrubbing ? scrubPos : engine.position
+                                        return min(max(v, 0), d)
+                                    },
+                                    set: { scrubPos = $0; scrubbing = true }
+                                ),
+                                in: 0...max(1, engine.duration),
+                                onEditingChanged: { editing in
+                                    if editing {
+                                        // 拖的时候别让控制条自己收走
+                                        scheduleHide()
+                                    } else {
+                                        let target = scrubPos
+                                        scrubbing = false
+                                        engine.seek(to: target)
+                                        if store.isMagnetPlayback, target > engine.bufferedTo + 3 {
+                                            seekTipToken += 1
+                                            let token = seekTipToken
+                                            seekTip = "这一段还没下到 · 正在缓冲，等几秒出画面"
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                                if token == seekTipToken { seekTip = nil }
+                                            }
+                                        }
+                                        scheduleHide()
+                                    }
+                                }
+                            )
+                            .tint(.white)
+                            .frame(height: 30)
+
+                            Text(fmtClock(engine.duration))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundColor(.white.opacity(0.6))
+                                .frame(width: 46, alignment: .leading)
+
+                            if let tip = seekTip {
+                                Text(tip)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.white.opacity(0.75))
+                                    .lineLimit(1)
+                                    .transition(.opacity)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 2)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button { store.step(-1) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "backward.end.fill").font(.system(size: 16))
+                                Text("上一台").font(.system(size: 15, weight: .medium))
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { engine.togglePause() } label: {
+                            Image(systemName: engine.paused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 22))
+                                .frame(width: 52, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { store.step(1) } label: {
+                            HStack(spacing: 6) {
+                                Text("下一台").font(.system(size: 15, weight: .medium))
+                                Image(systemName: "forward.end.fill").font(.system(size: 16))
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(.white.opacity(0.7))
+                        Slider(value: Binding(get: { Prefs.volume }, set: { v in
+                            Prefs.volume = v
+                            store.engine.setVolume(v)
+                        }), in: 0...100)
+                        .frame(width: 120)
+
+                        Spacer()
+
+                        Button { store.switchSource() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 15))
+                                Text(store.sourceCount > 1
+                                     ? "换源 \(min(store.sourceIndex + 1, store.sourceCount))/\(store.sourceCount)"
+                                     : "换源")
+                                .font(.system(size: 14, weight: .medium))
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 46)
+                            .background(Color.white.opacity(store.sourceCount > 1 ? 0.18 : 0.08))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.sourceCount <= 1)
+
+                        // **画面铺法三档（1.10.67 / 118）**：夜匣那套常用全屏按钮照过来
+                        // 铺满（等比裁边）/ 还原比例（留黑边）/ 拉伸（非等比铺满）
+                        HStack(spacing: 4) {
+                            ForEach(FitMode.allCases, id: \.rawValue) { m in
+                                Button { applyFit(m) } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: m.icon).font(.system(size: 13))
+                                        Text(m.title).font(.system(size: 13, weight: .medium))
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .frame(minHeight: 40)
+                                    .background(Color.white.opacity(fitMode == m ? 0.30 : 0.10))
+                                    .clipShape(Capsule())
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        // **字幕（1.10.67 / 118）**：本地导入 / 在线搜 / 偏差微调
+                        Button { showSubPanel = true; showChrome() } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: engine.subLabel.isEmpty
+                                      ? "captions.bubble" : "captions.bubble.fill")
+                                    .font(.system(size: 15))
+                                Text("字幕").font(.system(size: 13, weight: .medium))
+                            }
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 40)
+                            .background(Color.white.opacity(engine.subLabel.isEmpty ? 0.10 : 0.26))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        if let c = store.current {
+                            Button { store.toggleFav(c) } label: {
+                                Image(systemName: store.favorites.contains(c.id) ? "star.fill" : "star")
+                                    .font(.system(size: 19))
+                                    .foregroundColor(store.favorites.contains(c.id) ? .yellow : .white)
+                                    .frame(width: 46, height: 46)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        // 全屏：收起控制条，画面铺满整屏
+                        Button { hideChrome() } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 18))
+                                .frame(width: 52, height: 46)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(LinearGradient(colors: [Color.clear, Color.black.opacity(0.78)],
+                                               startPoint: .top, endPoint: .bottom))
+                }
+                .opacity(chromeHidden ? 0 : 1)
+                .allowsHitTesting(!chromeHidden)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .animation(.easeInOut(duration: 0.18), value: chromeHidden)
+        }
+        .background(Color.black)
+        // 画面铺到整屏（含状态栏那一块）
+        .ignoresSafeArea()
+        .sheet(isPresented: $showSubPanel) {
+            SubPanel(store: store, isPresented: $showSubPanel)
+        }
+        .onAppear {
+            engine.setFitMode(fitMode)
+            // 起台就是全屏：只留画面，点一下才出控制条
+            if store.current != nil { chromeHidden = true }
+        }
+        .onChange(of: store.current?.id) { _ in
+            guard let cur = store.current else { return }
+            // 点开台 → 收列表、进全屏
+            if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
+            // 这个台自己选过的铺满/完整优先；没选过就按全局默认
+            fitMode = Prefs.fitFor(cur.id) ?? Prefs.fitMode
+            fillTip = nil
+            engine.setFitMode(fitMode)
+            chromeHidden = true
+            // 切片把进度条状态清掉，别带着上一部的拖动位置和提示
+            scrubbing = false
+            scrubPos = 0
+            seekTip = nil
+            seekTipToken += 1
+        }
+    }
+
+    /// 播区内画面该占多大：按视频真实比例、按「完整 / 铺满」算死，
+    /// 再由 position 摆到正中。不交给 SwiftUI 的 aspectRatio 推，避免容器一变就错位。
+    private func displaySize(in box: CGSize) -> CGSize {
+        let a = max(videoAspect, 0.2)
+        guard box.width > 2, box.height > 2 else { return box }
+        let boxA = box.width / box.height
+        switch fitMode {
+        case .stretch:
+            // 拉伸：画面直接铺满整块。内核这时候是 keepaspect=no，
+            // 所以这里必须给出「整块」的尺寸，否则会被裁成等比。
+            return box
+        case .cover:
+            // 铺满：等比放大到盖住整个播放区，多出来的边裁掉（绝不拉伸）
+            return boxA > a
+                ? CGSize(width: box.width, height: box.width / a)
+                : CGSize(width: box.height * a, height: box.height)
+        case .fit:
+            // 还原比例：整幅画面全放进来，多出来的地方留黑边（上下 / 左右对称）
+            return boxA > a
+                ? CGSize(width: box.height * a, height: box.height)
+                : CGSize(width: box.width, height: box.width / a)
+        }
+    }
+
+    /// 真·画面自检：把播放区、视频、实际显示矩形、四条黑边的像素数全记进自检页。
+    /// 以前的「自检」只记能不能出画，压根没量过画面摆在哪儿 —— 所以屏幕上一大片黑它照样显示正常。
+    private func logGeom(box: CGSize, disp: CGSize) {
+        guard box.width > 2, box.height > 2, engine.videoWidth > 2, engine.videoHeight > 2 else { return }
+        let vBar = max(0, (box.height - disp.height) / 2)
+        let hBar = max(0, (box.width - disp.width) / 2)
+        let cover = disp.width > box.width + 1 || disp.height > box.height + 1
+        Diag.shared.addThrottled(
+            String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld 显示 %.0f×%.0f 黑边 上下%.0f 左右%.0f %@%@",
+                   box.width, box.height, engine.videoWidth, engine.videoHeight,
+                   disp.width, disp.height, vBar, hBar,
+                   fitMode.title, cover ? "（裁切溢出）" : ""),
+            key: "geom", seconds: 2)
+    }
+
+    /// 视频真实比例（内核上报的显示宽高，已经把像素比和旋转算进去）。
+    /// 拿不到时按 16:9 占位，出画那一刻立刻换成真实值。
+    private var videoAspect: CGFloat {
+        let vw = CGFloat(max(engine.videoWidth, 0))
+        let vh = CGFloat(max(engine.videoHeight, 0))
+        if vw > 2, vh > 2 {
+            let r = vw / vh
+            if r > 0.2, r < 6 { return r }
+        }
+        return 16.0 / 9.0
+    }
+
+    /// 双击画面：铺满 ↔ 完整画面（不留按钮，画面上一个控件都不压）
+    private func onDoubleTap() {
+        pendingTap?.cancel()
+        pendingTap = nil
+        toggleFill()
+    }
+
+    /// 单击：0.26 秒内没有第二下才切控制条
+    private func onSingleTap() {
+        pendingTap?.cancel()
+        let w = DispatchWorkItem { toggleChrome() }
+        pendingTap = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26, execute: w)
+    }
+
+    private func toggleFill() {
+        // 双击：铺满 ↔ 还原比例（第三档「拉伸」只在按钮里给，双击不会误触发变形）
+        applyFit(fitMode == .cover ? .fit : .cover)
+    }
+
+    /// 换铺法：立刻生效、按台记住，并在中间闪一下提示
+    private func applyFit(_ m: FitMode) {
+        fitMode = m
+        Prefs.fitMode = m
+        if let id = store.current?.id { Prefs.setFitFor(id, m) }
+        engine.setFitMode(m)
+        Diag.shared.add("画面铺法 · \(m.title)")
+        fillTipToken += 1
+        let token = fillTipToken
+        fillTip = m.title
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            guard token == fillTipToken else { return }
+            fillTip = nil
+        }
+    }
+
+    private func toggleChrome() {
+        if chromeHidden { showChrome() } else { hideChrome() }
+    }
+
+    private func showChrome() {
+        chromeHidden = false
+        scheduleHide()
+    }
+
+    private func hideChrome() {
+        hideToken += 1
+        chromeHidden = true
+    }
+
+    /// 控制条不再动它 5 秒后自动收起（全屏看台时不该一直挂着按钮）。
+    /// 点播进度条也吃这条：拖完松手 5 秒就跟着一起收，不用时画面上一个控件都不留。
+    private func scheduleHide() {
+        hideToken += 1
+        let token = hideToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            guard token == hideToken, !chromeHidden, !scrubbing else { return }
+            chromeHidden = true
+        }
+    }
+
+    /// 进度条上的时间：0:24 / 1:02:33。直播台的 inf / 负数一律显示 0:00。
+    private func fmtClock(_ s: Double) -> String {
+        guard s.isFinite, s >= 0 else { return "0:00" }
+        let t = Int(s.rounded())
+        if t >= 3600 {
+            return String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+        }
+        return String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+// MARK: - 设置
+
+struct SettingsSheet: View {
+    @ObservedObject var store: LiveStore
+    @ObservedObject private var sc = SelfCheckModel.shared
+    @ObservedObject private var nb = NodeBenchModel.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var diag = ""
+    @State private var pass = Prefs.adultPass
+    @State private var remoteMsg = ""
+    @State private var copied = false
+    /// 137：自检报告复制后的即时反馈（原来点了按钮没有任何回应，用户以为「复制不了」）
+    @State private var copiedReport = false
+    @State private var fastOK = 0
+    @State private var fastBad = 0
+    @State private var showEmpty = Prefs.showEmptyChannels
+    @State private var autoBest = Prefs.autoBest
+    @State private var subText = ""
+    @State private var subMsg = ""
+    @State private var subRunning = false
+    @State private var vmgSvc = Prefs.vmgPlayService
+    @State private var vmgTest = ""
+    @State private var vmgTesting = false
+    @State private var c115Msg = ""
+    @State private var c115Testing = false
+    @State private var cloud4K = Prefs.cloud4K
+
+    private func firstCloudPickcode() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("c115:") else { continue }
+                    let pc = String(u.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                    if pc.count >= 8 { return pc }
+                }
+            }
+        }
+        return nil
+    }
+
+    private func firstMagnetHash() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("vmg:") else { continue }
+                    let h = String(u.dropFirst(4))
+                    if h.count == 40 { return h }
+                }
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("4K 新片 · 磁力点播") {
+                    Text("点开就播：App 自带磁力引擎，在 iPad 本机起任务、边下边读喂给播放内核，不需要电脑 / NAS / 任何外部服务。")
+                        .font(.footnote)
+                    Button(vmgTesting ? "自检中…（最多 60 秒）" : "磁力自检（拿清单第一部片真跑一遍）") {
+                        guard !vmgTesting else { return }
+                        vmgTesting = true
+                        vmgTest = "正在读取清单…"
+                        Task { @MainActor in
+                            guard let ih = firstMagnetHash() else {
+                                vmgTest = "清单里没找到磁力片"
+                                vmgTesting = false
+                                return
+                            }
+                            vmgTest = "开始自检 · \(ih.prefix(8))"
+                            let lines = await MagnetEngine.shared.selfTest(ih, wait: 30)
+                            vmgTest = lines.joined(separator: "\n")
+                            vmgTesting = false
+                            diag = Diag.shared.dump()
+                        }
+                    }
+                    .disabled(vmgTesting)
+                    if !vmgTest.isEmpty {
+                        Button("复制自检结果") { UIPasteboard.general.string = vmgTest }
+                        Text(vmgTest)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    TextField("可选：外部播放服务 http://192.168.1.10:8080", text: $vmgSvc)
+                        .keyboardType(.URL)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                        .onSubmit { Prefs.vmgPlayService = vmgSvc }
+                    Button("保存外部播放入口") {
+                        Prefs.vmgPlayService = vmgSvc
+                        remoteMsg = vmgSvc.isEmpty ? "已清空外部播放入口" : "外部播放入口已保存"
+                    }
+                    Text("这一项只在「本机引擎连不上做种的人」时才会用到：填了就走那台机器转流，不填就纯本机播。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+
+                }
+                Section("115 云盘 · 登录态已内置") {
+                    Text("这个号的登录态已经打进安装包里，装上就能播，不用每次再登录。点开的片子走 115 自己的播放通道，不占 iPad 空间。")
+                        .font(.footnote)
+                    HStack {
+                        Text("账号")
+                        Spacer()
+                        Text("UID \(String(C115.uid.prefix(8)))…").foregroundColor(.secondary)
+                    }
+                    Button(c115Testing ? "自检中…（最多 12 秒）" : "115 自检（拿清单第一部云盘片真取一次）") {
+                        guard !c115Testing else { return }
+                        c115Testing = true
+                        c115Msg = "正在取清单…"
+                        Task { @MainActor in
+                            guard let pc = firstCloudPickcode() else {
+                                c115Msg = "清单里还没有云盘片源（这一版清单的片子还是磁力那批）"
+                                c115Testing = false
+                                return
+                            }
+                            let r = await C115.probe(pickcode: pc)
+                            c115Msg = r
+                            Diag.shared.add("115 自检 · \(r)")
+                            c115Testing = false
+                        }
+                    }
+                    if !c115Msg.isEmpty {
+                        Text(c115Msg).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                }
+                Section("115 云盘画质") {
+                    Toggle("走 4K 档（默认关：1080P）", isOn: $cloud4K)
+                        .onChange(of: cloud4K) { v in
+                            Prefs.cloud4K = v
+                            PlaylistRelay.shared.flushPlaylistCache()
+                            c115Msg = v
+                                ? "已切到 4K：单条流要 8~10Mbps，网速不够会缓冲。重新点开该片生效。"
+                                : "已切到 1080P：3Mbps，网速压力小。重新点开该片生效。"
+                        }
+                    Text(cloud4K
+                         ? "现在拉 3840×2160 那档（约 7.5Mbps）。片源本来就只有 4K 的，照样给 4K。"
+                         : "现在拉 1920×1080 那档（约 3Mbps），4K 档直接不给内核，它没得挑。想要 4K 就把上面这个打开。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    HStack {
+                        Text("点开时取的档位")
+                        Spacer()
+                        Text(cloud4K ? "3840×2160 · 4K" : "1920×1080 · 1080P").foregroundColor(.secondary)
+                    }
+                }
+                Section("清单") {
+                    HStack {
+                        Text("当前清单版本")
+                        Spacer()
+                        Text("v\(store.playlist.version)").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("分组 / 台数")
+                        Spacer()
+                        Text("\(store.groups.count) / \(store.channels.count)").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("包里自带版本")
+                        Spacer()
+                        Text("v\(store.builtinVersion)").foregroundColor(.secondary)
+                    }
+                    if !SourceRepo.lastBuiltinStatus.isEmpty {
+                        Text("包里清单：\(SourceRepo.lastBuiltinStatus)")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("这份清单来自")
+                        Spacer()
+                        Text(store.playlistIsRemote ? "线上" : "包里自带").foregroundColor(.secondary)
+                    }
+                    if !SourceRepo.lastRemoteStatus.isEmpty {
+                        Text("上次联网结果：\(SourceRepo.lastRemoteStatus)")
+                            .font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    if !remoteMsg.isEmpty {
+                        Text(remoteMsg).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    Button("检查并更新清单") {
+                        Task { @MainActor in
+                            remoteMsg = "正在检查…"
+                            remoteMsg = await store.syncPlaylist(force: true)
+                        }
+                    }
+                }
+
+                Section("订阅节点（把你机场的全部节点加进来）") {
+                    Text("粘机场订阅链接（或直接粘 ss:// 列表）。导进来的节点跟内置这 \(SsPool.builtin.count) 个一起体检、一起走隧道，节点变了再导一次就行，不用重装。只收 Shadowsocks + chacha20-ietf-poly1305，其它协议隧道连不上，会如实跳过去。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    TextField("https://…/sub?token=…", text: $subText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 12))
+                    Button(subRunning ? "导入中…" : "导入订阅") {
+                        subRunning = true
+                        subMsg = ""
+                        SubImport.pull(subText) { msg in
+                            subMsg = msg
+                            subRunning = false
+                        }
+                    }
+                    .disabled(subRunning)
+                    HStack {
+                        Text("已导入")
+                        Spacer()
+                        Text("\(SubImport.items.count) 个").foregroundColor(.secondary)
+                    }
+                    if !subMsg.isEmpty {
+                        Text(subMsg).font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                    if !SubImport.items.isEmpty {
+                        Button("清空导入的节点") {
+                            SubImport.clear()
+                            subMsg = "已清空，回到内置 \(SsPool.builtin.count) 个"
+                        }
+                        .foregroundColor(.red)
+                    }
+                }
+
+                Section("节点体检 / 节点自检（按区测全部节点）") {
+                    Text("清单里每个区挑最多 3 台代表台，同一台源上的「直连」和「这 \(SsPool.nodes.count) 个节点」逐条串行各打一遍，一路跟到真分片（302 → m3u8 → 分片），看谁真拿到数据——不看延迟。每个区各自比出「直连还是走哪个节点」，测完自动落地（切台立刻生效）。体检时别同时开着台播，带宽被分走数字会偏低。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button(nb.running ? "体检中…（可关掉这页，跑完回来还在）" : "开始体检（全部区 × 直连 + \(SsPool.nodes.count) 个节点，约 5~10 分钟）") {
+                        nb.start(playlist: store.playlist)
+                    }
+                    .disabled(nb.running)
+                    if !nb.progress.isEmpty {
+                        Text(nb.progress).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    if !nb.report.isEmpty {
+                        Button("复制体检报告") {
+                            UIPasteboard.general.string = nb.report
+                        }
+                        Text(nb.report)
+                            .font(.system(size: 9, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+
+                Section("列表") {
+                    Toggle("显示暂无源的台", isOn: $showEmpty)
+                        .onChange(of: showEmpty) { v in
+                            Prefs.showEmptyChannels = v
+                            store.listRev += 1
+                        }
+                    if !showEmpty {
+                        HStack {
+                            Text("当前区已隐藏")
+                            Spacer()
+                            Text("\(store.hiddenEmptyCount) 台").foregroundColor(.secondary)
+                        }
+                    }
+                    Text("这些台是付费 OTT / 运营商付费包的内容，公开源里没有地址。关着的时候列表里不会出现，点到的每个台都能播。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Section("播放") {
+                    Toggle("切台自动跳到最优源", isOn: $autoBest)
+                        .onChange(of: autoBest) { v in Prefs.autoBest = v }
+                    Text("开着的时候，点开一个台会先量一下这台前几条线路的真实速度，直接从最快那条起播（最多多等 0.6 秒）。关掉就严格按清单顺序播第一条。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+
+                Section("成人区密码") {
+                    TextField("留空 = 不设密码，直接进", text: $pass)
+                        .keyboardType(.numberPad)
+                    Button("保存密码") {
+                        Prefs.adultPass = pass.trimmingCharacters(in: .whitespaces)
+                        store.adultUnlocked = Prefs.adultPass.isEmpty
+                    }
+                }
+
+                Section("源记忆（点开即用）") {
+                    HStack {
+                        Text("本机验证能播")
+                        Spacer()
+                        Text("\(fastOK) 台").foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("标记不通")
+                        Spacer()
+                        Text("\(fastBad) 条").foregroundColor(.secondary)
+                    }
+                    Text("真出过画面的台会记 20 分钟，重开 App、从收藏进、左右换台都直接用这条；不通的 25 分钟自动过期，源恢复就能再看。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button("清空源记忆") {
+                        Fast.shared.wipe()
+                        refreshFast()
+                    }
+                }
+
+                Section("严格自检（每个区的根因）") {
+                    Text("把每个区每台台的首源都真测一遍（跟随 302、清单相对地址按最终地址补全、分片真去拉），最后按区列出「为什么不能看」。测完把报告整段复制发我，不用你再描述现象。")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    Button(sc.running ? "自检中…（可关掉这页，跑完回来还在）" : "开始全区自检") {
+                        sc.start(store: store)
+                    }
+                    .disabled(sc.running)
+                    if !sc.progress.isEmpty {
+                        Text(sc.progress).font(.system(size: 12)).foregroundColor(.secondary)
+                    }
+                    if !sc.preview.isEmpty {
+                        // 137：复制这条路原来有三个坑 ——
+                        // ① 点完没有任何反馈，用户不知道到底复制上没有；
+                        // ② 报告是一百多 KB 的长文本，粘到微信/记事本里容易卡死；
+                        // ③ 想整份发出来只能复制，没有别的出口。
+                        // 现在：按钮立刻变「已复制 ✓」，同时给一份 txt 文件可以直接分享。
+                        HStack(spacing: 12) {
+                            Button(copiedReport ? "已复制 ✓（\(sc.report.count) 字）" : "复制自检报告") {
+                                UIPasteboard.general.string = sc.report
+                                copiedReport = true
+                            }
+                            if let u = sc.savedURL {
+                                ShareLink(item: u) {
+                                    Label("分享报告文件", systemImage: "square.and.arrow.up")
+                                }
+                            }
+                        }
+                        if !sc.savedPath.isEmpty {
+                            Text("完整报告已存成文件：\(sc.savedPath)")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            Text("在「文件」App → 我的 iPad → ZakaTV 里找，可以直接发给我；报告太长粘不动就用这个。")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                        }
+                        Text(sc.preview)
+                            .font(.system(size: 9, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                }
+
+                Section("播放自检") {
+                    Text(diag)
+                        .font(.system(size: 10, design: .monospaced))
+                        .textSelection(.enabled)
+                    Button(copied ? "已复制" : "复制自检日志") {
+                        UIPasteboard.general.string = diag
+                        copied = true
+                    }
+                    Button("清空日志") {
+                        Diag.shared.clear()
+                        diag = Diag.shared.dump()
+                    }
+                    Button("刷新") { diag = Diag.shared.dump() }
+                }
+
+                Section("关于") {
+                    HStack {
+                        Text("版本")
+                        Spacer()
+                        Text(Diag.shared.versionLine.replacingOccurrences(of: "ZakaTV ", with: "")).foregroundColor(.secondary)
+                    }
+                    Text("内核：libmpv（MPVKit）· 渲染：Metal / MoltenVK · 解码：VideoToolbox")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .navigationTitle("设置")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .onAppear {
+                diag = Diag.shared.dump()
+                refreshFast()
+            }
+        }
+    }
+    @MainActor
+    private func refreshFast() {
+        let f = Fast.shared.counts
+        fastOK = f.ok
+        fastBad = f.bad
+    }
+}
+
+struct PasswordSheet: View {
+    let groupName: String
+    @Binding var wrong: Bool
+    let onOK: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("进入\(groupName)").font(.system(size: 18, weight: .semibold))
+            SecureField("密码", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(.numberPad)
+                .frame(width: 220)
+            if wrong {
+                Text("密码不对").font(.system(size: 12)).foregroundColor(.red)
+            }
+            HStack(spacing: 12) {
+                Button("取消") { dismiss() }
+                Button("进入") { onOK(text) }
+                    .disabled(text.isEmpty)
+            }
+        }
+        .padding(28)
+    }
+}
+
+// MARK: - 自检（主界面就能开到）
+
+extension Notification.Name {
+    static let zakaShowDiag = Notification.Name("zaka.showDiag")
+}
+
+/// 磁力片播不出来时，第一件事就是看「到底卡在哪」。
+/// 以前这个入口只在设置第二屏，用户找不到就等于没有 —— 直接放到播放区右上角。
+struct SelfCheckSheet: View {
+    @ObservedObject var store: LiveStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var out: [String] = []
+    @State private var busy = false
+    @State private var copied = false
+    @State private var log = ""
+    @State private var stat = ""
+    @State private var free = ""
+    @State private var used = ""
+    @State private var report: [String] = []
+
+    private func firstMagnetHash() -> String? {
+        for g in store.playlist.groups {
+            for c in g.channels {
+                for s in c.sources {
+                    guard let u = s.url, u.hasPrefix("vmg:") else { continue }
+                    let h = String(u.dropFirst(4)).trimmingCharacters(in: .whitespaces)
+                    if h.count == 40 { return h }
+                }
+            }
+        }
+        return nil
+    }
+
+    private func refresh() {
+        stat = MagnetEngine.shared.engineStat()
+        free = MagnetEngine.shared.diskFreeText()
+        used = MagnetEngine.shared.cacheUsed()
+        report = MagnetEngine.shared.storageReport()
+        log = Diag.shared.dump()
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 10) {
+                Group {
+                    Text(Diag.shared.versionLine)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("磁力引擎：\(stat.isEmpty ? "…" : stat)")
+                        .font(.system(size: 11, design: .monospaced))
+                    Text("磁力缓存占用：\(used.isEmpty ? "…" : used)  ·  只留正在看的这一部，停止/切台立刻清")
+                        .font(.system(size: 11, design: .monospaced))
+                    Text("缓存盘可用：\(free.isEmpty ? "…" : free)  ·  4K 一部约 7GB，空间不够会读不出字节")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                    ForEach(Array(report.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button(busy ? "自检中…" : "跑磁力自检") {
+                        guard !busy else { return }
+                        busy = true
+                        out = ["正在读取清单…"]
+                        Task { @MainActor in
+                            guard let ih = firstMagnetHash() else {
+                                out = ["清单里没找到磁力片"]
+                                busy = false
+                                return
+                            }
+                            out = ["开始自检 · \(ih.prefix(8))"]
+                            let lines = await MagnetEngine.shared.selfTest(ih, wait: 30)
+                            out = lines
+                            busy = false
+                            refresh()
+                        }
+                    }
+                    .disabled(busy)
+
+                    Button("刷新") { refresh() }
+                    Button(copied ? "已复制" : "复制") {
+                        UIPasteboard.general.string = (out.joined(separator: "\n") + "\n" + log)
+                        copied = true
+                    }
+                }
+                .font(.system(size: 13))
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if !out.isEmpty {
+                            Text(out.joined(separator: "\n"))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(.green)
+                                .textSelection(.enabled)
+                            Divider()
+                        }
+                        Text(log)
+                            .font(.system(size: 10, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(12)
+            .navigationTitle("自检")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .onAppear { refresh() }
+        }
+    }
+}

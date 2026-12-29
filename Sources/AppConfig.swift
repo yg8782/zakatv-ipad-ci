@@ -114,9 +114,25 @@ enum AppConfig {
         d.set(true, forKey: key)
     }
 
+    /// 一次性迁移（1.10.89/140）：139 把「MissAV 走网页内嵌」写进了本机偏好。
+    ///
+    /// 那次选择是**在误判下做出来的**：139 的网页层把所有导航失败（连自己取消的 -999）
+    /// 都当「域名打不开」——真机日志 14:56:50.939 点开、**14 毫秒后**就自动换域名，
+    /// 页面根本没机会出来，用户只能反复切来试。140 修了那个判断，
+    /// 同时把默认改回原生（设备直连实测拿到 200 · 58695 字节 · #EXTM3U）。
+    /// 所以把 139 留下的 `mav.web` 清一次让新默认生效；之后用户自己再切，就完全照用户的。
+    static func migrateMavWebIfNeeded() {
+        let key = "zaka.migrated.mavweb.v140"
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: key) else { return }
+        d.removeObject(forKey: "mav.web")
+        d.set(true, forKey: key)
+    }
+
     /// 落盘：这些表改了要重启才生效太难受，存一份，下次启动先按上次的来。
     static func loadPersisted() {
         migrateBenchStateIfNeeded()
+        migrateMavWebIfNeeded()
         if let a = UserDefaults.standard.stringArray(forKey: twKey), !a.isEmpty {
             taiwanHosts.formUnion(a.map { $0.lowercased() })
         }

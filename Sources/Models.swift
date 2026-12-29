@@ -548,15 +548,20 @@ enum Prefs {
         set { d.set(newValue, forKey: "c115.4k") }
     }
 
-    /// **MissAV 区走「网页内嵌播放」（1.10.88 / 139）。默认开。**
+    /// **MissAV 区默认走原生播放（1.10.89 / 140 改）。**
     ///
-    /// 这个区的片源 CDN（c.surrit.com）按出口 IP 段拦，机房/家宽/专线全 403（131 实测），
-    /// 原生 AVPlayer 那条路只能借中继，中继出口在人家的黑名单上 —— 整区会一律播不了。
-    /// 打开这个开关，点开就开一个真 WebKit 把片源页跑起来，让页面自己的播放器去要清单和分片，
-    /// 请求走设备的 IP 和指纹，站方就不拦。
-    /// 关掉 = 回到原来的原生播放（中继换出口那套）。
+    /// 139 的默认是「一进 MissAV 就开网页」，前提是「设备直连 c.surrit.com 也会被 CF 按出口拦」。
+    /// **这个前提被真机日志推翻了**：
+    /// ```
+    /// 14:56:22  MissAV 片源预检通过 · c.surrit.com · 直连 · HTTP 200 · 58695 字节 · 含 #EXTM3U
+    /// ```
+    /// 设备直连拿到的是**真清单**，不是拦截页。131 那轮「机房/家宽/专线全 403」是沙箱侧测的，
+    /// 不能套到用户这台 iPad 的家宽出口上。
+    ///
+    /// 所以：默认走原生（直连优先、不通自动走中继/换节点），网页内嵌播放**保留**成控制条上那颗地球上按钮，
+    /// 哪天真遇上按 IP 拦的线路，用户一按就切过去，不用等我发新版。
     static var mavWeb: Bool {
-        get { d.object(forKey: "mav.web") == nil ? true : d.bool(forKey: "mav.web") }
+        get { d.object(forKey: "mav.web") == nil ? false : d.bool(forKey: "mav.web") }
         set { d.set(newValue, forKey: "mav.web") }
     }
 }
