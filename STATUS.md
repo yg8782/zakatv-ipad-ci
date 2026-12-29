@@ -1678,3 +1678,15 @@ WKWebView 在真机上能不能把 missav 页起播。四条日志对照写在�
 **没验的**
 - 台标与封面在真机上的实际观感（模拟器渲不出 iPad 行的实际行高）。
 - MissAV 直连能否出画面（出口限制，见上）。
+
+## 1.10.95 (146) — MissAV 一条链路的三个身份问题
+- 根因（144 真机日志 16:42:45 实据）：同一分钟、同一台机器、同一个 uuid，
+  预检（带 `Range: bytes=0-4095`）拿到 200 · 58695 字节 · 含 #EXTM3U；
+  中继取清单（不带 Range）拿到 200 · 378068 字节 · 无 #EXTM3U（CF 拦截页）。差别只有这一个头。
+- 差价二：`AppConfig.missavUA` 是 Mac Chrome UA，`MavResolve.ua` 是 iPad Safari UA，
+  CF 的 cf_clearance 按 UA + 出口 IP 绑定 → 网页内核跑出来的凭据拿去配另一个 UA 是废票。现在统一成一份。
+- 差价三：`probeKind` 自己拼头（没有 Cookie），和中继 `PlaylistRelay.decorate` 两套身份 → 判断分裂。现在都走 decorate。
+- 补：`fetchMissav` 取清单失败后补一次 `Range: bytes=0-262143` 重试。
+- 补：`mavCookie` 为空时 `scanMissavNodes` 直接早退（换节点也是同一张拦截页，还清掉钉住节点打断正在连的那条）。
+- 补：快速路（只取页面 HTML）拿到地址后，后台补跑一次真浏览器收凭据。
+- 未验证：c.surrit.com 按出口 IP 拦，本机出口一律 403，这三条只能真机验。
