@@ -90,6 +90,13 @@ jobs:
           echo "清单: $(wc -c < Resources/sources.json) 字节"
           python3 scripts/check_playlist.py Resources/sources.json
 
+      - name: 系列归属自检（150）
+        run: |
+          # 用户：「Wifey 这个区里有的片就不是这个系列的，难道你加资源时没有和官网的片名对应自检吗？」
+          # 确实没有 —— WIFEY 里混进过 8 部 WifeysWorld（另一个站，抓取时 wifey 关键词撞了）。
+          # 这里逐个 vmg_b_* 区校验「片名首词 vs 区名」，有混入就构建失败，不再发出去。
+          python3 tools/series_audit.py --strict
+
       - name: 台标文件名对齐清单（137）
         run: |
           set -e
