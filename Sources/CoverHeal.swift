@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import WebKit
+import Combine
 
 extension Notification.Name {
     /// 封面自愈成功一张（视图收到后重读本机图）。object 是片 id。
