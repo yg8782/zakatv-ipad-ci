@@ -174,7 +174,13 @@ final class LiveStore: ObservableObject {
         builtinVersion = builtin.version
         playlistIsRemote = (cached != nil)
         playlist = cached ?? builtin
-        groupId = Prefs.lastGroup
+        // 145：启动一律回首页 —— 一个区都不替用户预先选中。
+        //
+        // 以前这里是 `groupId = Prefs.lastGroup`，而 lastGroup 的默认值是 "taiwan"：
+        // 第一次装完一打开，左栏「台湾频道」自动高亮、频道列哗啦摊开一片台，
+        // 用户一下都没点就看到这堆东西（144 的真机截图就是它）。
+        // 上次在哪个区不再自动进，只做成首页那颗「继续上次」按钮，想接着看再点。
+        groupId = Self.homeGroupId
         favorites = Prefs.favorites
         let f = Fast.shared.counts
         Diag.shared.add("清单 v\(playlist.version) · \(playlist.groups.count) 个分组 · \(channels.count) 个台")
@@ -235,6 +241,22 @@ final class LiveStore: ObservableObject {
 
     /// 大区聚合视图的假分组 id
     static let sectionGroupId = "__section"
+
+    /// **首页（145）**：没选任何分区的那一屏。
+    /// 一开 App 就停在这儿，左栏没有任何行被高亮，频道列也不摊开任何台
+    /// —— 以前默认值是 "taiwan"，等于替用户点了台湾频道。
+    static let homeGroupId = ""
+
+    /// 现在是不是停在首页（没选分区）
+    var atHome: Bool { groupId == Self.homeGroupId }
+
+    /// 回首页：清掉分区、大区、搜索词，排序复位。
+    func goHome() {
+        groupId = Self.homeGroupId
+        sectionScope = nil
+        search = ""
+        channelSort = .recent
+    }
 
     /// 切到「整个大区」：把该大区下所有分区的片子合成一页。
     /// 搜索框的输入保留（用户就是带着关键词进来的）。

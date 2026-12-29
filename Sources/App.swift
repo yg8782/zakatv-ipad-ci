@@ -361,6 +361,26 @@ struct Sidebar: View {
 
             ScrollView {
                 VStack(spacing: 3) {
+                    // **首页（145）**：一开 App 就停在这儿，手点也能回来。
+                    // 以前启动直接落进上次那个区（首次默认「台湾频道」），
+                    // 用户没点就看到满屏台 —— 现在这一行是唯一能回干净的入口。
+                    Button {
+                        store.goHome()
+                    } label: {
+                        HStack(spacing: 9) {
+                            Text("🏠").font(.system(size: 15))
+                            Text("首页").font(.system(size: 15, weight: store.atHome ? .bold : .regular))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(store.atHome ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+                        .cornerRadius(8)
+                        .foregroundColor(store.atHome ? .white : .init(white: 0.82))
+                    }
+                    .buttonStyle(.plain)
+
                     ForEach(plainGroups) { g in
                         groupRow(g)
                     }
@@ -444,76 +464,164 @@ struct ChannelList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(.gray)
-                TextField(store.groupId == LiveStore.sectionGroupId
-                          ? "搜整个\(store.sectionScope ?? "大区") · 片名 / 番号"
-                          : "搜索台名", text: $store.search)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 15))
-                    .autocorrectionDisabled(true)
-                if !store.search.isEmpty {
-                    Button { store.search = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundColor(.gray)
+            if store.atHome {
+                // **145：首页。** 一开 App 停在这儿 —— 不替用户选任何分区，
+                // 也不摊开任何台。以前首次启动默认进「台湾频道」，用户一句话：
+                // 「台湾频道我也没点啊这些台怎么出来了」。
+                HomeLanding(store: store)
+            } else {
+                searchBar
+
+                // 女优专区头图（132）：官网竖版海报 + 官网名字，按官网比例，一眼认出是谁。
+                if let g = store.currentGroup, let poster = g.image {
+                    ActorPosterHeader(raw: poster, name: g.name, count: g.channels.count)
+                }
+
+                // **点播片区顶上一排排序（1.10.64 / 115）**：最近更新 / 发行日期 / 名称。
+                // 纯本地重排，点一下立刻换序，不联网、不转圈。
+                if store.isPosterZone {
+                    SortBar(store: store)
+                }
+
+                channelScroll
+            }
+        }
+        .background(Color(red: 0.10, green: 0.10, blue: 0.12))
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundColor(.gray)
+            TextField(store.groupId == LiveStore.sectionGroupId
+                      ? "搜整个\(store.sectionScope ?? "大区") · 片名 / 番号"
+                      : "搜索台名", text: $store.search)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15))
+                .autocorrectionDisabled(true)
+            if !store.search.isEmpty {
+                Button { store.search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.gray)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(white: 0.14))
+        .cornerRadius(8)
+        .padding(10)
+    }
+
+    private var channelScroll: some View {
+        ScrollView {
+            if store.isPosterZone {
+                PosterWall(store: store)
+            } else {
+                LazyVStack(spacing: 2) {
+                    ForEach(store.visibleChannels) { ch in
+                        ChannelRow(
+                            channel: ch,
+                            active: store.current?.id == ch.id,
+                            fav: store.favorites.contains(ch.id),
+                            onTap: { store.play(ch) },
+                            onFav: { store.toggleFav(ch) }
+                        )
+                        // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
+                        // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
+                        // 现在每行露出来就把这部排进预热队列（队列自己限流、已在池里的直接跳过），
+                        // 手指停在哪儿，那一屏就是热的。
+                        .onAppear { store.sawRow(ch) }
+                    }
+                    if store.visibleChannels.isEmpty {
+                        Text(store.groupId == "__fav"
+                             ? "还没有收藏的台"
+                             : (store.hiddenEmptyCount > 0
+                                ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
+                                : "这个分组是空的"))
+                            .multilineTextAlignment(.center)
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                            .padding(.horizontal, 20)
+                            .padding(.top, 30)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.bottom, 16)
+            }
+        }
+    }
+}
+
+// MARK: - 首页（145）
+
+/// 一开 App 就停在这一屏：不选任何分区、不摊开任何台。
+///
+/// 以前 `Prefs.lastGroup` 默认 "taiwan"，`LiveStore.init` 又直接拿它当当前分组，
+/// 于是**装完第一次打开就是「台湾频道」高亮 + 满屏台**，用户一下都没点。
+/// 现在启动一律走这里；上次在哪个区只做成一颗按钮，想接着看再点。
+struct HomeLanding: View {
+    @ObservedObject var store: LiveStore
+
+    /// 上次待过的区（只有真的点进去过才有记录）
+    private var lastGroup: GroupDTO? {
+        let id = Prefs.lastGroup
+        guard !id.isEmpty, id != LiveStore.sectionGroupId, id != LiveStore.homeGroupId,
+              let g = store.groups.first(where: { $0.id == id }) else { return nil }
+        return g
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
+            Image(systemName: "square.grid.2x2")
+                .font(.system(size: 30, weight: .light))
+                .foregroundColor(Color(white: 0.55))
+            Text("从左栏挑一个分区")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Color(white: 0.8))
+                .padding(.top, 10)
+            Text("清单 v\(store.playlist.version) · \(store.groups.count) 个区 · \(store.channels.count) 个台")
+                .font(.system(size: 10))
+                .foregroundColor(Color(white: 0.44))
+                .padding(.top, 4)
+
+            VStack(spacing: 8) {
+                if let g = lastGroup {
+                    Button {
+                        store.selectGroup(g.id)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("继续上次").font(.system(size: 13, weight: .semibold))
+                            Text(g.name).font(.system(size: 12)).foregroundColor(Color(white: 0.8))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(white: 0.18))
+                        .foregroundColor(.white)
+                        .cornerRadius(9)
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !store.favorites.isEmpty {
+                    Button {
+                        store.selectGroup("__fav")
+                    } label: {
+                        Text("我的收藏 · \(store.favorites.count)")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Color(white: 0.18))
+                            .foregroundColor(.white)
+                            .cornerRadius(9)
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(Color(white: 0.14))
-            .cornerRadius(8)
-            .padding(10)
-
-            // 女优专区头图（132）：官网竖版海报 + 官网名字，按官网比例，一眼认出是谁。
-            if let g = store.currentGroup, let poster = g.image {
-                ActorPosterHeader(raw: poster, name: g.name, count: g.channels.count)
-            }
-
-            // **点播片区顶上一排排序（1.10.64 / 115）**：最近更新 / 发行日期 / 名称。
-            // 纯本地重排，点一下立刻换序，不联网、不转圈。
-            if store.isPosterZone {
-                SortBar(store: store)
-            }
-
-            ScrollView {
-                if store.isPosterZone {
-                    PosterWall(store: store)
-                } else {
-                    LazyVStack(spacing: 2) {
-                        ForEach(store.visibleChannels) { ch in
-                            ChannelRow(
-                                channel: ch,
-                                active: store.current?.id == ch.id,
-                                fav: store.favorites.contains(ch.id),
-                                onTap: { store.play(ch) },
-                                onFav: { store.toggleFav(ch) }
-                            )
-                            // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
-                            // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
-                            // 现在每行露出来就把这部排进预热队列（队列自己限流、已在池里的直接跳过），
-                            // 手指停在哪儿，那一屏就是热的。
-                            .onAppear { store.sawRow(ch) }
-                        }
-                        if store.visibleChannels.isEmpty {
-                            Text(store.groupId == "__fav"
-                                 ? "还没有收藏的台"
-                                 : (store.hiddenEmptyCount > 0
-                                    ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
-                                    : "这个分组是空的"))
-                                .multilineTextAlignment(.center)
-                                .font(.system(size: 12))
-                                .foregroundColor(.gray)
-                                .padding(.horizontal, 20)
-                                .padding(.top, 30)
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 16)
-                }
-            }
+            .padding(.horizontal, 14)
+            .padding(.top, 18)
+            Spacer(minLength: 0)
         }
-        .background(Color(red: 0.10, green: 0.10, blue: 0.12))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

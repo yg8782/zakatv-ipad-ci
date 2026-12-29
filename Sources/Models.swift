@@ -451,8 +451,12 @@ enum Prefs {
         set { d.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "vmg.play.service") }
     }
 
+    /// 上次待过的分区（145：默认空 —— 没真点进去过就没有记录）。
+    /// 以前默认值是 "taiwan"，`LiveStore.init` 又拿它当当前分组，
+    /// 装完第一次打开就自动选中「台湾频道」、摊开一片台，用户一句话：
+    /// 「台湾频道我也没点啊这些台怎么出来了」。现在只当首页那颗「继续上次」用。
     static var lastGroup: String {
-        get { d.string(forKey: "last.group") ?? "taiwan" }
+        get { d.string(forKey: "last.group") ?? "" }
         set { d.set(newValue, forKey: "last.group") }
     }
 
