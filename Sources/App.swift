@@ -1972,8 +1972,9 @@ struct PlayerPane: View {
             // 点开台 → 收列表、进全屏
             if showLists { withAnimation(.easeInOut(duration: 0.18)) { showLists = false } }
             // 只认这个台自己设过的铺法；没设过一律「还原比例」。
-            // **151：这里原来是 `?? Prefs.fitMode`（旧全局值）—— 就是「所有区所有台
-            // 有的打开就被裁/被拉扁」的根。全局键已经不用了，见 Prefs.legacyFramingKeys。**
+            // **151：这里原来还会退到一个旧全局铺法键（铺满/拉伸会留在里面）——
+            // 就是「所有区所有台有的打开就被裁/被拉扁」的根。现在那个键已经不读了，
+            // 启动时还会被清掉，见 Prefs.legacyFramingKeys。**
             fitMode = Prefs.fitFor(cur.id) ?? .fit
             fillTip = nil
             engine.setFitMode(fitMode)
