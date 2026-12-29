@@ -2261,8 +2261,8 @@ final class PlaylistRelay {
         // 所以只试 2 个、每个 4 秒（原来 3 个 × 6 秒，实测一步就要 13 秒）。
         // 拦截（403/404 拦截页）= 出口被挑，那才值得多试几个家宽。
         let networkDown = why.contains("连不上") || why.contains("超时")
-        let budget: [String] = networkDown ? Array((home + rest).prefix(2)) : Array((home + rest).prefix(3))
-        let picks = budget
+        // 注意：picks 的元素是节点对象（有 .label），别写类型标注成 [String]
+        let picks = networkDown ? Array((home + rest).prefix(2)) : Array((home + rest).prefix(3))
         let perTry: Double = networkDown ? 4.0 : 6.0
         Diag.shared.addThrottled("MissAV 片源被挡（\(why)）→ 换节点试 \(picks.count) 个（家宽 \(home.count) 个先用）· \(host)",
                                  key: "mav.scan.start.\(host)", seconds: 300)

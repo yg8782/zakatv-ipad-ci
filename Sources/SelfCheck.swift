@@ -462,7 +462,9 @@ enum SelfCheck {
             if badLines == 0 { out.append("  （这个区全部通）") }
             if rs.count - badLines > 0 {
                 let okHosts2 = Set(rs.filter { $0.verdict.isOK }.map { $0.host })
-                out.append("  通的 \(rs.count - badLines) 台，走：\(okHosts2.sorted().prefix(6).joined(separator: "、"))\(okHosts2.count > 6 ? " 等 \(okHosts2.count) 台主机" : "")")
+                let shown = okHosts2.sorted().prefix(6).joined(separator: "、")
+                let more = okHosts2.count > 6 ? " 等 \(okHosts2.count) 台主机" : ""
+                out.append("  通的 \(rs.count - badLines) 台，走：" + shown + more)
             }
             out.append("")
         }
@@ -538,8 +540,8 @@ final class SelfCheckModel: ObservableObject {
             // 5570 台逐台一行的报告近 1MB，SwiftUI 排版时内存顶爆 → 自检跑完就闪退。
             // 现在完整版只落盘 + 供复制，界面只看前 8000 字。
             self.report = text
-            self.preview = SelfCheckModel.preview(text)
-            self.savedPath = SelfCheckModel.save(text)
+            self.preview = SelfCheckModel.previewText(text)
+            self.savedPath = SelfCheckModel.saveReport(text)
             self.progress = "测完了 · 点「复制自检报告」整段发我"
                 + (self.savedPath.isEmpty ? "" : "（也已存到「文件」里的 ZakaTV 目录）")
             self.running = false
@@ -548,13 +550,13 @@ final class SelfCheckModel: ObservableObject {
     }
 
     /// 界面显示用：截断，绝不让 Text 去排几十万字。
-    static func preview(_ s: String, limit: Int = 8000) -> String {
+    static func previewText(_ s: String, limit: Int = 8000) -> String {
         guard s.count > limit else { return s }
         return String(s.prefix(limit)) + "\n……（共 \(s.count) 字，完整版点上面「复制自检报告」）"
     }
 
     /// 完整报告存一份到 Documents，方便直接找出来发。
-    static func save(_ s: String) -> String {
+    static func saveReport(_ s: String) -> String {
         let fm = FileManager.default
         guard let dir = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return "" }
         let f = DateFormatter()
