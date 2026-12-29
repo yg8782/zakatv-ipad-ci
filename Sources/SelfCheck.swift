@@ -518,6 +518,8 @@ final class SelfCheckModel: ObservableObject {
     /// 界面上真正显示的那一份（截断到 8000 字）
     @Published var preview = ""
     @Published var savedPath = ""
+    /// 报告文件的 URL（137）：给 ShareLink 用，长文本复制不动时直接发文件
+    @Published var savedURL: URL?
 
     private init() {}
 
@@ -542,6 +544,7 @@ final class SelfCheckModel: ObservableObject {
             self.report = text
             self.preview = SelfCheckModel.previewText(text)
             self.savedPath = SelfCheckModel.saveReport(text)
+            self.savedURL = SelfCheckModel.lastSavedURL
             self.progress = "测完了 · 点「复制自检报告」整段发我"
                 + (self.savedPath.isEmpty ? "" : "（也已存到「文件」里的 ZakaTV 目录）")
             self.running = false
@@ -555,8 +558,12 @@ final class SelfCheckModel: ObservableObject {
         return String(s.prefix(limit)) + "\n……（共 \(s.count) 字，完整版点上面「复制自检报告」）"
     }
 
+    /// 上一次落盘的报告文件（137：分享用）
+    private(set) static var lastSavedURL: URL?
+
     /// 完整报告存一份到 Documents，方便直接找出来发。
     static func saveReport(_ s: String) -> String {
+        lastSavedURL = nil
         let fm = FileManager.default
         guard let dir = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return "" }
         let f = DateFormatter()
@@ -565,6 +572,7 @@ final class SelfCheckModel: ObservableObject {
         let url = dir.appendingPathComponent(name)
         do {
             try s.write(to: url, atomically: true, encoding: .utf8)
+            lastSavedURL = url
             return name
         } catch {
             Diag.shared.add("自检报告落盘失败：\(error.localizedDescription)")

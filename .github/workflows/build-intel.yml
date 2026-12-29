@@ -9,6 +9,7 @@ on:
     branches: [ main ]
     paths:
       - 'Sources/**'
+      - 'Resources/**'
       - 'project.yml'
       - '.github/workflows/build-intel.yml'
 
@@ -88,6 +89,12 @@ jobs:
           curl -fsSL -o Resources/app-config.json https://zakatv-src.web.zaka.live/app-config.json || true
           echo "清单: $(wc -c < Resources/sources.json) 字节"
           python3 scripts/check_playlist.py Resources/sources.json
+
+      - name: 台标文件名对齐清单（137）
+        run: |
+          set -e
+          python3 daily/align_tv_logos.py /tmp/src_remote.json
+          echo "logos_tv 文件数: $(ls Resources/logos_tv | wc -l | tr -d ' ')"
 
       - name: 生成 Xcode 工程
         run: |

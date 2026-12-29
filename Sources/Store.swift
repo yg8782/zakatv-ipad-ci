@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import Combine
 
 /// 点播片区的排序方式（1.10.64 / 115）
 ///
@@ -172,6 +173,19 @@ final class LiveStore: ObservableObject {
         let autoN = autoNew.values.reduce(0) { $0 + $1.count }
         if autoN > 0 { Diag.shared.add("本机新片更新：已并入 \(autoN) 部（115 各区）") }
 
+        // 137：本机新片的封面再判一遍活（DMM 对没图的番号一律回 NOW PRINTING 占位图）。
+        // 后台跑，判完把结果推回列表 —— 占位图换回片名卡。
+        coverSub = NotificationCenter.default
+            .publisher(for: .zakaCoversCleaned)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.autoNew = AutoUpdate.loadAll()
+                self.visCache = nil
+                self.listRev &+= 1
+            }
+        AutoUpdate.revalidateCovers()
+
         Task { @MainActor in
             AppConfig.refresh()
             _ = await syncPlaylist(force: true)
@@ -271,6 +285,9 @@ final class LiveStore: ObservableObject {
     /// 可见列表的缓存（132）。清单版本、分区、搜索词、排序、收藏任一变了就重算，
     /// 否则直接给上一份 —— 这个属性在 SwiftUI 里每次重绘都会被读，重算一次是几十毫秒。
     private var visCache: (key: String, list: [ChannelDTO])?
+
+    /// 封面判活完成的通知订阅（137）
+    private var coverSub: AnyCancellable?
 
     var visibleChannels: [ChannelDTO] {
         let key = "\(playlist.version)|\(groupId)|\(sectionScope ?? "")|\(favorites.count)"

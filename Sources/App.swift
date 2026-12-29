@@ -1775,6 +1775,8 @@ struct SettingsSheet: View {
     @State private var pass = Prefs.adultPass
     @State private var remoteMsg = ""
     @State private var copied = false
+    /// 137：自检报告复制后的即时反馈（原来点了按钮没有任何回应，用户以为「复制不了」）
+    @State private var copiedReport = false
     @State private var fastOK = 0
     @State private var fastBad = 0
     @State private var showEmpty = Prefs.showEmptyChannels
@@ -2069,8 +2071,29 @@ struct SettingsSheet: View {
                         Text(sc.progress).font(.system(size: 12)).foregroundColor(.secondary)
                     }
                     if !sc.preview.isEmpty {
-                        Button("复制自检报告") {
-                            UIPasteboard.general.string = sc.report
+                        // 137：复制这条路原来有三个坑 ——
+                        // ① 点完没有任何反馈，用户不知道到底复制上没有；
+                        // ② 报告是一百多 KB 的长文本，粘到微信/记事本里容易卡死；
+                        // ③ 想整份发出来只能复制，没有别的出口。
+                        // 现在：按钮立刻变「已复制 ✓」，同时给一份 txt 文件可以直接分享。
+                        HStack(spacing: 12) {
+                            Button(copiedReport ? "已复制 ✓（\(sc.report.count) 字）" : "复制自检报告") {
+                                UIPasteboard.general.string = sc.report
+                                copiedReport = true
+                            }
+                            if let u = sc.savedURL {
+                                ShareLink(item: u) {
+                                    Label("分享报告文件", systemImage: "square.and.arrow.up")
+                                }
+                            }
+                        }
+                        if !sc.savedPath.isEmpty {
+                            Text("完整报告已存成文件：\(sc.savedPath)")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            Text("在「文件」App → 我的 iPad → ZakaTV 里找，可以直接发给我；报告太长粘不动就用这个。")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
                         }
                         Text(sc.preview)
                             .font(.system(size: 9, design: .monospaced))
