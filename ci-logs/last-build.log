@@ -1,0 +1,230 @@
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/App.swift:1326:25: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+    var body: some View {
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:229:18: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.lock()
+                 ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:231:18: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.unlock()
+                 ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:254:22: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+                lock.lock()
+                     ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:258:22: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+                lock.unlock()
+                     ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:299:18: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.lock()
+                 ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:311:18: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.unlock()
+                 ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:113:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:115:18: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.unlock()
+                 ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:126:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:130:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:133:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:149:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:152:14: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.unlock()
+             ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:165:14: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock(); playableAt[gw] = Date(); lock.unlock()
+             ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift:165:52: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+        lock.lock(); playableAt[gw] = Date(); lock.unlock()
+                                                   ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/HeadProbe.swift:277:27: warning: immutable value 'b' was never used; consider replacing with '_' or removing it
+            for try await b in stream {
+                          ^
+                          _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:375:40: warning: capture of 'self' with non-sendable type 'MagnetEngine' in a '@Sendable' closure
+                cont.resume(returning: self.prepare(ih, wait: wait, user: true))
+                                       ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:6:13: note: class 'MagnetEngine' does not conform to the 'Sendable' protocol
+final class MagnetEngine {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:385:26: warning: capture of 'self' with non-sendable type 'MagnetEngine' in a '@Sendable' closure
+                let ok = self.prepare(ih, wait: wait)
+                         ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:6:13: note: class 'MagnetEngine' does not conform to the 'Sendable' protocol
+final class MagnetEngine {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:682:25: warning: capture of 's' with non-sendable type 'TorrentkitStream' in a '@Sendable' closure
+                let d = s.read(off, n: n) ?? Data()
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos/TorrentKit.framework/Headers/Torrentkit.objc.h:133:12: note: class 'TorrentkitStream' does not conform to the 'Sendable' protocol
+@interface TorrentkitStream : NSObject <goSeqRefInterface> {
+           ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift:2:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'TorrentKit'
+import TorrentKit
+^
+@preconcurrency 
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift:115:18: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
+                 ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift:115:63: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
+                                                              ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:535:21: warning: instance method 'wait' is unavailable from asynchronous contexts; Await a Task handle instead; this is an error in the Swift 6 language mode
+                sem.wait()
+                    ^
+Dispatch.DispatchSemaphore.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:543:16: warning: instance method 'wait' is unavailable from asynchronous contexts; Use a TaskGroup instead; this is an error in the Swift 6 language mode
+            g1.wait()
+               ^
+Dispatch.DispatchGroup.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:552:25: warning: instance method 'wait' is unavailable from asynchronous contexts; Await a Task handle instead; this is an error in the Swift 6 language mode
+                    sem.wait()
+                        ^
+Dispatch.DispatchSemaphore.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:561:16: warning: instance method 'wait' is unavailable from asynchronous contexts; Use a TaskGroup instead; this is an error in the Swift 6 language mode
+            g2.wait()
+               ^
+Dispatch.DispatchGroup.wait:2:13: note: 'wait()' declared here
+public func wait()}
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:612:24: warning: class method 'sleep' is unavailable from asynchronous contexts; Use Task.sleep(until:clock:) instead.; this is an error in the Swift 6 language mode
+                Thread.sleep(forTimeInterval: 1.2)   // 给上游/面板一口气：体检已经把这台主机打了几十次
+Foundation.Thread.sleep:2:17: note: 'sleep(forTimeInterval:)' declared here
+open class func sleep(forTimeInterval ti: TimeInterval)}
+                ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:779:21: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            me.lock.lock(); me.busy = false; me.lock.unlock()
+                    ^
+Foundation.NSLock.lock:2:11: note: 'lock()' declared here
+open func lock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:779:54: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+            me.lock.lock(); me.busy = false; me.lock.unlock()
+                                                     ^
+Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
+open func unlock()}
+          ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:516:17: warning: variable 'jobs' was never mutated; consider changing to 'let' constant
+            var jobs: [[Box]] = regions.map { r in
+            ~~~ ^
+            let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:527:21: warning: capture of 'me' with non-sendable type 'NodeBenchModel' in a '@Sendable' closure
+                    me.progress = "已测 \(d)/\(totalJobs) 台 · 刚完成 \(label)"
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:35:13: note: class 'NodeBenchModel' does not conform to the 'Sendable' protocol
+final class NodeBenchModel: ObservableObject {
+            ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:538:34: warning: capture of 'box' with non-sendable type 'NodeBenchModel.Box' in a '@Sendable' closure
+                    Self.runHead(box, nodes: nodes)
+                                 ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:115:25: note: class 'Box' does not conform to the 'Sendable' protocol
+    private final class Box {
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:555:38: warning: capture of 'box' with non-sendable type 'NodeBenchModel.Box' in a '@Sendable' closure
+                        Self.runRest(box, nodes: pool)
+                                     ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift:115:25: note: class 'Box' does not conform to the 'Sendable' protocol
+    private final class Box {
+                        ^
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift:1444:13: warning: variable 'cArgs' was never mutated; consider changing to 'let' constant
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift:1469:13: warning: variable 'cArgs' was never mutated; consider changing to 'let' constant
+        var cArgs: [UnsafePointer<CChar>?] = list.map { item in
+        ~~~ ^
+        let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:1798:21: warning: variable 'head' was never mutated; consider changing to 'let' constant
+                var head = st.seek(got.1)
+                ~~~ ^
+                let
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:3691:13: warning: initialization of immutable value 'srcKept' was never used; consider replacing with assignment to '_' or removing it
+        let srcKept = max(segs.count, 1)
+        ~~~~^~~~~~~
+        _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SelfCheck.swift:281:27: warning: immutable value 'su' was never used; consider replacing with '_' or removing it
+                      let su = URL(string: segs) else {
+                      ~~~~^~
+                      _
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift:2221:13: warning: variable 'plain' was never mutated; consider changing to 'let' constant
+        var plain = ranked
+        ~~~ ^
+        let
+Failed frontend command:
+/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/App.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AppConfig.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/C115.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Diag.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Fast.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Gw.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/HeadProbe.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Magnet.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Models.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Net.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Net6.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/NodeBench.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Player.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SelfCheck.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SubImport.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SubPanel.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/SubtitleKit.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Tunnel.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/WebPlay.swift /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/DerivedSources/GeneratedAssetSymbols.swift -supplementary-output-file-map /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/supplementaryOutputs-1 -target arm64-apple-ios16.0 -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.5.sdk -I /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos -F /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos/PackageFrameworks -F /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos/PackageFrameworks -F /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos -F /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Frameworks -no-color-diagnostics -g -debug-info-format\=dwarf -dwarf-version\=4 -module-cache-path /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/ModuleCache.noindex -swift-version 5 -enforce-exclusivity\=checked -O -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/ZakaTVIPad_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci -resource-dir /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift -file-compilation-dir /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci -Xcc -fmodule-map-file\=/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphoneos/_FFmpeg-GPL.modulemap -Xcc -fmodule-map-file\=/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/GeneratedModuleMaps-iphoneos/_MPVKit-GPL.modulemap -Xcc -ivfsstatcache -Xcc /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/SDKStatCaches.noindex/iphoneos18.5-22F76-a529daf784b3616c7c04a36aeb7f5c05.sdkstatcache -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/ZakaTV-generated-files.hmap -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/ZakaTV-own-target-headers.hmap -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/ZakaTV-all-non-framework-target-headers.hmap -Xcc -ivfsoverlay -Xcc /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad-f63db25f7ea88fb6a0227ab8db6da2d6-VFS-iphoneos/all-product-headers.yaml -Xcc -iquote -Xcc /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/ZakaTV-project-headers.hmap -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/SourcePackages/checkouts/MPVKit/Sources/_FFmpeg-GPL/include -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/SourcePackages/checkouts/MPVKit/Sources/_MPVKit-GPL/include -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/DerivedSources -module-name ZakaTV -frontend-parseable-output -disable-clang-spi -target-sdk-version 18.5 -target-sdk-name iphoneos18.5 -external-plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins\#/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server -external-plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/local/lib/swift/host/plugins\#/Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server -in-process-plugin-server-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins -plugin-path /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/local/lib/swift/host/plugins -enable-default-cmo -num-threads 4 -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/App.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/AppConfig.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/AutoUpdate.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/C115.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Diag.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Fast.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Gw.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/HeadProbe.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Magnet.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/MavResolve.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Models.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Net.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Net6.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/NodeBench.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Player.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Relay.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SelfCheck.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Store.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SubImport.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SubPanel.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SubtitleKit.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Tunnel.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/WebPlay.o -o /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/GeneratedAssetSymbols.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/App.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/AppConfig.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/AutoUpdate.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/C115.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Diag.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Fast.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Gw.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/HeadProbe.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Magnet.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/MavResolve.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Models.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Net.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Net6.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/NodeBench.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Player.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Relay.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SelfCheck.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Store.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SubImport.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SubPanel.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/SubtitleKit.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/Tunnel.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/WebPlay.o -index-unit-output-path /ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/GeneratedAssetSymbols.o
+warning: User supplied UIDeviceFamily key in the Info.plist will be overwritten. Please use the build setting TARGETED_DEVICE_FAMILY and remove UIDeviceFamily from your Info.plist. (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+error: lstat(/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/ZakaTV.swiftmodule): No such file or directory (2) (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+error: lstat(/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/ZakaTV.abi.json): No such file or directory (2) (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+error: lstat(/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/ZakaTV.swiftdoc): No such file or directory (2) (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+error: lstat(/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/build/Build/Intermediates.noindex/ZakaTVIPad.build/Release-iphoneos/ZakaTVIPad.build/Objects-normal/arm64/ZakaTV.swiftsourceinfo): No such file or directory (2) (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+note: Using codesigning identity override: 
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-Owholemodule, expected -Onone (in target '_MPVKit-GPL' from project 'MPVKit')
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-Owholemodule, expected -Onone (in target '_FFmpeg-GPL' from project 'MPVKit')
+note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'ZakaTVIPad' from project 'ZakaTVIPad')
+** BUILD FAILED **
+
