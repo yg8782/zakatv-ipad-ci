@@ -1,6 +1,6 @@
-/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/App.swift:1627:22: error: instance member 'buttonStyle' cannot be used on type 'View'
-                    .buttonStyle(.plain)
-                    ~^~~~~~~~~~~
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/App.swift:842:47: error: cannot convert value of type 'Image' to expected argument type 'UIImage'
+                        .onAppear { noteRatio(img) }
+                                              ^
 /Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/AutoUpdate.swift:229:18: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
             lock.lock()
                  ^
@@ -117,13 +117,13 @@ final class MagnetEngine {
 import TorrentKit
 ^
 @preconcurrency 
-/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift:115:18: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift:119:18: warning: instance method 'lock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
             lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
                  ^
 Foundation.NSLock.lock:2:11: note: 'lock()' declared here
 open func lock()}
           ^
-/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift:115:63: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/MavResolve.swift:119:63: warning: instance method 'unlock' is unavailable from asynchronous contexts; Use async-safe scoped locking instead; this is an error in the Swift 6 language mode
             lock.lock(); memo.removeValue(forKey: slug); lock.unlock()
                                                               ^
 Foundation.NSLock.unlock:2:11: note: 'unlock()' declared here
@@ -203,7 +203,7 @@ final class NodeBenchModel: ObservableObject {
                 var head = st.seek(got.1)
                 ~~~ ^
                 let
-/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:3691:13: warning: initialization of immutable value 'srcKept' was never used; consider replacing with assignment to '_' or removing it
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Relay.swift:3743:13: warning: initialization of immutable value 'srcKept' was never used; consider replacing with assignment to '_' or removing it
         let srcKept = max(segs.count, 1)
         ~~~~^~~~~~~
         _
@@ -211,7 +211,7 @@ final class NodeBenchModel: ObservableObject {
                       let su = URL(string: segs) else {
                       ~~~~^~
                       _
-/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift:2221:13: warning: variable 'plain' was never mutated; consider changing to 'let' constant
+/Users/runner/work/zakatv-ipad-ci/zakatv-ipad-ci/Sources/Store.swift:2245:13: warning: variable 'plain' was never mutated; consider changing to 'let' constant
         var plain = ranked
         ~~~ ^
         let
