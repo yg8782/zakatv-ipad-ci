@@ -500,22 +500,69 @@ enum Prefs {
 
     // MARK: 画面铺法（1.10.67 / 118）
 
-    static var fitMode: FitMode {
-        get { FitMode(rawValue: d.string(forKey: "video.fitmode") ?? "") ?? .fit }
-        set { d.set(newValue.rawValue, forKey: "video.fitmode") }
+    /// **151：整条「全局铺法」拆掉了。**
+    ///
+    /// 147 及以前，`applyFit` 除了按台记，还写一个全局键 `video.fitmode`。
+    /// 于是只要用户在**任意一个台**上双击过一次「铺满」、或者点过一次「拉伸」，
+    /// 这个值就永远留在设备上；148 之后虽然不再写它，**打开时却还在读它**
+    /// （`Prefs.fitFor(id) ?? Prefs.fitMode`）—— 每个没单独设过的台都继承那个值。
+    /// 用户看到的就是「所有区所有台有的打开就是两边被裁的 / 被拉扁的」，
+    /// 而且播一会儿画面尺寸报上来又像「自己好了」。这就是那台机器的病根。
+    ///
+    /// 现在：没单独设过的台一律「还原比例」；旧版这几个键在启动时清一次。
+    static let legacyFramingKeys = [
+        "video.fitmode",          // 旧全局铺法（铺满/拉伸会被带到这里）
+        "video.fill2",            // 更早的双击「铺满」全局开关
+        "video.fill.byChannel",   // 更早的按台「铺满」字典
+        "video.fitmode.byChannel" // 147 及以前按台写的铺法（那时和全局一起写，值多半是脏的）
+    ]
+
+    /// 启动清一次旧铺法键。返回清掉了几个（>0 就写一行启动日志，便于核对装的是新版）。
+    @discardableResult
+    static func migrateFramingOnce() -> Int {
+        if d.bool(forKey: "mig.framing.151") { return 0 }
+        var n = 0
+        for k in legacyFramingKeys where d.object(forKey: k) != nil {
+            d.removeObject(forKey: k)
+            n += 1
+        }
+        d.set(true, forKey: "mig.framing.151")
+        return n
     }
 
     /// 每个台单独记住自己选的铺法（4:3 老台要铺满、16:9 的台要还原比例）
     static func fitFor(_ id: String) -> FitMode? {
-        let m = d.dictionary(forKey: "video.fitmode.byChannel") as? [String: String]
+        let m = d.dictionary(forKey: "video.fitmode2.byChannel") as? [String: String]
         guard let s = m?[id] else { return nil }
         return FitMode(rawValue: s)
     }
 
     static func setFitFor(_ id: String, _ m: FitMode) {
-        var t = (d.dictionary(forKey: "video.fitmode.byChannel") as? [String: String]) ?? [:]
+        var t = (d.dictionary(forKey: "video.fitmode2.byChannel") as? [String: String]) ?? [:]
         t[id] = m.rawValue
-        d.set(t, forKey: "video.fitmode.byChannel")
+        d.set(t, forKey: "video.fitmode2.byChannel")
+    }
+
+    /// 这个台**上次量到的画面比例**（宽/高）。
+    ///
+    /// 为什么要存：换台之后内核要等新流出画才报 dwidth/dheight，这中间老代码退回 16:9 占位
+    /// —— 4:3 的老台一打开就是「宽画幅 + 上下大黑边」，播一两秒才跳成正常（用户说的
+    /// 「有的打开就这样、播一播又正常了」）。存下来之后同一个台再打开第一帧就是对的。
+    static func aspectFor(_ id: String) -> CGFloat? {
+        guard !id.isEmpty else { return nil }
+        let m = d.dictionary(forKey: "video.aspect.byChannel") as? [String: Double]
+        guard let v = m?[id], v > 0.2, v < 6 else { return nil }
+        return CGFloat(v)
+    }
+
+    static func setAspectFor(_ id: String, _ r: CGFloat) {
+        guard !id.isEmpty, r > 0.2, r < 6 else { return }
+        var m = (d.dictionary(forKey: "video.aspect.byChannel") as? [String: Double]) ?? [:]
+        let v = (Double(r) * 1000).rounded() / 1000
+        if let old = m[id], abs(old - v) < 0.002 { return }
+        m[id] = v
+        if m.count > 4000 { m.removeAll() }   // 上限保护（真到这一步就重来）
+        d.set(m, forKey: "video.aspect.byChannel")
     }
 
     static var lastChannel: String {

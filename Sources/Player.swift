@@ -92,6 +92,17 @@ final class MPVEngine: ObservableObject {
 
     @Published var videoWidth: Int = 0
     @Published var videoHeight: Int = 0
+    /// 上一次确认下来的好比例（宽/高）。换台/重连时 videoWidth 会归零，
+    /// 这个值**故意不清**：画面框照着它摆，就不会在重连那一瞬间跳成 16:9 再跳回来。
+    @Published var lastGoodAspect: Double = 0
+    /// 比例连续判定用的暂存（见 applyResolution）
+    private var pendingW = 0
+    private var pendingH = 0
+    private var pendingCount = 0
+    /// 当前铺法（内核 keepaspect 每代重新推一次要用）
+    private var fitMode: FitMode = .fit
+    /// 这一代是否已经重推过铺法
+    private var fitPushed = false
     @Published var failed: String = ""
     /// 出画面了但解码一直在报坏帧 —— 用户看到的就是「一片马赛克/绿块」。按这个换源。
     @Published var badQuality: Bool = false
@@ -564,6 +575,12 @@ final class MPVEngine: ObservableObject {
                 // 尺寸照旧交给 applyResolution —— 它自己被 frameReady 挡着，
                 // 上一条流的尺寸进不来（frameReady 在这一代出画前一直是 false）。
                 self.applyResolution(w, hh)
+                // 这一代真的出画了 → 把铺法重新推一次（新流可能把 keepaspect 覆盖掉，
+                // 覆盖成 no 的画面就是被拉扁的）。
+                if self.frameReady, !self.fitPushed {
+                    self.fitPushed = true
+                    self.pushFit()
+                }
                 self.pollLock.lock()
                 self.pollInFlight = false
                 self.pollLock.unlock()
@@ -579,14 +596,39 @@ final class MPVEngine: ObservableObject {
         // 本代还没重建视频输出时，读到的尺寸属于上一条流 —— 必须当作「还没出画」。
         guard frameReady else { return }
         if w > 0 { hadPicture = true }
-        // 比例抖动会让 SwiftUI 的 aspectRatio 反复重排 —— 看上去就是画面一直在闪。
-        // 只有比例真的变了（>1.5%）才更新，出画那一下就按真实比例定住。
-        if w > 0, hh > 0 {
-            let oldR = videoHeight > 0 ? Double(videoWidth) / Double(videoHeight) : 0
-            let newR = Double(w) / Double(hh)
-            if oldR == 0 || abs(newR - oldR) / newR > 0.015 {
-                videoWidth = w
-                videoHeight = hh
+
+        // **151：比例这块重写。**
+        // 老逻辑是「比例变化 <1.5% 就当没变」。解码器换轨/切档那一瞬间报出来的中间值
+        // （比如先给 1920×1080、随后才给带像素比的 1440×1080）差值正好落在 1.5% 以内时，
+        // 画面框就**一直是错的** —— 用户看到的就是「有的台打开比例就不对」
+        // 和「播一播忽然变形、过一会儿又自己好了」。
+        // 现在改成：同一个尺寸**连续两拍（约 0.5 秒）一致**才认。抖动过不了这一关，
+        // 真变化 0.5 秒内一定生效，而且一到位就是准的、不再差一点点。
+        if w > 2, hh > 2 {
+            if w == pendingW, hh == pendingH {
+                pendingCount += 1
+            } else {
+                pendingW = w
+                pendingH = hh
+                pendingCount = 1
+            }
+            // 这一代还没出过尺寸：第一拍就认，别让用户为「稳」多等半秒黑屏。
+            let firstTime = videoWidth == 0 || videoHeight == 0
+            if firstTime || pendingCount >= 2 {
+                if videoWidth != w || videoHeight != hh {
+                    videoWidth = w
+                    videoHeight = hh
+                    let r = Double(w) / Double(hh)
+                    if r > 0.2, r < 6 {
+                        lastGoodAspect = r
+                        if !loadedChannelID.isEmpty {
+                            Prefs.setAspectFor(loadedChannelID, CGFloat(r))
+                        }
+                    }
+                    Diag.shared.addThrottled(
+                        String(format: "画面比例 %d×%d = %.3f", w, hh, r),
+                        key: "aspect", seconds: 4)
+                }
             }
         }
 
@@ -623,6 +665,12 @@ final class MPVEngine: ObservableObject {
         failed = ""
         videoWidth = 0
         videoHeight = 0
+        // 待定比例清掉（新流要从头量两拍）；**lastGoodAspect 故意不动**：
+        // 重连/换源那一刻 videoWidth 归零，画面框照着上次的好比例摆，才不会跳一下。
+        pendingW = 0
+        pendingH = 0
+        pendingCount = 0
+        fitPushed = false
         loadAt = Date()
         endedSeq = 0
         reconnectSeq = 0
@@ -973,10 +1021,22 @@ final class MPVEngine: ObservableObject {
     /// · `fit` / `cover` —— 内核 1:1 等比出画，缩放和裁切由 PlayerPane 按视频宽高比做；
     /// · `stretch` —— 内核 `keepaspect=no`，把画面铺满整块（非等比，会变形，是用户自己要的选项）。
     func setFitMode(_ m: FitMode) {
+        fitMode = m
+        pushFit()
+    }
+
+    /// 把当前铺法推给内核。
+    ///
+    /// **每出一代新画面都要再推一次**（见 poll 里 frameReady 那两处）。
+    /// 换台时新流的初始化有可能把 `keepaspect` 覆盖掉，一旦被覆盖成 `no`，
+    /// 画面就被拉扁 —— 用户说的「播一播就变形」有一路正是这个。
+    private func pushFit() {
         guard mpv != nil else { return }
+        let m = fitMode
         core.async { [weak self] in
             self?.setProp("keepaspect", m == .stretch ? "no" : "yes")
             self?.setProp("panscan", "0")
+            self?.setProp("video-unscaled", "no")
         }
     }
 
