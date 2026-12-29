@@ -681,7 +681,18 @@ final class MPVEngine: ObservableObject {
         core.async { [weak self] in
             guard let self else { return }
             // 裸流（辽宁那批 /rtp/ 组播转单播）单独一套解码参数
-            self.setProp("hwdec", softOnly ? "no" : "videotoolbox")
+            // **146：裸流这批的硬解从 zero-copy 换成 copy。**
+            // 台湾成人（15.204.105.50 松视那批）和 kstv 那批是「上游送什么就解什么」的裸 TS，
+            // 真机日志里一直在报 `h264: non-existing SPS 0 referenced in buffering period` ——
+            // 解码器拿到的是一段没有 SPS/PPS 的画面。这种流喂进 VideoToolbox 的
+            // zero-copy 直通路径，边界一坏就是整个进程被系统杀掉，
+            // 用户看到的就是「播一播 App 自己闪退」（松视2台）。
+            // copy 模式让解码器先拿到一份完整帧再交出去，代价是一次内存拷贝，
+            // 换来不掉进程。其它源（HLS / 115 / MissAV）照旧 zero-copy，性能不动。
+            let fragileHost = URL(string: url)?.host ?? ""
+            let fragile = raw || AppConfig.isKernelDirectHost(fragileHost)
+                || AppConfig.isRawRelayHost(fragileHost)
+            self.setProp("hwdec", softOnly ? "no" : (fragile ? "videotoolbox-copy" : "videotoolbox"))
             if raw {
                 self.setProp("demuxer-lavf-format", "mpegts")
                 // **这里曾经挂过 `fflags=+discardcorrupt`，现在删掉**（2026-12-24 实测推翻）：

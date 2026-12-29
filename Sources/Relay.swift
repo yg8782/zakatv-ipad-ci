@@ -4002,7 +4002,15 @@ final class TsStitcher {
         if skip > 0 { window = window.dropFirst(skip) }
         let n = window.count / 188
         guard n > 0 else { return }
-        for i in 0..<n {
+        // **146：不再逐包全量扫。**
+        // 188 字节一循环，在高码率裸流上是纯烧 CPU：台湾成人那台面板续接时
+        // 实测 2 秒突发收 13.5MB（≈7.2 万个 TS 包），每个包都做一次 append+切片+解析，
+        // 那块 CPU 直接顶满、画面推不动 —— 用户看到的就是「播一播就卡住」。
+        // 这里其实只要「最后送出去的 PTS」一个值，扫尾部 64 个包就够了
+        // （64×188≈12KB，6.5Mbps 的台约 15 毫秒，对缝精度绰绰有余）。
+        // 唯一例外是第一个块：还得靠全扫认出哪个 PID 是视频轨。
+        let scanFrom = videoPID == nil ? 0 : max(0, n - 64)
+        for i in scanFrom..<n {
             guard let h = parse(window, i * 188), let pts = h.pts else { continue }
             if h.isVideo {
                 if videoPID == nil { videoPID = h.pid }
