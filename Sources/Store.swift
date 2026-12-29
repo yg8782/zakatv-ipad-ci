@@ -818,6 +818,9 @@ final class LiveStore: ObservableObject {
     }
 
     /// 网页 ⇄ 原生 切换（控制条那个地球按钮）
+    ///
+    /// **140：按钮已经撤掉，这里没有入口了。** 用户明确不要网页播放。
+    /// 函数留着是为了将来万一要回去时不至于连入口都找不到（`Prefs.mavWeb` 现在恒 false）。
     func toggleWebMode() {
         guard let ch = current else { return }
         guard MavResolve.slug(ch.id) != nil else {
