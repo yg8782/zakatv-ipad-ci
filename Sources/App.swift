@@ -78,8 +78,11 @@ struct RootView: View {
 
             if showLists {
                 HStack(spacing: 0) {
+                    // 133：左栏 172 → 220。左栏是浮层、不占播放区宽度，
+                    // 但 172 里塞不下品牌字标（BLACKED RAW 这类 10.6:1 的宽字标被压到 8pt 高）
+                    // 和女优海报上的名字（每格不到 50pt）。加宽到 220 后两者都看得清了。
                     Sidebar(store: store, showSettings: $showSettings, onGroup: openGroup)
-                        .frame(width: 172)
+                        .frame(width: 220)
                     Divider().background(Color(white: 0.18))
                     ChannelList(store: store)
                         .frame(width: 288)
@@ -299,8 +302,10 @@ struct Sidebar: View {
 
     /// 女优海报墙（133）：一排三张，图自带名字
     private func actorWall(_ list: [GroupDTO]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3),
-                  spacing: 9) {
+        // 一行两张：220 的左栏里每格约 96pt，海报上那行名字能看清；
+        // 三张的话每格只剩 66pt，名字又糊成一条线（那就跟改之前没区别了）。
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2),
+                  spacing: 10) {
             ForEach(list) { g in
                 Button { onGroup(g) } label: {
                     VStack(spacing: 3) {

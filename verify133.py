@@ -18,11 +18,14 @@
 4. 包内清单 / 女优海报 / 台标 / 封面 / 系列 logo 不退化
 5. 老功能串还在（磁力、115、LTX 封面）
 """
+import io
 import json
 import plistlib
 import re
 import sys
 import zipfile
+
+from PIL import Image
 
 IPA = sys.argv[1] if len(sys.argv) > 1 else "ZakaTV.ipa"
 APP = "Payload/ZakaTV.app"
@@ -53,6 +56,7 @@ NEW = [
     "线上清单旧版跳过",                  # 先探版本，旧版不拉
     "正在同步清单",                      # 同步去重（12 字节以下的串会被编译器内联，核不到）
     "冷种清出预热池",                    # 首段没下来的不占池子
+    "女优专区 · ",                       # 133 左栏女优改海报墙
 ]
 
 OLD = [
@@ -142,6 +146,23 @@ def main():
     if bad_size:
         fail.append("海报尺寸不对: %s" % bad_size[:5])
     print("海报尺寸核完")
+
+    # 4b 海报上必须真带名字（133：官网海报墙那种，名字烧在底部深色带上）
+    #    只看亮度：底部那条带明显比上半暗，就说明名字条压上去了。不做 OCR。
+    no_name = []
+    for fn, path in sorted(posters.items()):
+        im = Image.open(io.BytesIO(z.read(path))).convert("L")
+        w, h = im.size
+        top = list(im.crop((0, 0, w, h // 2)).getdata())
+        bot = list(im.crop((0, int(h * 0.88), w, h)).getdata())
+        at = sum(top) / len(top)
+        ab = sum(bot) / len(bot)
+        if ab >= at * 0.85:
+            no_name.append((fn, round(at), round(ab)))
+    if no_name:
+        fail.append("海报底部没有名字条: %s" % no_name[:3])
+    else:
+        print("海报名字条核完（14 张底部都是深色带）")
 
     # 5 台标名归一
     logos = {n.split("/")[-1] for n in names
