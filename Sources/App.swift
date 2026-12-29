@@ -181,13 +181,14 @@ struct Sidebar: View {
             HStack(spacing: 6) {
                 if let poster = g.image {
                     // 女优专区（132）：官网那张竖版女优海报，按官网原比例摆，不裁不拉
-                    ActorPoster(raw: poster, width: store.groupId == g.id ? 34 : 30)
+                    ActorPoster(raw: poster, width: store.groupId == g.id ? 46 : 42)
                 } else if g.logo != nil {
                     // 8 大系列区：显示品牌官网的英文 logo（1.10.75 / 126）
-                    SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 17 : 15)
+                    SeriesLogo(raw: g.logo, height: store.groupId == g.id ? 28 : 25)
                 } else {
                     Text(g.id.hasPrefix("adult") ? "🔞" : icon(g.id))
-                        .font(.system(size: 14))
+                        .font(.system(size: 19))
+                        .frame(width: 23)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     if g.logo == nil {
@@ -221,9 +222,9 @@ struct Sidebar: View {
             if open { openSections.remove(sec.name) } else { openSections.insert(sec.name) }
         } label: {
             HStack(spacing: 6) {
-                Text("🔞").font(.system(size: 14))
+                Text("🔞").font(.system(size: 21))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(sec.name).font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    Text(sec.name).font(.system(size: 14, weight: .bold)).lineLimit(1)
                     Text("\(sec.groups.count) 个分区 · \(total) 台")
                         .font(.system(size: 9)).foregroundColor(.gray)
                 }
@@ -274,8 +275,47 @@ struct Sidebar: View {
             .cornerRadius(8)
             .padding(.leading, 10)
 
-            ForEach(sec.groups) { g in
+            // **133：女优专区改成官网那种海报墙。**
+            // 用户原话：「以前是海报+女优名，改成用官网女优海报墙的海报展示，
+            // 因为那海报上每个女优都带名字，看起来更方便」。
+            // 名字在打包时已经烧进海报本身（Resources/actors_a），所以这里只负责排成墙：
+            // 一行三张，一眼一张脸一个名字，不用再去旁边小字里对是谁。
+            let actors = sec.groups.filter { $0.id.hasPrefix("vmg_a_") }
+            let others = sec.groups.filter { !$0.id.hasPrefix("vmg_a_") }
+            if !actors.isEmpty {
+                Text("女优专区 · \(actors.count) 位")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Color(white: 0.55))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 12)
+                    .padding(.top, 4)
+                actorWall(actors).padding(.horizontal, 10)
+            }
+            ForEach(others) { g in
                 groupRow(g).padding(.leading, 10)
+            }
+        }
+    }
+
+    /// 女优海报墙（133）：一排三张，图自带名字
+    private func actorWall(_ list: [GroupDTO]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3),
+                  spacing: 9) {
+            ForEach(list) { g in
+                Button { onGroup(g) } label: {
+                    VStack(spacing: 3) {
+                        ActorPoster(raw: g.image ?? "", width: nil)
+                        Text("\(g.channels.count) 部")
+                            .font(.system(size: 9))
+                            .foregroundColor(store.groupId == g.id ? .white : Color(white: 0.62))
+                            .lineLimit(1)
+                    }
+                    .padding(3)
+                    .background(store.groupId == g.id
+                                ? Color(red: 0.24, green: 0.10, blue: 0.15) : Color.clear)
+                    .cornerRadius(9)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -453,7 +493,7 @@ struct SortBar: View {
             // 8 大系列区（1.10.75 / 126）：进区第一眼就是品牌官网那个英文 logo，
             // 排在排序键前面，一眼知道自己站在哪个厂牌的库里。
             if let lg = store.currentGroup?.logo {
-                SeriesLogo(raw: lg, height: 16)
+                SeriesLogo(raw: lg, height: 22)
                     .padding(.trailing, 2)
                 Rectangle()
                     .fill(Color(white: 0.28))
@@ -798,16 +838,11 @@ struct SeriesLogo: View {
     ///
     /// 所以按「画布宽高比」给窄字标补一点高度，宽的那些一律不动（它们本来够长）：
     /// 只放大不缩，最多 +32%，别把整行撑变形。
-    private static func heightScale(for fn: String) -> CGFloat {
-        switch fn {
-        case "logo_deeper":    return 1.32   // 3.26:1，最窄
-        case "logo_milfy":     return 1.15   // 4.22:1
-        case "logo_wifey":     return 1.11   // 4.36:1
-        case "logo_tushy":     return 1.11   // 4.54:1
-        case "logo_slayed":    return 1.08   // 4.78:1
-        default:               return 1.0    // blacked / vixen / 两个 RAW 已经够长
-        }
-    }
+    /// 133：**统一高度，不再给窄字标单独放大。**
+    /// 132 给 DEEPER 补了 1.32 倍高，结果它自己跟旁边九个不在一个调上
+    /// （用户原话「peeper 图标还是和其他的不一致」——说的就是 DEEPER 这个被单独放大的）。
+    /// 现在九个品牌一律同高，靠统一高度和左对齐取得视觉一致，宽度各按自家字标比例走。
+    private static func heightScale(for fn: String) -> CGFloat { 1.0 }
 
     /// bundle 资源名兼容（1.10.78 / 129）：
     /// 清单里系列区 logo 写 `bundle:logo_blacked.png`，直播台台标写 `bundle:tv_<台id>.png`，
@@ -903,7 +938,7 @@ struct SeriesLogo: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: height * SeriesLogo.heightScale(for: fileKey))
-                .frame(maxWidth: 176, alignment: .leading)
+                .frame(maxWidth: 240, alignment: .leading)
         } else {
             EmptyView()
         }
@@ -917,13 +952,14 @@ struct SeriesLogo: View {
 /// 按宽给的等比高度摆，不裁不拉 —— 官网怎么显示的，这里就怎么显示。
 struct ActorPoster: View {
     let raw: String
-    let width: CGFloat
+    /// nil = 自适应父容器宽度（女优海报墙用）
+    let width: CGFloat?
     @State private var img: UIImage?
 
     /// 官网模特墙海报的比例：150 : 256
     static let ratio: CGFloat = 256.0 / 150.0
 
-    init(raw: String, width: CGFloat) {
+    init(raw: String, width: CGFloat?) {
         self.raw = raw
         self.width = width
         _img = State(initialValue: SeriesLogo.load(raw))
@@ -934,17 +970,19 @@ struct ActorPoster: View {
             if let img {
                 Image(uiImage: img)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .scaledToFill()
             } else {
                 RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.22))
-                    .overlay(Image(systemName: "person.fill").font(.system(size: width * 0.4))
+                    .overlay(Image(systemName: "person.fill").font(.system(size: 16))
                         .foregroundColor(Color(white: 0.45)))
             }
         }
-        .frame(width: width, height: width * Self.ratio)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4)
-            .stroke(Color(white: 0.28), lineWidth: 0.5))
+        // width 为 nil 时跟着父容器（海报墙的一格）走，比例仍是官网那个 150:256
+        .aspectRatio(150.0 / 256.0, contentMode: .fit)
+        .frame(width: width)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5)
+            .stroke(Color(white: 0.30), lineWidth: 0.6))
     }
 }
 
@@ -968,7 +1006,7 @@ struct ActorPosterHeader: View {
                 Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: 52, height: 52 * ActorPoster.ratio)
+                    .frame(width: 78, height: 78 * ActorPoster.ratio)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6)
                         .stroke(Color(white: 0.30), lineWidth: 0.6))
@@ -1031,10 +1069,12 @@ struct ChannelLogo: View {
             Image(uiImage: img)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: 46, height: 46)
-                .clipShape(RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 0.5))
+                .frame(width: 58, height: 58)
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: 11).fill(Color(white: 0.16)))
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+                .overlay(RoundedRectangle(cornerRadius: 11)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         } else {
             colorBlock
         }
@@ -1042,9 +1082,10 @@ struct ChannelLogo: View {
 
     private var colorBlock: some View {
         let t = abbr
-        let fs: CGFloat = t.count >= 4 ? 12 : (t.count == 3 ? 13.5 : 16)
+        // 133：色块跟真台标同尺寸（66 = 58 + 内边距 4×2），一行里不会一高一矮
+        let fs: CGFloat = t.count >= 4 ? 14 : (t.count == 3 ? 15.5 : 18)
         return ZStack {
-            RoundedRectangle(cornerRadius: 9)
+            RoundedRectangle(cornerRadius: 11)
                 .fill(Color(hue: hue, saturation: 0.58, brightness: 0.70))
             Text(t.isEmpty ? "台" : t)
                 .font(.system(size: fs, weight: .heavy))
@@ -1053,7 +1094,7 @@ struct ChannelLogo: View {
                 .lineLimit(1)
                 .padding(.horizontal, 2)
         }
-        .frame(width: 46, height: 46)
+        .frame(width: 66, height: 66)
     }
 }
 
