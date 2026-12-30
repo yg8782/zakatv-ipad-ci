@@ -104,13 +104,14 @@ jobs:
           python3 daily/align_tv_logos.py /tmp/src_remote.json
           echo "logos_tv 文件数: $(ls Resources/logos_tv | wc -l | tr -d ' ')"
 
-      - name: 115 那批片的占位封面换成各自的真缩略图（155）
+      - name: 没封面的点播片从 115 抽一帧当封面（156）
         run: |
-          # 1215 部片直接挂用户 115 网盘，文件名没有厂牌番号，现成封面源对不上号，
-          # 包内只能给一张 fill_*.jpg 占位 —— 同一张被十几部共用，看着就是「封面全是重复」。
-          # 这里按 pickcode 向 115 要它自己那部片的缩略图（webapi 回 thumb_url）。
-          # 失败不拦构建：取不到就保持原样，App 端自愈那条路还在。
-          python3 tools/covers_115.py || true
+          # 155 走的是 115 `thumb_url`，可那个图床 `static.115.com` 现在全球 NXDOMAIN（115 自己也不解析了），
+          # 构建机和 App 两头都取不到 —— 那条路是死的，别再跑。
+          # 改成：没封面的片，按 pickcode 取它自己的 HLS 清单，下 25% 位置那一片，用 ffmpeg 抽一帧，
+          # 压到 640 宽存 covers_a/frame_<pickcode>.jpg。已有封面的直接跳过，所以平时只处理当天新增的。
+          # 失败不拦构建：抽不到的保持原样，包内还是能显示。
+          command -v ffmpeg >/dev/null && FRAME_WORKERS=6 python3 tools/covers_frame.py || true
 
       - name: 统一封面规格（154）
         run: |

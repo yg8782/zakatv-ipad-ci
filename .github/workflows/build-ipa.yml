@@ -99,13 +99,14 @@ jobs:
           # 分区少于 8 或台数少于 160 就不出包（scripts/check_playlist.py 里判）
           python3 scripts/check_playlist.py Resources/sources.json
 
-      - name: 115 那批片的占位封面换成各自的真缩略图（155）
+      - name: 没封面的点播片从 115 抽一帧当封面（156）
         run: |
-          # 1215 部片是直接挂用户 115 网盘的，文件名没有厂牌番号，现成封面源都对不上，
-          # 只能给一张 fill_*.jpg 占位 —— 同一张被十几部共用，用户看到就是「封面全是重复」。
-          # 这里按 pickcode 一部一部向 115 要它自己的缩略图（webapi 回 thumb_url）。
-          # 失败不拦构建：取不到就保持原样，App 端还有自愈那条路。
-          python3 tools/covers_115.py || true
+          # 155 走的是 115 `thumb_url`，可那个图床 `static.115.com` 现在全球 NXDOMAIN（115 自己也不解析了），
+          # 构建机和 App 两头都取不到 —— 那条路是死的，别再跑。
+          # 改成：没封面的片，按 pickcode 取它自己的 HLS 清单，下 25% 位置那一片，用 ffmpeg 抽一帧，
+          # 压到 640 宽存 covers_a/frame_<pickcode>.jpg。已有封面的直接跳过，所以平时只处理当天新增的。
+          # 失败不拦构建：抽不到的保持原样，包内还是能显示。
+          command -v ffmpeg >/dev/null && FRAME_WORKERS=6 python3 tools/covers_frame.py || true
 
       - name: 统一封面规格（154）
         run: |

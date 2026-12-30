@@ -380,6 +380,9 @@ enum C115 {
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let t = obj["thumb_url"] as? String, t.hasPrefix("http") else { return nil }
+        // 156：`thumb_url` 指向的图床 static.115.com 已经整个注销了（Cloudflare / AliDNS 都是 NXDOMAIN），
+        // 115 自己的 webapi 还在回这个死域名。直接认掉，别让进区自愈去为一个不存在的域名排队等超时。
+        if t.contains("static.115.com") { return nil }
         return t
     }
 

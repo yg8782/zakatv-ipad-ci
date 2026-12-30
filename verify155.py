@@ -95,15 +95,35 @@ if not pkg:
     print("  （没给包，跳过二进制检查）")
 elif pkg.endswith(".ipa"):
     z = zipfile.ZipFile(pkg)
-    binname = [n for n in z.namelist() if re.match(r"Payload/[^/]+\.app/[^/]+$", n)]
-    blob = z.read(binname[0]) if binname else b""
-    for s, name in [(b"1.10.104", "版本 1.10.104"), (b"(155)", "build 155"),
-                    ("MissAV 取票".encode(), "取票日志串"), ("票据清单".encode(), "票据清单标记"),
+    # 可执行文件名以 Info.plist 的 CFBundleExecutable 为准
+    # （以前取「.app 下第一个文件」，实际取到的是 cover_heal.json，包内检查全成假失败）
+    plist_name = [n for n in z.namelist() if re.match(r"Payload/[^/]+\.app/Info\.plist$", n)]
+    exe = "ZakaTV"
+    if plist_name:
+        import plistlib
+        try:
+            exe = plistlib.loads(z.read(plist_name[0])).get("CFBundleExecutable") or exe
+        except Exception:
+            pass
+    cand = [n for n in z.namelist() if re.match(r"Payload/[^/]+\.app/" + re.escape(exe) + r"$", n)]
+    blob = z.read(cand[0]) if cand else b""
+    # 版本号在 Info.plist（Swift 里是 Bundle 读出来的，不在 __cstring 里，别在二进制里找）
+    import plistlib as _pl
+    ver = bld = None
+    if plist_name:
+        _d = _pl.loads(z.read(plist_name[0]))
+        ver, bld = _d.get("CFBundleShortVersionString"), str(_d.get("CFBundleVersion"))
+    (ok if ver == "1.10.104" else bad)(f"版本 {ver}")
+    (ok if bld == "155" else bad)(f"build {bld}")
+    for s, name in [("MissAV 取票".encode(), "取票日志串"), ("票据清单".encode(), "票据清单标记"),
                     ("页面代取".encode(), "分片代取标记"),
                     ("封面自愈(115)".encode(), "115 封面通道"),
                     ("退下一档".encode(), "115 逐档退让日志"),
-                    ("要这部片自己的海报帧".encode(), "115 封面说明串")]:
+                    ("115 封面这一轮补好".encode(), "115 封面补全日志串")]:
         (ok if s in blob else bad)(name)
+    # 横幅里必须有 155 的改动说明（用户装上第一眼能看到这版改了什么）
+    if bld == "155":
+        (ok if b"155" in blob else bad)("横幅带 155 标记")
     pl = [n for n in z.namelist() if n.endswith("sources.json")]
     if pl:
         pj = json.loads(z.read(pl[0]))
