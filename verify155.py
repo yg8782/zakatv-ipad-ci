@@ -57,7 +57,7 @@ off = open("Sources/Offline.swift").read()
 print("== 二、清单（v199 死源清理） ==")
 d = json.load(open("Resources/sources.json"))
 print("  version =", d.get("version"), "| 总台数 =", sum(len(g["channels"]) for g in d["groups"]))
-(ok if d.get("version") == 199 else bad)("清单版本 v199")
+(ok if d.get("version") == 200 else bad)("清单版本 v200")
 gs = {g["id"]: g for g in d["groups"]}
 (ok if len(gs.get("missav_unc", {}).get("channels", [])) == 2424 else bad)("MissAV 区 2424 部还在")
 removed = ["CGNTV中文台", "原视", "龙华卡通", "奧視2台", "奧視3台", "Sex girl",

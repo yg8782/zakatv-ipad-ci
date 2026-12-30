@@ -106,7 +106,10 @@ def main():
             continue
         for ch in g.get("channels", []):
             cov = (ch.get("cover") or "").replace("bundle:", "")
-            if cov.startswith("fill_"):
+            # 两批都要补：①占了 fill_ 占位图的（1215 张，同一张被十几部共用）
+            #            ②刚补进清单、还没有封面的新片（cover 空）
+            srcs = [(s2.get("url") or "") for s2 in (ch.get("sources") or [])]
+            if cov.startswith("fill_") or (not cov and any(u.startswith("c115:") for u in srcs)):
                 todo.append(ch)
     if LIMIT:
         todo = todo[:LIMIT]
