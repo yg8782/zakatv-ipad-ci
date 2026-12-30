@@ -1269,6 +1269,12 @@ final class LiveStore: ObservableObject {
                 if !ch.sources.contains(where: { MavTicketStore.uuid($0.url ?? "") == MavTicketStore.uuid(t.listURL) }) {
                     ch.sources.insert(SrcDTO(url: t.listURL, label: "票据清单", verified: true), at: 0)
                 }
+                // 片单里那条老地址（旧 uuid）如果曾经验通过，会排在候选第一位把票顶掉 ——
+                // 源站换 uuid 之后它就是死链了，这里连同「验过」的记录一起清掉。
+                if let v = Fast.shared.verified(ch.id),
+                   MavTicketStore.uuid(v) != MavTicketStore.uuid(t.listURL) {
+                    Fast.shared.forget(ch.id)
+                }
                 Fast.shared.clearBads(for: ch.id)
                 Diag.shared.add("\(ch.name)：票就绪 · 清单 \(t.text.count) 字节 → 原生内核起播")
             } else {

@@ -134,6 +134,10 @@ final class MavTicket {
     private var engine: MavTicketEngine?
     private var inflight: [String: Task<MavTicketStore.Ticket?, Never>] = [:]
 
+    /// 上一次取票没取到时**卡在哪**（`人机校验没过去` / `源站撤片（404）` / `片源页没打开（网络不通）`）。
+    /// 起播失败要给用户一句能分辨原因的实话，而不是一律「播不了」。
+    var lastWhy: String { engine?.lastWhy ?? "还没取过票" }
+
     /// 拿这一部的票：有新鲜的就直接给，没有就开一次真浏览器取（约 2~5 秒）。
     func ensure(slug: String, force: Bool = false) async -> MavTicketStore.Ticket? {
         if !force, let t = MavTicketStore.shared.get(slug: slug) { return t }
@@ -277,6 +281,9 @@ final class MavTicketEngine {
         if (!r.ok) { return ''; }
         var b = await r.arrayBuffer();
         var bytes = new Uint8Array(b);
+        // 太大的片不走桥：JW 桥上一次传几 MB 的字符串会把 WebKit 压得很难受，
+        // 宁可让这一片走 502（播放器会重试），也别把整条播放拖垮。
+        if (bytes.length > 3500000) { return ''; }
         var s = '';
         var CH = 0x8000;
         for (var i = 0; i < bytes.length; i += CH) {

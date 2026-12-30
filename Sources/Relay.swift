@@ -2682,6 +2682,17 @@ final class PlaylistRelay {
         // 131：直连 2 秒太紧（一片 1~6MB），给到 8 秒；出口被证过挡的那条会自动跳过
         let res = fetchMissav(url, direct: 8.0, viaTunnel: 10.0, playlist: false)
         guard (200..<400).contains(res.status), !res.body.isEmpty else {
+            // **1.10.104 / 155：原生这条路又被挡，就让取票时留下的那个页面代取这一片。**
+            // 清单已经是页面身份取的了；如果 CDN 连分片也按指纹判（补多少头都没用），
+            // 这是唯一还能拿到字节的路：页面 fetch → base64 → 原生。一片 1MB 上下，几百毫秒。
+            if let slug = MavTicketStore.shared.slug(forUpstream: url.absoluteString),
+               let pageBytes = mavSegmentViaPage(url.absoluteString, slug: slug), !pageBytes.isEmpty {
+                let why = res.error ?? "HTTP \(res.status)"
+                Diag.shared.addThrottled("MissAV 分片原生被挡（\(why)）→ 页面代取成功 · \(pageBytes.count) 字节 · \(url.lastPathComponent)",
+                                         key: "seg.mavpage.\(url.lastPathComponent)", seconds: 30)
+                reply(fd, 200, "video/mp2t", pageBytes)
+                return
+            }
             Diag.shared.addThrottled("MissAV 分片取不到（\(res.error ?? "HTTP \(res.status)")）· \(url.lastPathComponent)",
                                      key: "seg.mav.fail.\(url.lastPathComponent)", seconds: 20)
             // 分片也被挡：顺手把同一部片的清单地址拿去换节点（清单过了分片一般也就过了）
@@ -3075,26 +3086,6 @@ final class PlaylistRelay {
         }
 
         var res = fetchSegment(u, budget: deadline)
-
-        // **MissAV 分片兜底（1.10.104 / 155）**
-        //
-        // 清单已经是「页面身份」取的了；万一分片这一步原生也被挡（CDN 若按 TLS 指纹判，
-        // 补多少头都没用），就让取票时留下的那个页面代取这一片：页面 fetch → base64 → 原生。
-        // 一片 200~400KB，桥上一次 100 毫秒上下，4 秒一片跟得上。
-        // 只在原生真失败时走这条路 —— 原生能取就不绕远。
-        if AppConfig.isMissavCDN(u.host),
-           !(200..<400).contains(res.status) || res.body.isEmpty,
-           let slug = MavTicketStore.shared.slug(forUpstream: u.absoluteString),
-           let pageBytes = mavSegmentViaPage(u.absoluteString, slug: slug), !pageBytes.isEmpty {
-            let why = res.status == 0 ? "连不上" : "HTTP \(res.status)"
-            Diag.shared.addThrottled("MissAV 分片原生被挡（\(why)）→ 页面代取成功 · \(pageBytes.count) 字节",
-                                     key: "seg.mavpage.\(id)", seconds: 30)
-            var ok = FetchResult(finalURL: u)
-            ok.status = 200
-            ok.body = pageBytes
-            ok.headers["content-type"] = "video/mp2t"
-            res = ok
-        }
 
         // 403 / 509 是源站**明确拒绝**（没权限 / 带宽配额用尽），不是这一跳抽风。
         // 同一个出口 IP 换协议、换端口、换边缘节点全都一样被拒，重试只会在那儿多打几下，
