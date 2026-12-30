@@ -99,12 +99,15 @@ elif pkg.endswith(".ipa"):
     blob = z.read(binname[0]) if binname else b""
     for s, name in [(b"1.10.104", "版本 1.10.104"), (b"(155)", "build 155"),
                     ("MissAV 取票".encode(), "取票日志串"), ("票据清单".encode(), "票据清单标记"),
-                    ("页面代取".encode(), "分片代取标记")]:
+                    ("页面代取".encode(), "分片代取标记"),
+                    ("封面自愈(115)".encode(), "115 封面通道"),
+                    ("退下一档".encode(), "115 逐档退让日志"),
+                    ("要这部片自己的海报帧".encode(), "115 封面说明串")]:
         (ok if s in blob else bad)(name)
     pl = [n for n in z.namelist() if n.endswith("sources.json")]
     if pl:
         pj = json.loads(z.read(pl[0]))
-        (ok if pj.get("version") == 199 else bad)(f"包内清单 v={pj.get('version')}")
+        (ok if pj.get("version") == 200 else bad)(f"包内清单 v={pj.get('version')}")
 
 print()
 print(f"结果：OK {len(OK)} / 失败 {len(BAD)}")
