@@ -267,7 +267,7 @@ final class MavResolve {
         return text.contains("#EXTM3U") ? "ok" : "blocked"
     }
 
-    private static func short(_ u: String) -> String {
+    static func short(_ u: String) -> String {
         // 日志里只留 uuid + 画质，别把整条地址铺满一行
         let parts = u.components(separatedBy: "/")
         guard parts.count >= 3 else { return u }

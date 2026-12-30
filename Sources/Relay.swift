@@ -1289,6 +1289,29 @@ final class PlaylistRelay {
                 }
             }
         }
+        // ⑥ **走隧道的源，连接层失败要换节点重取一次（1.10.108 / 158）。**
+        //
+        // 157 真机日志（东森新闻）：
+        // ```
+        // 15:58:34  隧道 · 日本-Pro家宽-03 3 秒没给一个字节（这个节点对这台主机不通），换下一个
+        // 15:58:34  起播 http://50.7.38.210:8072/ettvnews/playlist.m3u8
+        // 15:58:46  上游不通 · 50.7.38.210 · http:网络连接已中断
+        // 15:58:46  内核 ffmpeg: http: HTTP error 502 ERR
+        // ```
+        // 节点首字节 3 秒不给就被拉黑（这一步是对的），但中继**拿着那条已经废掉的连接
+        // 直接回 502**：内核等满首帧预算，判死，这台只有一条源，于是「所有候选都不通」。
+        // 换节点本来是现成的能力（`openTunnel` 会把拉黑的排到最后），只是没人再问一次。
+        // 现在：连接层失败（超时 / RST / SSL）且这台走隧道 → 重取一次，自然就落到别的节点。
+        if res.status == 0, let h = u.host, Tunnel.shared.shouldProxy(u.absoluteString) {
+            Diag.shared.addThrottled("上游连接断了 · 换节点重取一次 · \(h)",
+                                     key: "relay.retrynode.\(id)", seconds: 30)
+            let again = fetch(u, using: nil)
+            if (200..<400).contains(again.status), !again.body.isEmpty {
+                Diag.shared.addThrottled("换节点后取到了 · \(h) · \(again.body.count) 字节",
+                                         key: "relay.retrynode.ok.\(id)", seconds: 120)
+                res = again
+            }
+        }
         let body = res.body
         let finalURL = res.finalURL
         let status = res.status

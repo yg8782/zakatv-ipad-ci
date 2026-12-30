@@ -1276,36 +1276,78 @@ final class LiveStore: ObservableObject {
     }
 
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
-        // **MissAV：起播前先把票取回来（1.10.104 / 155）。**
+        // **MissAV：原生直连优先，取票只作兜底（1.10.108 / 158）。**
         //
-        // 这一件事替掉了以前起播前那一整串「预检 → 判活 → 重新解析 → 再预检」：
-        // 那些步骤用的都是原生请求，而原生请求**永远拿不到真清单**（拿回来的是挑战页），
-        // 于是每次都走成「取不到 → 重新解析 → 装上新地址 → 还是取不到」。
-        // 现在只有一步：让真浏览器把清单原文取回来，取到就一定能播。
+        // 157 真机日志把顺序错误照得很清楚：
+        // ```
+        // 16:00:04  MissAV 片源预检通过 · 直连 · HTTP 200 · 58695 字节 · 含 #EXTM3U
+        // 16:00:18  点开 DLDSS 590 → 取票（开真浏览器）
+        // 16:01:27  取票失败 · 页面里没有可取用的清单 → 不起播
+        // ```
+        // 也就是说：**原生直连这一分钟是通的、拿到的是真清单**，但点开时铁定去开浏览器取票，
+        // 取票这条路一卡就是 69 秒，最后还不播。手里有能用的地址却不用，这是自家逻辑卡死的。
+        //
+        // 现在：点开先用原生直连把片单里那几条过一遍（带 Referer + 浏览器 UA + 已收凭据，
+        // 跟预检同一套头），验通就直接起播；**只有真不通才去取票**。
+        // 探测放后台线程：候选 ×5 秒超时若在主线程跑，就是日志里「主线程卡住 3.6 秒」那种卡顿。
         var ch = ch
         if let slug = MavResolve.slug(ch.id) {
-            if MavTicketStore.shared.get(slug: slug) == nil {
-                status = "正在准备片源（借浏览器身份取清单，第一次几秒）…"
-                Diag.shared.add("\(ch.name)：MissAV 取票中 · \(slug)")
+            var direct: String?
+            // 本机刚验过的那条先用（点开秒开，不用再探 5 秒）
+            if MavTicketStore.shared.get(slug: slug) == nil,
+               let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v),
+               AppConfig.isMissavCDN(URL(string: v)?.host) || v.contains("surrit") {
+                direct = v
+                Diag.shared.add("\(ch.name)：用本机验过的清单直接起播 · \(MavResolve.short(v))")
             }
-            if let t = await MavTicket.shared.ensure(slug: slug) {
-                // 票的清单地址排第一：源站换过 uuid 的时候，片单里那条老地址已经不是这一部了，
-                // 而票里的这条一定是刚才页面真在用的那条。
-                if !ch.sources.contains(where: { MavTicketStore.uuid($0.url ?? "") == MavTicketStore.uuid(t.listURL) }) {
-                    ch.sources.insert(SrcDTO(url: t.listURL, label: "票据清单", verified: true), at: 0)
+            if direct == nil, MavTicketStore.shared.get(slug: slug) == nil {
+                let cands = ch.sources.compactMap { $0.url }.filter { u in
+                    guard let h = URL(string: u)?.host else { return false }
+                    return AppConfig.isMissavCDN(h) || u.contains("surrit")
                 }
-                // 片单里那条老地址（旧 uuid）如果曾经验通过，会排在候选第一位把票顶掉 ——
-                // 源站换 uuid 之后它就是死链了，这里连同「验过」的记录一起清掉。
-                if let v = Fast.shared.verified(ch.id),
-                   MavTicketStore.uuid(v) != MavTicketStore.uuid(t.listURL) {
-                    Fast.shared.forget(ch.id)
+                if !cands.isEmpty {
+                    status = "正在取片源清单…"
+                    let probe = cands
+                    direct = await Task.detached(priority: .userInitiated) { () -> String? in
+                        for u in probe.prefix(3) {
+                            if await MavResolve.probeKind(u, timeout: 5) == "ok" { return u }
+                        }
+                        return nil
+                    }.value
                 }
+            }
+            if let d = direct {
+                Diag.shared.add("\(ch.name)：MissAV 直连可用 → 直接用（不开浏览器取票）· \(MavResolve.short(d))")
+                ch.sources.removeAll { ($0.url ?? "") == d }
+                ch.sources.insert(SrcDTO(url: d, label: "直连清单", verified: true), at: 0)
+                if let v = Fast.shared.verified(ch.id), v != d { Fast.shared.forget(ch.id) }
                 Fast.shared.clearBads(for: ch.id)
-                Diag.shared.add("\(ch.name)：票就绪 · 清单 \(t.text.count) 字节 → 原生内核起播")
-            } else {
-                status = "这部这会儿取不到片源（借浏览器也没拿到清单）· 换一部试试"
-                Diag.shared.add("\(ch.name)：取票失败 → 不起播（不让你对着黑屏等）")
-                return
+                Fast.shared.remember(ch.id, d)
+            } else if MavTicketStore.shared.get(slug: slug) == nil {
+                status = "正在准备片源（借浏览器身份取清单，第一次几秒）…"
+                Diag.shared.add("\(ch.name)：MissAV 直连和缓存都没通 → 取票 · \(slug)")
+            }
+            // 有直连就不取票；直连失败才走下面这条兜底。
+            if direct == nil {
+                if let t = await MavTicket.shared.ensure(slug: slug) {
+                    // 票的清单地址排第一：源站换过 uuid 的时候，片单里那条老地址已经不是这一部了，
+                    // 而票里的这条一定是刚才页面真在用的那条。
+                    if !ch.sources.contains(where: { MavTicketStore.uuid($0.url ?? "") == MavTicketStore.uuid(t.listURL) }) {
+                        ch.sources.insert(SrcDTO(url: t.listURL, label: "票据清单", verified: true), at: 0)
+                    }
+                    // 片单里那条老地址（旧 uuid）如果曾经验通过，会排在候选第一位把票顶掉 ——
+                    // 源站换 uuid 之后它就是死链了，这里连同「验过」的记录一起清掉。
+                    if let v = Fast.shared.verified(ch.id),
+                       MavTicketStore.uuid(v) != MavTicketStore.uuid(t.listURL) {
+                        Fast.shared.forget(ch.id)
+                    }
+                    Fast.shared.clearBads(for: ch.id)
+                    Diag.shared.add("\(ch.name)：票就绪 · 清单 \(t.text.count) 字节 → 原生内核起播")
+                } else {
+                    status = "这部这会儿取不到片源（直连和浏览器都没拿到清单）· 换一部试试"
+                    Diag.shared.add("\(ch.name)：直连和取票都没通 → 不起播（不让你对着黑屏等）")
+                    return
+                }
             }
         }
         // **MissAV：点开前先确认清单还活着（131）。**
@@ -1367,6 +1409,24 @@ final class LiveStore: ObservableObject {
             urls.append(u)
         }
 
+        // **gw 源这轮没解析出来，不要说成「清单里没有源」（1.10.108 / 158）。**
+        // 157 日志里东森新闻第二次点开就是这样：
+        // ```
+        // 15:59:20  解析不通 · yt_ebc · zakatv-yt-probe-x7k2.web.zaka.live
+        // 15:59:25  东森新闻：清单里没有源，直接提示（不空转、不重试）
+        // ```
+        // 这台清单里本来只有 `gw: yt_ebc` 一条（地址是每次现解析出来的），
+        // 解析服务这一刻没回，就被盖成「清单坏了」。而且第一次失败时隧道刚拉黑了一个节点，
+        // 这时再解析一次多半就落在别的节点上了 —— 原来一次都不再问。
+        if urls.isEmpty, let gw = ch.gw, !GwResolver.isYouTube(gw) {
+            Diag.shared.add("\(ch.name)：这轮解析没取到地址（\(gw)）· 换节点再解析一次")
+            if let u = await GwResolver.shared.resolvePlayable(gw, seconds: 6), !seen.contains(u) {
+                urls.append(u)
+                seen.insert(u)
+                Diag.shared.add("\(ch.name)：重解析拿到了 · \(u.prefix(48))")
+            }
+        }
+
         guard !urls.isEmpty else {
             // 清单里本来就没源（台湾那批付费台、央视几个付费频道）：
             // 以前这里会「刷新一次 → 再排 12 秒/24 秒两轮重试」，用户盯黑屏等半分钟还是黑的。
@@ -1378,8 +1438,15 @@ final class LiveStore: ObservableObject {
                 Diag.shared.add("\(ch.name)：磁力片这轮没连上片源（原因见上面的磁力日志）")
                 return
             }
-            status = "这台暂无可用源 · 换一个台"
-            Diag.shared.add("\(ch.name)：清单里没有源，直接提示（不空转、不重试）")
+            // **158：分清「清单里本来没源」和「这一轮网络没通」**——
+            // 对用户是两件事：前者该换台，后者再点一次就好。
+            if let gw = ch.gw {
+                status = "这轮没解析到地址（网络没通）· 再点一次试试"
+                Diag.shared.add("\(ch.name)：解析两次都没取到地址（\(gw)）· 不是清单里没源，是这轮网络没通")
+            } else {
+                status = "这台暂无可用源 · 换一个台"
+                Diag.shared.add("\(ch.name)：清单里真没有源（这台本来就没配），不空转")
+            }
             _ = await refreshThenReplay(ch, gen)
             return
         }
