@@ -2537,6 +2537,14 @@ final class PlaylistRelay {
         return e.viaTunnel
     }
 
+    /// MissAV 取清单一律用这个分块头（159）。
+    ///
+    /// 实测差别只有这一个头：同一台机器、同一条地址、同一个 UA——
+    /// 带 `Range` 回的是 200/206 + 真清单（含 `#EXTM3U`、`#EXTINF`），
+    /// 不带就回 200 + 一两 MB 的 CF 拦截页（`无 #EXTM3U`）。
+    /// 清单本身只有几十到几百 KB，要 1MB 不影响解析，还给末尾的 `#EXT-X-ENDLIST` 留足余量。
+    static let mavRangeHeader = "bytes=0-1048575"
+
     private func fetchMissav(_ u: URL, direct: Double = 8.0, viaTunnel: Double = 8.0,
                              range: String? = nil, retryDirect: Bool = false,
                              playlist: Bool = true) -> FetchResult {
@@ -2570,6 +2578,20 @@ final class PlaylistRelay {
             if playlist, Self.mavCFBlocked(r) {
                 noteMavEgressBlocked(host, viaTunnel: locked)
             }
+            // **159：锁定的出口同样要补分块请求。**
+            // 起播成功那一刻就把出口钉死了，之后每次重读清单都走这一格。
+            // 原来这里只补一次、拿不到就判失败 —— 等于播到第一次重读就断。
+            if playlist, !Self.mavGone(r) {
+                var ranged = build(locked ? viaTunnel : direct)
+                ranged.setValue(Self.mavRangeHeader, forHTTPHeaderField: "Range")
+                let rr = fetch(u, using: ranged)
+                if missavAccept(rr, playlist: playlist) {
+                    noteGoodEgress(host, viaTunnel: locked)
+                    Diag.shared.addThrottled("MissAV 锁定出口补分块请求头取到真清单（\(missavBrief(rr))）· \(host)",
+                                             key: "mav.range.lock.\(host)", seconds: 300)
+                    return rr
+                }
+            }
             if playlist {
                 Diag.shared.addThrottled("MissAV 清单没取到（锁定\(locked ? "走节点" : "直连") · \(missavBrief(r))）· \(host)",
                                          key: "mav.lockfail.\(host)", seconds: 20)
@@ -2597,6 +2619,28 @@ final class PlaylistRelay {
                                              key: "mav.direct.ok.\(host)", seconds: 300)
                 }
                 return directRes
+            }
+            // **159：直连也必须补一次分块请求。这是 158 真机日志里最后一块拼图。**
+            //
+            // 158 日志（20:00:16 → 20:00:59）同时出现了两种结果、指向同一条地址：
+            //   · 20:00:16 预检带 `Range: bytes=0-4095` → 判「直连可用」（真拿到 #EXTM3U）；
+            //   · 20:00:59 中继取清单不带 Range → `200 · 1962532 字节 · 无 #EXTM3U`（CF 拦截页）。
+            // 于是出现最荒诞的一幕：预检说这条能播、起播后中继自己取不到、19 秒超时跳下一条。
+            //
+            // 146 那一版已经发现「带分块头能过、不带过不了」，但那条兜底**只补在节点分支**上，
+            // 直连这条从来没补过 —— 而直连正好是现在的主路（用户要不挂代理也能播）。
+            // 所以前几版「实验室验通了、真机还是不行」：验的是页面身份，漏的是这条原生直连。
+            if playlist, !Self.mavGone(directRes) {
+                var ranged = build(direct)
+                ranged.setValue(Self.mavRangeHeader, forHTTPHeaderField: "Range")
+                let rr = fetch(u, using: ranged)
+                if missavAccept(rr, playlist: playlist) {
+                    noteGoodEgress(host, viaTunnel: false)
+                    Tunnel.shared.setEgressHint(host, viaTunnel: false)
+                    Diag.shared.addThrottled("MissAV 直连补分块请求头取到了真清单（\(missavBrief(rr))）· \(host)",
+                                             key: "mav.range.direct.\(host)", seconds: 300)
+                    return rr
+                }
             }
             // **132：先判「源站把这部撤了」，再谈出口。**
             // 撤片跟出口一点关系都没有 —— 换 3 个节点只会白花 14 秒（132 日志就是这么耗掉的）。
@@ -2630,7 +2674,7 @@ final class PlaylistRelay {
             // 所以：先按原样要，没要到真清单就补一次分块请求，别把「本来就拿得到的清单」判成被挡。
             if playlist, !Self.mavGone(viaRes) {
                 var ranged = build(viaTunnel)
-                ranged.setValue("bytes=0-262143", forHTTPHeaderField: "Range")
+                ranged.setValue(Self.mavRangeHeader, forHTTPHeaderField: "Range")
                 let rr = fetch(u, using: ranged)
                 if missavAccept(rr, playlist: playlist) {
                     Tunnel.shared.setEgressHint(host, viaTunnel: true)
