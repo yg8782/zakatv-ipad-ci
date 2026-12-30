@@ -182,6 +182,10 @@ final class Offline: ObservableObject {
         Self.sizeText(entries[id]?.bytes ?? 0)
     }
 
+    /// 存了几部（设置页「离线下载（存到本机）」那行「已存 N 部」读它）。
+    /// 152 那次就是漏了这个成员，两处 UI 一用编译器就炸 —— 补在这里，别再从 UI 反推。
+    var count: Int { entries.count }
+
     var totalBytes: Int { entries.values.reduce(0) { $0 + $1.bytes } }
     var totalText: String { Self.sizeText(totalBytes) }
     var list: [Entry] { entries.values.sorted { $0.at > $1.at } }
