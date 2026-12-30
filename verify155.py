@@ -33,6 +33,8 @@ for probe, name in [
     ("MavTicketStore.shared.cookie(forHost:", "中继带票据 cookie"),
     ("MavTicketStore.shared.referer(forUpstream:", "Referer 用片源页整条地址"),
     ("mavSegmentViaPage", "分片页面代取兜底"),
+    ("C115.orderedVariants", "115 多档退让（一档被挡退下一档）"),
+    ("relay.c115down.", "115 退档有日志"),
 ]:
     (ok if probe in relay else bad)(name)
 

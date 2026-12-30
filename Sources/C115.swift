@@ -126,7 +126,11 @@ enum C115 {
     /// 而内核手里只有 `http-header-fields` 那点东西 —— 115 的 CDN 认 Cookie + 115 UA，
     /// 内核直连一律 `HTTP error 403 Forbidden`，那条候选就等于被主动送去失败。
     /// master 与子清单必须全程在中继里带登录态走完，内核只该看到一份普通媒体清单。
-    static func bestVariant(_ text: String, want4K: Bool) -> String? {
+    /// 档位列表：**按偏好排好序**（want4K 时从高到低，否则从低到高）。
+    ///
+    /// 中继拿它一档一档试：最高档这一下被源站挡了（403/404），还能退到下一档，
+    /// 不至于把整部片判死 —— 155 之前就是「只挑一档、挡了就只记日志」。
+    static func orderedVariants(_ text: String, want4K: Bool) -> [String] {
         let t0 = normalize(text)
         let lines = t0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         struct V { let url: String; let height: Int; let bandwidth: Int }
@@ -151,12 +155,20 @@ enum C115 {
             i += 1
         }
         // 换行彻底认不出来时（整份挤成一行 / CR 被上游吃掉）——直接从全文里捞地址，别再判空壳。
-        guard !vs.isEmpty else { return scanVariants(t0, want4K: want4K) }
+        guard !vs.isEmpty else {
+            return scanVariants(t0, want4K: want4K).map { [$0] } ?? []
+        }
         // 高的是 3840x2160(BD)、低的是 1920x1080(UD)；高度一样就比带宽
-        let pick = want4K
-            ? vs.max { a, b in a.height != b.height ? a.height < b.height : a.bandwidth < b.bandwidth }
-            : vs.min { a, b in a.height != b.height ? a.height < b.height : a.bandwidth < b.bandwidth }
-        return pick?.url
+        let sorted = vs.sorted { a, b in
+            if a.height != b.height { return want4K ? a.height > b.height : a.height < b.height }
+            return want4K ? a.bandwidth > b.bandwidth : a.bandwidth < b.bandwidth
+        }
+        var seen = Set<String>()
+        return sorted.map { $0.url }.filter { seen.insert($0).inserted }
+    }
+
+    static func bestVariant(_ text: String, want4K: Bool) -> String? {
+        orderedVariants(text, want4K: want4K).first
     }
 
     /// 兜底：换行不标准时，从全文里直接捞 `https://....m3u8` 地址挑一档。

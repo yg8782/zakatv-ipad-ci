@@ -1901,30 +1901,42 @@ final class PlaylistRelay {
         let text = C115.normalize(rawText)
         let want4K = Prefs.cloud4K
 
-        // ① master：挑目标档 → 中继代取子清单 → 有分片就交给内核
-        if let v = C115.bestVariant(text, want4K: want4K) {
-            let vurl = absolute(v, base: base) ?? v
-            let tier = vurl.contains("_3840") ? "3840x2160(4K)" : vurl.contains("_1920") ? "1920x1080(1080P)" : "单档"
-            for attempt in 0..<2 {
-                guard let got = cloudGet(vurl) else { continue }
-                Diag.shared.addThrottled(
-                    "115 子清单\(attempt == 0 ? "取回" : "重取") HTTP \(got.status) · \(got.body.count) 字节 · \(tier)",
-                    key: "relay.c115var.\(id)", seconds: 20)
-                guard (200..<400).contains(got.status) else { continue }
-                let vt = Self.decodeText(got.body) ?? ""
-                if vt.contains("#EXTINF") {
-                    if finishCloudPlaylist(fd, text: vt, base: URL(string: vurl) ?? base, id: id) { return }
-                } else if let segLine = Self.firstMediaLine(vt),
-                          let seg = absolute(segLine, base: URL(string: vurl) ?? base),
-                          let bytes = cloudProbe(seg), bytes > 0 {
-                    // 子清单还没出分片，但首片能取到字节 —— 说明链路是好的，只是这一下清单没长齐，再要一次
-                    Diag.shared.addThrottled("115 子清单没分片、首片实检 \(bytes) 字节 → 再取一次",
-                                             key: "relay.c115probe.\(id)", seconds: 20)
-                    continue
+        // ① master：按偏好一档一档试 —— 某一档被源站挡了（403/404）就退下一档。
+        //    155 之前只挑一档、挡了只记一行日志，整部片就判死 —— 这是那个缺口。
+        let tiers = C115.orderedVariants(text, want4K: want4K)
+        if !tiers.isEmpty {
+            var tried: [String] = []
+            for (idx, v) in tiers.enumerated() {
+                let vurl = absolute(v, base: base) ?? v
+                let tier = Self.cloudTierName(vurl)
+                var lastStatus = 0
+                for attempt in 0..<2 {
+                    guard let got = cloudGet(vurl) else { continue }
+                    lastStatus = got.status
+                    Diag.shared.addThrottled(
+                        "115 子清单\(attempt == 0 ? "取回" : "重取") HTTP \(got.status) · \(got.body.count) 字节 · \(tier)",
+                        key: "relay.c115var.\(id)", seconds: 20)
+                    guard (200..<400).contains(got.status) else { continue }
+                    let vt = Self.decodeText(got.body) ?? ""
+                    if vt.contains("#EXTINF") {
+                        if finishCloudPlaylist(fd, text: vt, base: URL(string: vurl) ?? base, id: id) { return }
+                    } else if let segLine = Self.firstMediaLine(vt),
+                              let seg = absolute(segLine, base: URL(string: vurl) ?? base),
+                              let bytes = cloudProbe(seg), bytes > 0 {
+                        // 子清单还没出分片，但首片能取到字节 —— 说明链路是好的，只是这一下清单没长齐，再要一次
+                        Diag.shared.addThrottled("115 子清单没分片、首片实检 \(bytes) 字节 → 再取一次",
+                                                 key: "relay.c115probe.\(id)", seconds: 20)
+                        continue
+                    }
+                }
+                tried.append("\(tier) HTTP \(lastStatus)")
+                if idx + 1 < tiers.count {
+                    Diag.shared.addThrottled("115 \(tier) 这档取不到（HTTP \(lastStatus)）→ 退下一档（共 \(tiers.count) 档）",
+                                             key: "relay.c115down.\(id)", seconds: 15)
                 }
             }
             markFailId(id)
-            Diag.shared.addThrottled("115 子清单这轮取不到分片 · 判这条不通（内核没登录态，不交它）",
+            Diag.shared.addThrottled("115 各档都取不到分片（\(tried.joined(separator: " / "))）· 判这条不通（内核没登录态，不交它）",
                                      key: "relay.c115dead.\(id)", seconds: 15)
             reply(fd, 502, "text/plain", Data("cloud playlist unavailable".utf8))
             return
@@ -2135,6 +2147,13 @@ final class PlaylistRelay {
     }
 
     /// master 里的档位列表（BANDWIDTH 从高到低）。`absolute()` 会把相对地址补全。
+    /// 115 那两档的显示名（日志里一眼看出在试哪一档）
+    private static func cloudTierName(_ u: String) -> String {
+        if u.contains("_3840") || u.contains("_2160") { return "3840x2160(4K)" }
+        if u.contains("_1920") || u.contains("_1080") { return "1920x1080(1080P)" }
+        return "单档"
+    }
+
     private func variantList(_ text: String, base: URL) -> [(band: Int, url: String, label: String)] {
         var out: [(Int, String, String)] = []
         var pendingBand = 0
