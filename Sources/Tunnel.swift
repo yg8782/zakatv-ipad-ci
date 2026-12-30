@@ -423,6 +423,23 @@ final class Tunnel {
     private var egressByNode: [String: String] = [:]
     private var egressProbedAt: Date = .distantPast
 
+    // MARK: - googlevideo 会话出口粘性（1.10.110 / 161）
+    //
+    // 160 真机日志把这条拍得很清楚：清单和分片落到了**两个不同节点**上。
+    //   21:50:05  隧道 · 台湾-Basic-BGP-01 · manifest.googlevideo.com
+    //   21:51:05  隧道 · 台湾-Pro家宽-01   · rr2---sn-2op5q5-5u.googlevideo.com
+    //   21:51:24  分片取不到，退回直连 · rr2---sn-2op5q5-5u.googlevideo.com · 310
+    // 分片是被清单那一次连接「带上去」的：同一场直播的清单和分片必须同一个出口，
+    // 换了出口 googlevideo 直接把连接掐掉（内核报 CFNetwork 310），中继只能 302 退回直连。
+    //
+    // 原来的 `pinnedFirst` 是按直链里 `/ip/185.150.190.92/` 去比对节点出口 IP ——
+    // 那个 IP 是签发服务自己的出口，不是我们节点的，`egressByNode` 永远匹配不上，
+    // 于是每个 host 各按延迟各挑一次，两个 host 必然是两条出口。
+    // 现在换成**按会话粘住节点**：一旦某个节点给 googlevideo 通上了，这一场就跟着它走；
+    // 它被拉黑/不可用时照旧降级到别的节点（不会因为粘住而卡死）。
+    private var stickyLabel: String?
+    private var stickyAt = Date.distantPast
+
     /// 从 googlevideo 直链里记下这条会话钉住的出口 IP。
     func noteEgress(from url: String) {
         guard url.lowercased().contains("googlevideo.com") else { return }
@@ -489,6 +506,22 @@ final class Tunnel {
     }
 
     /// 出口 IP 与这条会话签名一致的节点排到最前（其余保留在后面，连不上时还能兜底）。
+    /// 把「这一场已经用通的节点」提到第一位（googlevideo 专用）。
+    /// 只提一位，不做硬绑定：该节点被拉黑、或 15 分钟内没再用过，就退回原来的延迟顺序。
+    private func stickyFirst(_ nodes: [SsNode]) -> [SsNode] {
+        lock.lock()
+        let want = stickyLabel
+        let fresh = Date().timeIntervalSince(stickyAt) < 900
+        var deadNow = false
+        if let w = want {
+            deadNow = dead.contains(w) || (badUntil[w] ?? .distantPast) > Date()
+        }
+        lock.unlock()
+        guard let want = want, fresh, !deadNow,
+              let hit = nodes.first(where: { $0.label == want }) else { return nodes }
+        return [hit] + nodes.filter { $0.label != want }
+    }
+
     private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {
         lock.lock()
         let want = sessionEgress
@@ -1140,9 +1173,12 @@ final class Tunnel {
             return a.offset < b.offset
         }.map { $0.element }
         var usable = ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
-        // googlevideo：整条会话只认签发时的出口 IP，否则分片必然 403
+        // googlevideo：同一场直播的清单和分片必须是同一个出口。
+        // ① stickyFirst —— 跟住这一场已经用通的节点（见 stickyLabel 那段说明）；
+        // ② pinnedFirst —— 再按直链里 /ip/ 签名兜一层（按实测基本匹配不上，留着不碍事）。
         if host.lowercased().contains("googlevideo") {
             sweepEgress()
+            usable = stickyFirst(usable)
             usable = pinnedFirst(usable)
         }
 
@@ -1165,6 +1201,18 @@ final class Tunnel {
                 continue
             }
             lock.lock(); badUntil.removeValue(forKey: node.label); lock.unlock()
+            // googlevideo：记住这一场用通的节点，后面同一场的分片跟着它走（见 stickyLabel）。
+            if host.lowercased().contains("googlevideo") {
+                lock.lock()
+                let changed = stickyLabel != node.label
+                stickyLabel = node.label
+                stickyAt = Date()
+                lock.unlock()
+                if changed {
+                    Diag.shared.addThrottled("会话出口钉住 · \(node.label) · \(host)",
+                                             key: "tunnel.sticky", seconds: 30)
+                }
+            }
             Diag.shared.addThrottled("隧道 · \(node.label) · \(host)", key: "tunnel-node", seconds: 60)
             return Upstream(fd: conn, writer: w, reader: r, label: node.label)
         }

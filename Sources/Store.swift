@@ -2329,8 +2329,30 @@ final class LiveStore: ObservableObject {
                 let viaRelay = rl.routesThroughRelay(playingURL)
                 let cloudVod = Self.isRelayHeavy(playingURL)
                 let useRelayStats = viaRelay && !cloudVod
-                let upstreamGone = useRelayStats && ((stale >= 8 && !suppress) || idleNow >= 8)
-                let dropAt: TimeInterval = upstreamGone ? 8 : 20
+                // **1.10.110 / 161：`∞` 不是「上游断了」，是「这个数根本没用上」。**
+                //
+                // 160 真机日志 21:51:30 与 21:51:46（东森新闻，两次都是刚出画面十几秒）：
+                //   播放位置 8 秒没动 → 判定断流
+                //     （中继 ∞ 秒前还在收上游数据 · 上游清单 7.1 秒没出新片 · 期间没续接）
+                // `∞` 在这条流上是**必然的**：YouTube 的分片一开始由中继代取，取不到就 302
+                // 退回内核直连，之后字节再也不经过中继 → `noteRawBytes()` 一次都不写 →
+                // `rawIdleSeconds()` 恒为 `.infinity`。旧判据 `idleNow >= 8` 对它恒成立，
+                // 于是 dropAt 从 20 秒掉到 8 秒：直播 HLS 5 秒一片、起播还要填 3 片缓冲，
+                // 任何一次正常抖动都会在 8 秒被自己掐掉 → 重签 → 十几秒后再掐一次。
+                // 用户看到的就是「播一播就断」，而日志里每一次都写着 8 秒。
+                //
+                // 改法（三条，都只收紧判据、不放宽换源）：
+                // ① `∞` 一律不算证据（`isFinite`）。只有「中继真在收字节」这个数才有意义。
+                // ② 清单停滞门槛 8 → 12 秒：YouTube 直播的 target duration 就是 5 秒，
+                //    8 秒只等了一次半刷新，源站正常排队也算「停滞」，太窄。
+                // ③ 门槛同步抬到 12 秒，跟 ② 对齐，不再出现「12 秒的判据配 8 秒的行动」。
+                // 真停更的源照样 12 秒收（160 的 Blacked Raw 那种 8 秒收本来也只快 4 秒，
+                // 却把每一条正常直播都当成了停更）。
+                let idleKnown = idleNow.isFinite
+                let idleGone = idleKnown && idleNow >= 10
+                let staleGone = stale.isFinite && stale >= 12 && !suppress
+                let upstreamGone = useRelayStats && (idleGone || staleGone)
+                let dropAt: TimeInterval = upstreamGone ? 12 : 20
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {
                         // 等这一针接缝过去
