@@ -11,6 +11,7 @@ on:
       - 'Sources/**'
       - 'Resources/**'
       - 'project.yml'
+      - 'tools/**'
       - '.github/workflows/build-intel.yml'
 
 concurrency:
@@ -102,6 +103,14 @@ jobs:
           set -e
           python3 daily/align_tv_logos.py /tmp/src_remote.json
           echo "logos_tv 文件数: $(ls Resources/logos_tv | wc -l | tr -d ' ')"
+
+      - name: 115 那批片的占位封面换成各自的真缩略图（155）
+        run: |
+          # 1215 部片直接挂用户 115 网盘，文件名没有厂牌番号，现成封面源对不上号，
+          # 包内只能给一张 fill_*.jpg 占位 —— 同一张被十几部共用，看着就是「封面全是重复」。
+          # 这里按 pickcode 向 115 要它自己那部片的缩略图（webapi 回 thumb_url）。
+          # 失败不拦构建：取不到就保持原样，App 端自愈那条路还在。
+          python3 tools/covers_115.py || true
 
       - name: 统一封面规格（154）
         run: |
