@@ -99,6 +99,14 @@ jobs:
           # 分区少于 8 或台数少于 160 就不出包（scripts/check_playlist.py 里判）
           python3 scripts/check_playlist.py Resources/sources.json
 
+      - name: 115 那批片的占位封面换成各自的真缩略图（155）
+        run: |
+          # 1215 部片是直接挂用户 115 网盘的，文件名没有厂牌番号，现成封面源都对不上，
+          # 只能给一张 fill_*.jpg 占位 —— 同一张被十几部共用，用户看到就是「封面全是重复」。
+          # 这里按 pickcode 一部一部向 115 要它自己的缩略图（webapi 回 thumb_url）。
+          # 失败不拦构建：取不到就保持原样，App 端还有自愈那条路。
+          python3 tools/covers_115.py || true
+
       - name: 统一封面规格（154）
         run: |
           # 同一个区里混着 5~9 种尺寸（1280x720 / 640x724 / 499x281 / 480x270），
