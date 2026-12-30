@@ -175,6 +175,12 @@ final class PlaylistRelay {
     }
     private var cache: [String: CacheEntry] = [:]
 
+    /// **163：起播判定（`mavPlaylistUsable`）实取到的清单原文。**
+    /// 键是那条上游地址。起播那一跳直接用它，不再向 CDN 要第二次 ——
+    /// 第二次正是会被要求人机校验的那一次（162 日志里同一地址 2.6 秒内一真一假）。
+    private struct MavPreload { let text: String; let base: URL; let at: Date }
+    private var mavPreload: [String: MavPreload] = [:]
+
     /// 用户改了「115 画质」这类会影响清单内容的开关后调一下：
     /// 把已经裁好的 master 缓存全丢掉，下一次点开就按新偏好重新取。
     /// （不丢的话最多要等 15 秒缓存过期才生效，用户会以为开关没反应。）
@@ -1006,12 +1012,31 @@ final class PlaylistRelay {
         // `curl`/`URLSession` 拿回来的是 403/挑战页，而片源页里 `fetch` 拿回来的是
         // 60645 字节真清单（`#EXTM3U` + 1866 条 `#EXTINF`）。补头、换出口、换域名都不改变这一点。
         // 票就是那次页面请求的原文，把它交给内核，等于让内核拿到「浏览器拿到的那一份」。
+        //
+        // **163：起播判定刚实取过这条地址，就用那份原文，不再打第二次 CDN。**
+        //
+        // 162 真机日志 23:29:36 那轮是这么浪费掉的：
+        //   23:29:36.036 预检 `58696 字节 · 含 #EXTM3U`（真清单）
+        //   23:29:36.245 判「直连可用 → 直接用」
+        //   23:29:38.618 中继取同一条地址 `127088 字节 · 无 #EXTM3U`（拦截页）
+        // 两次相隔 2.6 秒，第二次就是 CF 要挑战的那一次。手里明明有一份刚取到的真清单，
+        // 却丢掉它再要一遍 —— 这一遍必被挡，然后内核 19 秒没画面。
+        lock.lock()
+        let pre = mavPreload[u.absoluteString]
+        lock.unlock()
+        if let pre, Date().timeIntervalSince(pre.at) < 180, AppConfig.isMissavCDN(u.host) {
+            Diag.shared.addThrottled("MissAV 用起播判定实取的那份清单 · \(pre.text.count) 字节（不再打第二次 CDN）· \(id)",
+                                     key: "relay.mavpre.\(id)", seconds: 30)
+            serveMissavPlaylist(fd, text: pre.text, base: pre.base, id: id, skipCache: true)
+            return
+        }
+
         if AppConfig.isMissavCDN(u.host), u.absoluteString.contains(".m3u8"),
            let t = MavTicketStore.shared.get(upstream: u.absoluteString),
            let tb = URL(string: t.listURL) {
             Diag.shared.addThrottled("MissAV 用票据清单 · \(t.text.count) 字节（页面身份取的，不再撞 CDN）· \(tb.lastPathComponent)",
                                      key: "relay.mavticket.\(id)", seconds: 30)
-            serveMissavPlaylist(fd, text: t.text, base: tb, id: id)
+            serveMissavPlaylist(fd, text: t.text, base: tb, id: id, skipCache: true)
             return
         }
 
@@ -2063,14 +2088,14 @@ final class PlaylistRelay {
     /// 而 MissAV 每部片是完整点播表（几百片 + ENDLIST）。走直播那套的结果是
     /// 点开从片尾起播、想拖进度也没片 —— 115 转码清单那次就是这么废掉的。
     private func serveMissavPlaylist(_ fd: Int32, text rawText: String, base: URL, id: String,
-                                     depth: Int = 0, root: URL? = nil) {
+                                     depth: Int = 0, root: URL? = nil, skipCache: Bool = false) {
         let text = C115.normalize(rawText)
         let rootURL = root ?? base
 
         // ⓿ **清单本地化（131）**：这一部抓到过一次真清单，就把它存本机。
         // 12 小时内再点开直接拿本机这份，只把分片交给中继去取 ——
         // 等于「m3u8 内置到本机」，省掉取清单那一跳；CDN 那边只是换签名/抽风也不会一次点开就死。
-        if depth == 0, let hit = Self.mavCacheLoad(rootURL) {
+        if depth == 0, !skipCache, let hit = Self.mavCacheLoad(rootURL) {
             Diag.shared.addThrottled("MissAV 用本机存的清单 · \(hit.text.count) 字节（不用再跟 CDN 要一遍）· \(rootURL.lastPathComponent)",
                                      key: "relay.mavcache.\(id)", seconds: 30)
             serveMissavCache(fd, text: hit.text, base: hit.base, id: id, root: rootURL)
@@ -2079,11 +2104,31 @@ final class PlaylistRelay {
 
         // ① master：按 BANDWIDTH 从高到低试，取到第一份带分片的子清单
         let variants = variantList(text, base: base)
+        // **163：master 的子清单如果在票里，就直接用 —— 绝不回 CDN 再要一次。**
+        //
+        // 162 真机日志 23:31:07 那轮卡的就是这一跳：票是 71928 字节的 master，
+        // 中继拿着它还得回 CDN 取子清单，而那条请求只放行页面身份。
+        // 一次直连 8 秒 + 一次节点 10 秒，内核 19 秒判死，分片一跳一个请求都没发出去。
+        // 现在取票时那个页面顺手把 1080p 子清单一并取回来了（MavTicket.harvest）。
+        if !variants.isEmpty, depth < 2,
+           let t = MavTicketStore.shared.get(upstream: rootURL.absoluteString),
+           let mt = t.mediaText, mt.contains("#EXTINF") {
+            let mb = URL(string: t.mediaURL ?? "") ?? base
+            Diag.shared.addThrottled("MissAV 用票据子清单 · \(mt.count) 字节（页面身份取的，不回 CDN 再要一次）· \(mb.lastPathComponent)",
+                                     key: "relay.mavsub.\(id)", seconds: 30)
+            serveMissavPlaylist(fd, text: mt, base: mb, id: id, depth: depth + 1, root: rootURL)
+            return
+        }
         if !variants.isEmpty, depth < 2 {
             for v in variants {
                 guard let vURL = URL(string: v.url) else { continue }
                 let got = fetchMissav(vURL)
-                guard (200..<400).contains(got.status), let t2 = Self.decodeText(got.body) else { continue }
+                guard (200..<400).contains(got.status), let t2 = Self.decodeText(got.body) else {
+                    // 163：这条以前是静默 continue —— 19 秒空转在日志里一个字都不留
+                    Diag.shared.addThrottled("MissAV 子清单没取到（\(missavBrief(got))）· \(v.label)",
+                                             key: "relay.mavvarfail.\(id).\(depth)", seconds: 20)
+                    continue
+                }
                 if t2.contains("#EXTINF") {
                     Diag.shared.addThrottled("MissAV 子清单取回 HTTP \(got.status) · \(got.body.count) 字节 · \(v.label)",
                                              key: "relay.mavvar.\(id)", seconds: 20)
@@ -2822,7 +2867,19 @@ final class PlaylistRelay {
     /// 127088 字节拦截页 → 起播 → 19 秒没画面。两个身份、两套判定，判定再好也不代表这条路真通。
     func mavPlaylistUsable(_ url: URL) -> Bool {
         let r = fetchMissav(url, direct: 4.0, viaTunnel: 4.0)
-        return missavAccept(r, playlist: true)
+        guard missavAccept(r, playlist: true), let t = Self.decodeText(r.body), t.contains("#EXTINF") else {
+            return false
+        }
+        // 163：这份就是起播要用的清单，留着。起播那一跳不再打 CDN。
+        lock.lock()
+        mavPreload[url.absoluteString] = MavPreload(text: t, base: r.finalURL, at: Date())
+        // 只留最近 8 条（用户来回点片，别让这张表长大）
+        if mavPreload.count > 8 {
+            let now = Date()
+            mavPreload = mavPreload.filter { now.timeIntervalSince($0.value.at) < 180 }
+        }
+        lock.unlock()
+        return true
     }
 
     /// MissAV 的分片：由中继带 Referer + 浏览器 UA 代取（直连不通自动换节点）。

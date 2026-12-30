@@ -39,6 +39,16 @@ final class MavTicketStore {
         /// 域 → "a=b; c=d"（含 HttpOnly 的 cf_clearance、__cf_bm）
         let cookies: [String: String]
         let at: Date
+        /// **163：取票时顺手取回的子清单（页面身份）。**
+        ///
+        /// 票里那份 `text` 十有八九是 master：hook 截到的是页面播放器**加载的第一条** m3u8，
+        /// 也就是带 `#EXT-X-STREAM-INF` 的档位表，不是带 `#EXTINF` 的媒体清单。
+        /// 中继拿到 master 之后还得回 CDN 再要一次子清单 —— 而那一跳恰好是 CDN
+        /// 只放行页面身份的地方。162 真机日志 23:31:07 那轮就是这么死的：
+        /// 票是 71928 字节的 master，中继去取子清单，一次直连 8 秒 + 一次节点 10 秒，
+        /// 19 秒正好被内核判死，分片一跳连一个请求都没发出去。
+        var mediaURL: String? = nil
+        var mediaText: String? = nil
 
         /// 清单本身是有寿命的：VOD 整表 1866 片不会变，但 token / 签名会过期。
         /// 6 小时足够看完一整部，过期就重取一次（重取约 2~4 秒）。
@@ -182,9 +192,13 @@ final class MavTicket {
                                       listURL: got.listURL,
                                       text: got.text,
                                       cookies: got.cookies,
-                                      at: Date())
+                                      at: Date(),
+                                      mediaURL: got.mediaURL,
+                                      mediaText: got.mediaText)
         MavTicketStore.shared.put(t)
-        Diag.shared.add("MissAV 取票成功 · 清单 \(got.text.count) 字节 · 凭据 \(got.cookies.count) 个域 · \(slug)")
+        Diag.shared.add("MissAV 取票成功 · 清单 \(got.text.count) 字节"
+                        + (got.mediaText.map { " · 子清单 \($0.count) 字节" } ?? "")
+                        + " · 凭据 \(got.cookies.count) 个域 · \(slug)")
         return t
     }
 }
@@ -299,6 +313,8 @@ final class MavTicketEngine {
         let listURL: String
         let text: String
         let cookies: [String: String]
+        var mediaURL: String? = nil
+        var mediaText: String? = nil
     }
 
     func harvest(slug: String) async -> Harvested? {
@@ -374,11 +390,33 @@ final class MavTicketEngine {
                       let listURL = obj["url"] as? String,
                       let text = obj["text"] as? String, !text.isEmpty else { continue }
                 let cookies = await exportCookies(from: w)
+                // **163：master 的话，子清单当场一起取回来（还是这个页面、这套身份）。**
+                // 中继后续只认票里的原文，不会再回 CDN 要第二次 —— 那一次正是被挡的地方。
+                var mediaURL: String? = nil
+                var mediaText: String? = nil
+                if text.contains("#EXT-X-STREAM-INF") {
+                    let subs = Self.subPlaylists(in: text, base: listURL)
+                    if !subs.isEmpty,
+                       let arg = try? JSONSerialization.data(withJSONObject: Array(subs.prefix(4)), options: []),
+                       let jsArg = String(data: arg, encoding: .utf8),
+                       let rawM = await eval(Self.grabJS + "(\(jsArg));", in: w), !rawM.isEmpty,
+                       let dM = rawM.data(using: .utf8),
+                       let oM = (try? JSONSerialization.jsonObject(with: dM)) as? [String: Any],
+                       let mu = oM["url"] as? String,
+                       let mt = oM["text"] as? String, !mt.isEmpty {
+                        mediaURL = mu
+                        mediaText = mt
+                        Diag.shared.add("MissAV 取票 · 子清单一起取回 \(mt.count) 字节（起播不再回 CDN 要这一跳）· \(slug)")
+                    } else {
+                        Diag.shared.add("MissAV 取票 · 子清单这次没取到（master 里 \(subs.count) 个档位）· 起播时再试 · \(slug)")
+                    }
+                }
                 // 页面留着待命：原生取分片被挡时，就用这个页面代取（见 grabSegment）
                 keep = true
                 kept = (w, slug, Date())
                 web = nil
-                return Harvested(pageURL: page, listURL: listURL, text: text, cookies: cookies)
+                return Harvested(pageURL: page, listURL: listURL, text: text, cookies: cookies,
+                                 mediaURL: mediaURL, mediaText: mediaText)
             }
             // 撞上人机校验：页面标题会变，这时多等一会儿让它自己跑完
             if tick == 6 {
@@ -400,6 +438,26 @@ final class MavTicketEngine {
             else { lastWhy = "页面里没有可取用的清单" }
         }
         return nil
+    }
+
+    /// master 里的子清单地址（补成绝对地址，按出现顺序 = 码率从高到低）。
+    /// 只用来看「票里那份是不是 master」，不参与档位排序（排序在 Relay 里）。
+    private static func subPlaylists(in text: String, base: String) -> [String] {
+        guard let baseURL = URL(string: base) else { return [] }
+        var out: [String] = []
+        var want = false
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let t = raw.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { continue }
+            if t.hasPrefix("#EXT-X-STREAM-INF") { want = true; continue }
+            if t.hasPrefix("#") { continue }
+            if want {
+                if let u = URL(string: t, relativeTo: baseURL)?.absoluteURL.absoluteString,
+                   !out.contains(u) { out.append(u) }
+                want = false
+            }
+        }
+        return out
     }
 
     private func lastJSON(url: String, text: String) -> String? {
