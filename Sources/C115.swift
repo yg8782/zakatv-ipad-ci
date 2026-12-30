@@ -359,6 +359,46 @@ enum C115 {
         return ((resp as? HTTPURLResponse)?.statusCode ?? 0, String(data: data, encoding: .utf8) ?? "")
     }
 
+    /// 这一部片在 115 那边的**自己那张缩略图**（1.10.104 / 155）。
+    ///
+    /// 女优区那批片是直接挂 115 网盘的，文件名是「厂牌 年 月 日 演员」、**没有番号**，
+    /// 拿番号去 DMM/官网找封面永远对不上号，包里只能给一张 `fill_*.jpg` 占位图 ——
+    /// 同一张被十几部片共用，用户看到就是「封面全是重复」。
+    /// 115 自己是有每部片的海报帧的：`webapi` 回来的 `thumb_url` 就是它（4K/1080P 共用一条）。
+    static func thumbURL(_ pickcode: String, seconds: TimeInterval = 10) async -> String? {
+        let pc = pickcode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard pc.count >= 6 else { return nil }
+        let uidPart = uid.components(separatedBy: "_").first ?? uid
+        guard let u = URL(string: "https://webapi.115.com/files/video?pickcode=\(pc)&user_id=\(uidPart)")
+        else { return nil }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = seconds
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+        req.setValue(cookie, forHTTPHeaderField: "Cookie")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let t = obj["thumb_url"] as? String, t.hasPrefix("http") else { return nil }
+        return t
+    }
+
+    /// 把 115 那张缩略图下回来（图床认 UA + Referer；只认真 JPEG、太小的一律当没取到）
+    static func thumbData(_ urlStr: String, seconds: TimeInterval = 20) async -> Data? {
+        guard let u = URL(string: urlStr) else { return nil }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = seconds
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://115.com/", forHTTPHeaderField: "Referer")
+        req.setValue(cookie, forHTTPHeaderField: "Cookie")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return nil }
+        if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { return nil }
+        guard data.count > 3000, data.count > 3 else { return nil }
+        let b = [UInt8](data.prefix(3))
+        guard b == [0xFF, 0xD8, 0xFF] else { return nil }
+        return data
+    }
+
     /// 只取前 64KB：验「这一片能不能拿到字节」，不用为一个自检白下 1MB。
     private static func fetchHead(_ url: String, seconds: TimeInterval) async -> (Int, Int)? {
         guard let u = URL(string: url) else { return nil }

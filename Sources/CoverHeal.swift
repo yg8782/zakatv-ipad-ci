@@ -234,6 +234,75 @@ final class CoverHeal: ObservableObject {
         }
     }
 
+    // MARK: - 115 那批片（没有番号的那些）
+
+    /// 直接从 115 要每部片自己的缩略图（1.10.104 / 155）。
+    ///
+    /// 女优区 / LTX / 4K 区里 1215 部片是直接挂 115 网盘的，**没有番号**，
+    /// 按片名去片源站搜也常常搜不到（那批名字就是「厂牌 年 月 日 演员」），
+    /// 所以包里一直是 `fill_*.jpg` 占位图，一张被十几部共用 —— 看着就是「封面全是重复」。
+    /// 115 自己有海报帧，拿内置的登录态直接要就行，走的是用户自己家的网。
+    ///
+    /// `items` 是（片 id, pickcode）。串行取、一轮最多 limit 张，补好的当场换图。
+    func run115(_ items: [(id: String, pc: String)], limit: Int = 24) {
+        guard !running else { return }
+        let now = Date().timeIntervalSince1970
+        lock.lock()
+        var todo: [(id: String, pc: String)] = []
+        var seen = Set<String>()
+        for it in items where !okIDs.contains(it.id) && !seen.contains(it.id) {
+            if let t = failAt[it.id], now - t < 24 * 3600 { continue }
+            seen.insert(it.id)
+            todo.append(it)
+        }
+        lock.unlock()
+        if limit > 0, todo.count > limit { todo = Array(todo.prefix(limit)) }
+        guard !todo.isEmpty else { return }
+
+        running = true
+        stopFlag = false
+        doneCount = 0
+        okCount = 0
+        totalCount = todo.count
+        line = "准备向 115 要 \(todo.count) 张封面"
+        Diag.shared.add("封面自愈(115) · 开始 · \(todo.count) 张")
+
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            var ok = 0
+            var done = 0
+            for it in todo {
+                if self.shouldStop { break }
+                var data: Data? = nil
+                if let t = await C115.thumbURL(it.pc) {
+                    data = await C115.thumbData(t)
+                }
+                done += 1
+                if let d = data, self.save(d, for: it.id) {
+                    ok += 1
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .coverHealed, object: it.id)
+                    }
+                } else {
+                    self.noteFail(it.id)
+                }
+                let okNow = ok
+                let doneNow = done
+                await MainActor.run {
+                    self.doneCount = doneNow
+                    self.okCount = okNow
+                    self.line = "115 封面 \(okNow)/\(doneNow)"
+                }
+            }
+            let okFinal = ok
+            await MainActor.run {
+                self.running = false
+                self.line = "115 封面这一轮补好 \(okFinal) / \(todo.count) 张"
+            }
+            Diag.shared.add("封面自愈(115) · 结束 · 补好 \(okFinal) / \(todo.count)")
+        }
+    }
+
     // MARK: - 存盘
 
     private func save(_ data: Data, for id: String) -> Bool {

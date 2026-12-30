@@ -627,6 +627,28 @@ final class LiveStore: ObservableObject {
     /// 用户滚到第二屏时第一批就补好了，补好的当场换图（PosterCover 收通知重读）。
     private func healCovers(_ g: GroupDTO) {
         guard Prefs.coverHealAuto else { return }
+
+        // ① 115 那批（女优区 / LTX / 4K 里直接挂网盘的片）：没有番号，按片名去片源站也常搜不到，
+        //    包里只能给 fill_*.jpg 占位图（1215 张，一张被十几部共用）。这批发给 115 通道，
+        //    按 pickcode 要这部片自己的海报帧 —— 不联网找站，走用户自己家这条 115 通道最稳。
+        var items115: [(id: String, pc: String)] = []
+        for c in g.channels {
+            let cov = (c.cover ?? "").replacingOccurrences(of: "bundle:", with: "")
+            guard cov.isEmpty || cov.hasPrefix("fill_") else { continue }
+            for s in c.sources {
+                let u = s.url ?? ""
+                if u.hasPrefix("c115:") {
+                    items115.append((c.id, String(u.dropFirst("c115:".count))))
+                    break
+                }
+            }
+        }
+        if !items115.isEmpty {
+            Diag.shared.add("封面自愈(115) · 进区 · \(g.name) · 这区还差 \(items115.count) 张")
+            CoverHeal.shared.run115(items115, limit: 24)
+        }
+
+        // ② 有番号/有官网页的那批（同一个区里多部片共用一张图的）：开真浏览器按片名找
         let ids = g.channels.map { $0.id }
         let todo = CoverHeal.shared.pending(in: ids)
         guard !todo.isEmpty else { return }

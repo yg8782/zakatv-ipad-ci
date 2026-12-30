@@ -54,7 +54,22 @@ off = open("Sources/Offline.swift").read()
 (ok if "PlaylistRelay.decorate(&r)" in off else bad)("下载请求走 decorate（带票凭据）")
 (ok if "MavTicketStore.shared.get(slug: slug)" in off else bad)("下载取清单优先用票据")
 
-print("== 二、清单（v199 死源清理） ==")
+heal = open("Sources/CoverHeal.swift").read()
+c115 = open("Sources/C115.swift").read()
+for probe, where, name in [
+    ("func run115(", heal, "自愈有 115 缩略图通道"),
+    ("C115.thumbURL", heal, "自愈调 C115 要 thumb_url"),
+    ("static func thumbURL(", c115, "C115.thumbURL 实现"),
+    ("static func thumbData(", c115, "C115.thumbData 实现"),
+    ("CoverHeal.shared.run115(", store, "进区触发 115 封面补全"),
+]:
+    (ok if probe in where else bad)(name)
+
+proj = open("project.yml").read()
+(ok if 'MARKETING_VERSION: "1.10.104"' in proj else bad)("版本 1.10.104")
+(ok if 'CURRENT_PROJECT_VERSION: "155"' in proj else bad)("build 155")
+
+print("== 二、清单（v200 死源清理） ==")
 d = json.load(open("Resources/sources.json"))
 print("  version =", d.get("version"), "| 总台数 =", sum(len(g["channels"]) for g in d["groups"]))
 (ok if d.get("version") == 200 else bad)("清单版本 v200")
