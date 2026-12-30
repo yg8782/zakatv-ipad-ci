@@ -2791,7 +2791,19 @@ final class PlaylistRelay {
             reply(fd, 502, "text/plain", Data("missav seg unavailable".utf8))
             return
         }
+        noteMavSegmentOK(url, bytes: res.body.count)
         reply(fd, 200, "video/mp2t", res.body)
+    }
+
+    /// MissAV 分片到位（159）。
+    ///
+    /// 以前分片这条**完全静默** —— 成功不打、失败才打。真机上「清单拿到了、画面却不出」时，
+    /// 光看日志分不清是分片一片都没到、还是到了但解码不出来，只能靠猜。
+    /// 现在成功也留一条（一分钟最多一条，带文件名和字节数）：有这条就说明数据在流动。
+    private func noteMavSegmentOK(_ url: URL, bytes: Int) {
+        guard AppConfig.isMissavCDN(url.host) else { return }
+        Diag.shared.addThrottled("MissAV 分片到位 · \(url.lastPathComponent) · \(bytes) 字节（分片这条路是通的；画质/解码的问题就看别的行）",
+                                 key: "seg.mav.ok", seconds: 60)
     }
 
     /// 点播日志的前缀：同一套「整表保留」逻辑现在两家在用，日志得分得清是谁
