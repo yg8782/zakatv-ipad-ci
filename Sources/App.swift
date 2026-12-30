@@ -2282,7 +2282,7 @@ struct CoverHealSection: View {
 
     var body: some View {
         Section("封面自愈") {
-            Text("装包时有一批片的封面是重复的：同一个区里好几部不同的片，摆的是同一张图（打包时抽帧取错，不是显示问题）。这里按番号/片名去源站把每部自己的官方封面取回来，存在这台 iPad 上，取到一张换一张。")
+            Text("装包时有一批片的封面是重复的：同一个区里好几部不同的片，摆的是同一张图（打包时抽帧取错，不是显示问题）。这里按番号/片名去源站把每部自己的官方封面取回来，存在这台 iPad 上，取到一张换一张。\n\n女优区/LTX/4K 里还有 1000 多部是直接挂 115 网盘的、**没有番号**：按片名搜不到官网页，115 的图床（static.115.com）也已经注销，只能从**这一部自己的云盘清单里抽一帧**—— 进到这类区会自动抽 8 张，想一口气补完就点下面第三颗按钮。")
                 .font(.footnote)
             Toggle("进到这类区时自动补（一次最多 12 张）", isOn: Binding(
                 get: { Prefs.coverHealAuto },
@@ -2307,6 +2307,24 @@ struct CoverHealSection: View {
                     }
                 }
                 heal.run(ids: ids, titles: titles, limit: 40)
+            }
+            .disabled(heal.running)
+            // 157：没有番号的那批（女优区 / LTX / 4K 里直接挂 115 网盘的片）上面那颗按钮够不着 ——
+            // 它们既搜不到官网页，115 的图床也注销了，只能从**这一部自己的云盘清单里抽一帧**。
+            // 进区时会自动抽 8 张，这条是给「想一口气补完」用的：一部要 3~10 秒，1000 多部就是几个钟头，随时能停。
+            Button("从 115 云盘抽帧补没有番号的那批（一次 200 张，慢，可停）") {
+                guard !heal.running else { return }
+                var items: [(id: String, pc: String, name: String)] = []
+                for g in store.playlist.groups {
+                    for c in g.channels {
+                        let cov = (c.cover ?? "").replacingOccurrences(of: "bundle:", with: "")
+                        guard cov.isEmpty || cov.hasPrefix("fill_") else { continue }
+                        if let u = c.sources.compactMap({ $0.url }).first(where: { $0.hasPrefix("c115:") }) {
+                            items.append((c.id, String(u.dropFirst("c115:".count)), c.name))
+                        }
+                    }
+                }
+                heal.run115(items, limit: 200)
             }
             .disabled(heal.running)
             if !heal.line.isEmpty {

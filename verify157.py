@@ -79,6 +79,8 @@ proj = open("project.yml").read()
 
 app = open("Sources/App.swift").read()
 (ok if "封面抽帧自愈（157）" in app else bad)("启动横幅写了 157 改了什么")
+(ok if "从 115 云盘抽帧补没有番号的那批" in app else bad)("设置页一键补全按钮")
+(ok if "heal.run115(items, limit: 200)" in app else bad)("一键补全走 run115（一次 200 张）")
 
 if len(sys.argv) > 1 and sys.argv[1].endswith(".ipa"):
     ipa = sys.argv[1]
