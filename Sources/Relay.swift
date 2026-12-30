@@ -2102,6 +2102,23 @@ final class PlaylistRelay {
             return
         }
 
+        // ⓪.5 **媒体清单先认（164 根治）**：手上一到就是「点播全片表」，那就到此为止，
+        // 绝不再往下找什么子清单。
+        //
+        // 163 真机日志：`…/<uuid>/1080p/video.m3u8` 本身回的就是媒体清单
+        // （71928 字节、分片叫 `video0.jpeg` / `video9.jpeg`…，一层伪装扩展名的 TS）。
+        // 以前先进 ①「按档位分子清单」，而 `variantList` 把**每一行不带 # 的地址**都当档位，
+        // 于是 700 多条分片全成了「子清单」：一条条回 CDN 去取，
+        // 取回来的当然是分片原文（127088 / 844684 / 2000132 字节，一个 #EXTM3U 都没有），
+        // 连试 6 条全判死 → 502 → 内核等不到画面超时 → 换下一条候选 → 整部片播不出来。
+        // 日志里那串「MissAV 子清单没取到 · video0.jpeg / video9.jpeg / video19.jpeg…」
+        // 就是这个 bug 的指纹，不是 CDN 拦人。
+        if text.contains("#EXTINF") {
+            Self.mavCacheSave(rootURL, listURL: base, text: text)
+            _ = finishCloudPlaylist(fd, text: text, base: base, id: id)
+            return
+        }
+
         // ① master：按 BANDWIDTH 从高到低试，取到第一份带分片的子清单
         let variants = variantList(text, base: base)
         // **163：master 的子清单如果在票里，就直接用 —— 绝不回 CDN 再要一次。**
@@ -2236,15 +2253,24 @@ final class PlaylistRelay {
         return "单档"
     }
 
+    /// master 里的档位列表（BANDWIDTH 从高到低）。`absolute()` 会把相对地址补全。
+    ///
+    /// **164：只认 `#EXT-X-STREAM-INF` 正后面那一行。**
+    /// 以前这里是「凡是不带 # 的都是档位」，碰上媒体清单（分片 `video0.jpeg`…）
+    /// 会把 700 多条分片全当成子清单地址，一条条回 CDN 去取（127KB~2MB 的分片原文），
+    /// 取一条判死一条 —— 163 日志里那一串「子清单没取到 · videoN.jpeg」就是这么来的。
+    /// 没有档位标记的裸地址一律当分片，返回空。
     private func variantList(_ text: String, base: URL) -> [(band: Int, url: String, label: String)] {
         var out: [(Int, String, String)] = []
         var pendingBand = 0
         var pendingLabel = ""
+        var wantNext = false
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let t = raw.trimmingCharacters(in: .whitespaces)
             if t.isEmpty { continue }
             if t.hasPrefix("#EXT-X-STREAM-INF") {
                 pendingBand = 0
+                wantNext = true
                 if let r = t.range(of: "BANDWIDTH=") {
                     pendingBand = Int(t[r.upperBound...].prefix { $0.isNumber }) ?? 0
                 }
@@ -2256,7 +2282,11 @@ final class PlaylistRelay {
                 }
                 continue
             }
+            // 其它标签（#EXT-X-MEDIA / #EXT-X-I-FRAME-STREAM-INF / #EXT-X-MAP …）
+            // 都不带出档位地址，也不打断「下一个裸地址是档位」这个约定
             guard !t.hasPrefix("#") else { continue }
+            guard wantNext else { continue }
+            wantNext = false
             guard let u = absolute(t, base: base) else { continue }
             out.append((pendingBand, u, pendingLabel.isEmpty ? (URL(string: u)?.lastPathComponent ?? u) : pendingLabel))
             pendingBand = 0
