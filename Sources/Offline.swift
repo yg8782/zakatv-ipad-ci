@@ -86,10 +86,10 @@ final class Offline: ObservableObject {
     /// 这一条能不能下（有云盘源或 m3u8 直链；磁力片走边下边播，不进这里）
     func canDownload(_ ch: ChannelDTO) -> Bool {
         guard ch.isVod else { return false }
-        // **1.10.102 / 153：MissAV 片不给下载按钮。**
-        // 两件事叠在一起：这个区现在点播是交给系统浏览器；而它的分片在 CF 后面按出口拦，
-        // 中继取不到，点了只会转圈到超时。按钮摆在那儿等于骗人。
-        guard MavResolve.slug(ch.id) == nil else { return false }
+        // **1.10.104 / 155：MissAV 片恢复下载按钮。**
+        // 153 拿掉它的理由是「中继取不到分片，按钮摆着只会转圈」——
+        // 现在分片由中继带着票务桥的凭据去取（拿不到还能让页面代取那一片），
+        // 这个区跟别的点播区一样能存到本机。
         return ch.sources.contains { s in
             let u = (s.url ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return u.hasPrefix("c115:") || (u.hasPrefix("http") && u.contains("m3u8"))

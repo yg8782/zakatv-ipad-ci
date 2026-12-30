@@ -212,7 +212,7 @@ final class LiveStore: ObservableObject {
         let cached = SourceRepo.remoteCached(builtinVersion: builtin.version)
         builtinVersion = builtin.version
         playlistIsRemote = (cached != nil)
-        playlist = Self.strippingMissAV(cached ?? builtin)
+        playlist = cached ?? builtin
         // 145：启动一律回首页 —— 一个区都不替用户预先选中。
         //
         // 以前这一行是拿 Prefs.lastGroup 直接当当前分组，而它的默认值是 "taiwan"：
@@ -673,7 +673,7 @@ final class LiveStore: ObservableObject {
             return "已是最新（线上 v\(r.version)，本机 v\(playlist.version)）"
         }
         let before = playlist.version
-        playlist = Self.strippingMissAV(r)
+        playlist = r
         playlistIsRemote = true
         Diag.shared.add("线上清单已切到 v\(r.version) · \(r.groups.count) 组 / \(total) 台")
         // 当前区在新清单里还在就重新预热，新加的分组/新换的源立刻生效
@@ -942,25 +942,6 @@ final class LiveStore: ObservableObject {
         Diag.shared.add("点开 \(ch.name)")
         Diag.shared.mark("起播 \(ch.name)")
 
-        // **B 方案（1.10.102 / 153）：MissAV 只做目录，点播放交给系统浏览器。**
-        //
-        // 1230 真机日志把这条线判死了：
-        // `直连 HTTP 200 · 1482944 字节 · 无 #EXTM3U · cf-cache-status: HIT`，
-        // 节点那边一模一样。三个细节说明问题：
-        //   · 不是 403 —— CF 认为能进，但回的不是清单，是挑战页/拦截页；
-        //   · 1.4MB —— 真清单几百字节，这体量是页面；
-        //   · HIT 且换节点一样 —— CF 的缓存键是 URL，全球边缘命中同一个对象。
-        // 所以在「换出口 / 补 Referer / 加预检 / 换域名」这条路上继续打补丁，
-        // 第几版都是同一张页面。这不是参数没调对，是这条路本来就不通。
-        //
-        // 交给 Safari：指纹、cookie、挑战、重定向全由浏览器自己完成，
-        // 源站眼里就是一台 iPad 在看片——这是唯一不用跟 CF 猜拳的播法。
-        // 代价是原生控制条 / 字幕 / 下载在这个区没有，换来的是点了真能看。
-        if let slug = MavResolve.slug(ch.id), !Offline.shared.isDone(ch.id) {
-            openExternally(ch: ch, slug: slug)
-            return
-        }
-
         // 用户点开了，预热立刻收手：把源站的连接配额整条让给这一条。
         // 成人区那两台源站一台挂 7 个台、只给 1~2 路；预热还在后台探同一台的话，
         // 中继去拉清单就会被挤成 502 / 分片被掐，用户看到的就是「点开黑等一轮」。
@@ -1033,11 +1014,23 @@ final class LiveStore: ObservableObject {
         //
         // 所以这个区默认改走「让页面自己播」：清单和分片由 WebKit 以页面自己的身份发出，
         // 走设备 IP 和指纹，站方认得出来，就不拦。开关在设置里可关（关了回原生路）。
-        if Prefs.mavWeb, let slug = MavResolve.slug(ch.id) {
-            playTask = nil
-            startWebPlay(ch: ch, slug: slug)
-            return
-        }
+        // **1.10.103 / 154：MissAV 一律走 App 内网页播放（用户收回「删掉这个区」）**
+        //
+        // 原生路（中继带 Referer/UA 取 c.surrit.com 清单）已被证明走不通：
+        // 1230 真机日志里直连和节点都是 `HTTP 200 · 1482944 字节 · 无 #EXTM3U · cf-cache-status: HIT`
+        // —— CF 回的是挑战页，而且缓存键是 URL，换出口命中同一份东西。
+        //
+        // 唯一走通过的路是让**页面自己播**：WKWebView 里跑片源页，
+        // 清单和分片由 WebKit 以页面自己的身份、带着它跑出来的人机通行 cookie 发出，
+        // 走设备 IP 和指纹，站方认得出来（夜匣就是这么播的）。
+        // 代价：原生控制条/字幕/下载在这个区用不上 —— 这一层自己补了进度条、暂停、切片。
+        // **1.10.104 / 155：MissAV 回到原生内核播放。**
+        //
+        // 二十多个版本都在「让原生请求去撞 CDN」和「让页面自己播」之间二选一：
+        // 前者永远拿到挑战页，后者要牺牲控制条/字幕/下载。第三条路是**借页面身份取清单**：
+        // 清单由真浏览器取（页面里 fetch 实测 200 / 60645 字节真清单），
+        // 拿到原文后播放仍然交给 mpv —— 控制条、三档铺法、外挂字幕、本机下载全都在。
+        // 取票在 run() 开头做（那里能 await，且有状态提示）。
         stopWebPlay()
         // **已下载到本机：直接读沙盒里的文件**（1.10.101 / 152）
         // 不经中继、不连源站、不算任何线路 —— 出门没网也能看。
@@ -1258,10 +1251,38 @@ final class LiveStore: ObservableObject {
     }
 
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
+        // **MissAV：起播前先把票取回来（1.10.104 / 155）。**
+        //
+        // 这一件事替掉了以前起播前那一整串「预检 → 判活 → 重新解析 → 再预检」：
+        // 那些步骤用的都是原生请求，而原生请求**永远拿不到真清单**（拿回来的是挑战页），
+        // 于是每次都走成「取不到 → 重新解析 → 装上新地址 → 还是取不到」。
+        // 现在只有一步：让真浏览器把清单原文取回来，取到就一定能播。
+        var ch = ch
+        if let slug = MavResolve.slug(ch.id) {
+            if MavTicketStore.shared.get(slug: slug) == nil {
+                status = "正在准备片源（借浏览器身份取清单，第一次几秒）…"
+                Diag.shared.add("\(ch.name)：MissAV 取票中 · \(slug)")
+            }
+            if let t = await MavTicket.shared.ensure(slug: slug) {
+                // 票的清单地址排第一：源站换过 uuid 的时候，片单里那条老地址已经不是这一部了，
+                // 而票里的这条一定是刚才页面真在用的那条。
+                if !ch.sources.contains(where: { MavTicketStore.uuid($0.url ?? "") == MavTicketStore.uuid(t.listURL) }) {
+                    ch.sources.insert(SrcDTO(url: t.listURL, label: "票据清单", verified: true), at: 0)
+                }
+                Fast.shared.clearBads(for: ch.id)
+                Diag.shared.add("\(ch.name)：票就绪 · 清单 \(t.text.count) 字节 → 原生内核起播")
+            } else {
+                status = "这部这会儿取不到片源（借浏览器也没拿到清单）· 换一部试试"
+                Diag.shared.add("\(ch.name)：取票失败 → 不起播（不让你对着黑屏等）")
+                return
+            }
+        }
         // **MissAV：点开前先确认清单还活着（131）。**
         // 不先确认的话，片源地址一失效就要白等两条候选 ×（直连 + 节点）的各轮超时，
         // 几十秒后才轮到「重新解析」；先花一次一秒级的确认，不活就直接去抓新地址。
-        if MavResolve.slug(ch.id) != nil, await mavNeedsResolve(ch) {
+        // **155：有票就不再问这一下** —— 票就是刚取的，比任何预检都新。
+        if MavResolve.slug(ch.id) != nil, MavTicketStore.shared.get(slug: MavResolve.slug(ch.id) ?? "") == nil,
+           await mavNeedsResolve(ch) {
             if await resolveMavAndReplay(ch, gen) { return }
             if gen != playGen { return }
         }
@@ -2318,7 +2339,23 @@ final class LiveStore: ObservableObject {
     /// 返回 true 表示「已经重开」，调用方直接收手（和网关重问、线上刷新同一套语义）。
     @discardableResult
     private func resolveMavAndReplay(_ ch: ChannelDTO, _ gen: Int) async -> Bool {
-        guard MavResolve.slug(ch.id) != nil else { return false }
+        guard let slug = MavResolve.slug(ch.id) else { return false }
+        // **1.10.104 / 155：先按「票过期了」处理，强制重取一张票。**
+        // 这一步几秒钟、成功率高；而下面那套「满世界找可用清单地址」用的还是原生请求，
+        // 拿回来的照样是挑战页 —— 那是二十个版本的死路，只留作第二道。
+        status = "片源清单失效，正在重新取（借浏览器身份，几秒）…"
+        Diag.shared.add("\(ch.name)：清单失效 → 重新取票")
+        if let t = await MavTicket.shared.ensure(slug: slug, force: true) {
+            if gen != playGen { return true }
+            var nc = ch
+            nc.sources.removeAll { MavTicketStore.uuid($0.url ?? "") == MavTicketStore.uuid(t.listURL) }
+            nc.sources.insert(SrcDTO(url: t.listURL, label: "票据清单", verified: true), at: 0)
+            Fast.shared.clearBads(for: ch.id)
+            Diag.shared.add("\(ch.name)：重新取票成功 · 清单 \(t.text.count) 字节 → 重开")
+            play(nc)
+            return true
+        }
+        Diag.shared.add("\(ch.name)：重新取票也没成（\(MavTicket.shared.lastWhy)）")
         // 134：这台十分钟内已经证实「连不上源站」，这时再开浏览器重解析一定还是空，
         // 只会让用户干等十几秒。直接给实话，别让他以为是片被删了。
         if let str = ch.sources.compactMap({ $0.url }).first(where: { !$0.isEmpty }),

@@ -2192,3 +2192,82 @@ MissAV 排除下载、磁力连击判据、卡片角标、顶部横幅。真机�
      同区第一部是通的 → 不是整条链断，是**个别片的分片地址签名/转码状态**问题。
      中继现在是「403 就记日志」，**不会换档重取**（4K ↔ 1080P）—— 这是下一轮首要项。
    · 欧美成人台 17/31 不通（2k.tstvs.com 403 ×16、primep2 404）· 台湾成人 3/10 超时
+
+---
+
+## 1.10.104 (155) — MissAV 根治：借页面身份取清单，播放在原生内核
+
+**用户（1230 第二轮）**：「missav我就想播放器播 你想想能不能根治」+「①死源都删掉只留点开就播的」
+
+### 一、先把二十版没通的原因钉死（同一个进程、同一台机器、同一张网，三套身份并排打）
+
+| 谁发的请求 | 结果 |
+|---|---|
+| `curl` / `URLSession` 取 `c.surrit.com/<uuid>/1080p/video.m3u8` | **403 / 4545 字节** hotlink 页（沙箱）<br>真机上是 **200 / 1482944 字节 / 无 #EXTM3U / cf-cache-status: HIT**（挑战页） |
+| **片源页里的 `fetch(同一条地址)`（不带 credentials）** | **200 / 60645 字节 / 真清单**：`#EXTM3U` + `#EXT-X-TOKEN` + 1866 条 `#EXTINF` + 分片 `video0.jpeg…` 相对路径 |
+
+差别只有一处：**请求是页面发的** —— 带浏览器的 TLS/HTTP2 指纹，和它跑完人机校验之后那套 cookie。
+前二十版一直在「换出口 / 换 Referer / 换 UA / 加预检 / 换域名 / 换节点」上打补丁，
+所有补丁都还是在「让原生请求去撞」这条路上 —— 方向本身错，第几版都是同一张挑战页。
+
+实测还顺手排掉两个一直没验过的细节：
+- 分片请求页面带的是 `Referer: https://missav.live/cn/<slug>`（**整条片源页地址**，不是域名根）；
+  我们之前一律发根地址，跟真浏览器对不上。
+- `fetch` 带 `credentials:'include'` 必失败（CORS），不带就 200 —— 这也解释了 143 那版页内取清单为什么没成。
+- `cf_clearance` 是 **HttpOnly**：`document.cookie` 读不到，只有
+  `WKWebsiteDataStore.httpCookieStore.getAllCookies` 拿得到。131/143 只从 `document.cookie` 捞、还只留
+  `surrit` 域 —— 等于把唯一那张通行证留在门外。
+
+### 二、做法：票务桥（MavTicket）
+
+1. 真 WKWebView 打开片源页（人机校验由 WebKit 自己跑完）；
+2. 页面里 `fetch` 取清单原文（`atDocumentStart` 还挂了一层 XHR/fetch hook：页面播放器自己取清单时顺手截下来，两种情况都接得住）；
+3. 导出**全部域**的 cookie（含 HttpOnly 的 `cf_clearance`、`__cf_bm`）；
+4. 清单原文 + 真地址 + 凭据 → 存成一张「票」；
+5. 中继 `serve()` 命中 missav 清单时**直接用票据原文**，不再去撞 CDN；`decorate` 带票据 cookie + 片源页 Referer；
+6. **播放仍然是原生内核 mpv** —— 控制条、三档铺法、外挂字幕、本机下载全部保留；
+7. 分片兜底：原生取某片失败时，让取票时留下的那个页面代取这一片（fetch → base64 → 原生），
+   一片 200~400KB，桥上一次 100 毫秒上下，4 秒一片跟得上。
+
+改动：
+- `Sources/MavTicket.swift`（新增 ~430 行）：`MavTicketStore`（线程安全票据库 / 按 uuid 反查 / 按域取 cookie）+ `MavTicket`（@MainActor 取票、分片代取）+ `MavTicketEngine`（WKWebView 宿主、hook、导出 cookie）
+- `Sources/Relay.swift`：`decorate` 的 Referer 改成片源页整条地址、Cookie 改走票据库；
+  `serve()` 清单优先用票据；`serveSegment` 加分片代取兜底
+- `Sources/Store.swift`：`play()` 里 MissAV 不再进网页播放（`stopWebPlay` 之后照常走 `run`）；
+  `run()` 开头先取票（有票就不再多问清单死活）；`resolveMavAndReplay` 改成先强制重取票
+- `Sources/Offline.swift`：MissAV 恢复下载按钮（分片能取了，按钮不再骗人）
+
+### 三、死源清理（用户：「死源都删掉只留点开就播的」）
+
+口径：**整台所有源都在死名单里才删台；有活备源的只摘死源，不连坐。**
+
+删掉 17 台（5578 → 5561）：
+- 台湾：CGNTV中文台（cloudfront TLS 不过）、原视（akamai TLS 不过）、龙华卡通（两条源都被掐）
+- 台湾成人：奧視2台 / 奧視3台 / Sex girl（125.227.210.55 三台全超时）
+- 欧美成人（2k.tstvs.com 全站 403）**整台只有它的** 11 台：21 Sextury / Pierre Woodman / Pink Club TV / Evil Angel / Blacked Raw / Balkan Erotic / Alba XXX / Erotic 1 / Erotic 2 / Erotic 8；另 primep2.tv 的 BLACKED 24/7（404 下架）
+
+摘死源保留台 11 台（Playboy / DORCEL TV / HUSTLER TV / Private / Redlight HD / Penthouse Gold /
+Brazzers / Passion XXX / Vivid Red / Babes TV / Dusk）—— 这些还有 kstv.us / 206.212.242.21 /
+88.212.7.11 / 31.43.191.125 等活备源，删台就白亏。
+
+**没删的**：YouTube 那 5 台（4 台「清单通、分片 403」+ 1 台「这场已播完」）。
+它们的源是**实时签名地址**，403 是签名过期、不是台死；删台等于永久少 5 个台，还要等每日更新才回来。
+卡的问题已在 154 改了「断流就重签（最多 3 次）」，这次不拿删台当解法。
+115 那 4 台（抽查样本 ③ 分片 403）同理：是分片签名/转码状态，不是整区死；
+中继 403 换档重取还没做，留作下一项。
+
+清单同步改 `Resources/sources.json` 与 `daily/sources.json`，版本 v198 → **v199**。
+
+### 四、核验
+
+- 三套身份的对比是**实测**（本机 chromium 真跑页面 + curl 并排），不是推断。
+- 页内 `fetch` 拿到的清单原文：`len=60645`、`#EXT-X-TOKEN=…`、`segCount=1866`、分片相对路径。
+- 编译/真机：见本轮构建结果；**没有真机**（这台机器没有 iPad，也没有 iOS SDK，出包只能走云端 mac）。
+
+### 五、还没做到的 / 边界
+
+1. 票只在内存里（App 重启就没了），每部片冷启动第一次点开要 3~5 秒取一次票；同一 session 内再点秒开。
+2. 分片代取是兜底，真走起来会慢（每片多 100~300 毫秒），4 秒一片跟得上但没有余量；
+   要是真机日志里大量出现「页面代取成功」，说明原生这条路整段被 CDN 按指纹挡了，
+   届时要考虑直接开一个「本地 HLS 代理」全走页面。
+3. 抢票失败时**不起播**（给实话），不再让用户对着黑屏等 30 秒。

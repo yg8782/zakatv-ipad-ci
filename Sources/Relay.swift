@@ -424,7 +424,14 @@ final class PlaylistRelay {
         // `.ws` 兜底 —— 见 `AppConfig.missavReferers` 的说明。
         if let h = req.url?.host, AppConfig.isMissavCDN(h) {
             req.setValue(AppConfig.missavUA, forHTTPHeaderField: "User-Agent")
-            req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
+            // **155：Referer 要用「那一部片的片源页」，不是域名根。**
+            // 2026-12-30 实测页面发分片时带的是 `https://missav.live/cn/<slug>` 整条地址；
+            // 之前一律发 `https://missav.live/`，这跟真浏览器对不上 —— 也是二十版里没验过的一格。
+            if let page = MavTicketStore.shared.referer(forUpstream: us) {
+                req.setValue(page, forHTTPHeaderField: "Referer")
+            } else {
+                req.setValue(AppConfig.missavReferer, forHTTPHeaderField: "Referer")
+            }
             req.setValue("zh-TW,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
             // 128：把「真浏览器会带、App 原来没带」的那几个补上。
             // 同一地址机房出口 200 真清单、App 这边回 CDN 的拦截页，除了出口，
@@ -439,8 +446,11 @@ final class PlaylistRelay {
             req.setValue("cross-site", forHTTPHeaderField: "Sec-Fetch-Site")
             req.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
             req.setValue("empty", forHTTPHeaderField: "Sec-Fetch-Dest")
-            // 131：真浏览器内核跑片源页时收下的 surrit cookie（有就带上，没有就不带）
-            let ck = Self.mavCookie
+            // **155：凭据从票务桥来（含 HttpOnly 的 cf_clearance）。**
+            // 131/143 那两版只从 `document.cookie` 里捞 surrit 域的，读不到 HttpOnly 的通行证，
+            // 等于每次原生请求都从门外重新撞一遍人机校验。现在按主机域整份带上。
+            let jar = MavTicketStore.shared.cookie(forHost: h)
+            let ck = jar.isEmpty ? Self.mavCookie : jar
             if !ck.isEmpty { req.setValue(ck, forHTTPHeaderField: "Cookie") }
             return
         }
@@ -978,6 +988,21 @@ final class PlaylistRelay {
         // 现在按 Range 原样透传、边收边发，拖进度照样能用；失败也只断这条，不动别的候选。
         if C115.isCloudHost(u.absoluteString), !u.absoluteString.contains(".m3u8") {
             serveCloudFile(fd, url: u, req: req)
+            return
+        }
+
+        // **MissAV：手上有新鲜的票，就直接用票据里的清单原文（1.10.104 / 155）**
+        //
+        // 清单这一步只认页面身份：2026-12-30 同一台机器、同一条地址，
+        // `curl`/`URLSession` 拿回来的是 403/挑战页，而片源页里 `fetch` 拿回来的是
+        // 60645 字节真清单（`#EXTM3U` + 1866 条 `#EXTINF`）。补头、换出口、换域名都不改变这一点。
+        // 票就是那次页面请求的原文，把它交给内核，等于让内核拿到「浏览器拿到的那一份」。
+        if AppConfig.isMissavCDN(u.host), u.absoluteString.contains(".m3u8"),
+           let t = MavTicketStore.shared.get(upstream: u.absoluteString),
+           let tb = URL(string: t.listURL) {
+            Diag.shared.addThrottled("MissAV 用票据清单 · \(t.text.count) 字节（页面身份取的，不再撞 CDN）· \(tb.lastPathComponent)",
+                                     key: "relay.mavticket.\(id)", seconds: 30)
+            serveMissavPlaylist(fd, text: t.text, base: tb, id: id)
             return
         }
 
@@ -2981,6 +3006,19 @@ final class PlaylistRelay {
         return .done(pump.acc, complete: pump.finishedClean)
     }
 
+    /// 让取票时留下的那个页面代取一片（同步等，给中继线程用）
+    private final class PageSegBox { var data: Data? }
+    private func mavSegmentViaPage(_ url: String, slug: String) -> Data? {
+        let box = PageSegBox()
+        let sem = DispatchSemaphore(value: 0)
+        Task { @MainActor in
+            box.data = await MavTicket.shared.segment(url, slug: slug)
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + 9)
+        return box.data
+    }
+
     private func serveSegment(_ fd: Int32, id: String, seqNo: Int) {
         lock.lock()
         if let c = segBody[id]?[seqNo], Date().timeIntervalSince(c.at) < Self.segKeepSec {
@@ -3037,6 +3075,26 @@ final class PlaylistRelay {
         }
 
         var res = fetchSegment(u, budget: deadline)
+
+        // **MissAV 分片兜底（1.10.104 / 155）**
+        //
+        // 清单已经是「页面身份」取的了；万一分片这一步原生也被挡（CDN 若按 TLS 指纹判，
+        // 补多少头都没用），就让取票时留下的那个页面代取这一片：页面 fetch → base64 → 原生。
+        // 一片 200~400KB，桥上一次 100 毫秒上下，4 秒一片跟得上。
+        // 只在原生真失败时走这条路 —— 原生能取就不绕远。
+        if AppConfig.isMissavCDN(u.host),
+           !(200..<400).contains(res.status) || res.body.isEmpty,
+           let slug = MavTicketStore.shared.slug(forUpstream: u.absoluteString),
+           let pageBytes = mavSegmentViaPage(u.absoluteString, slug: slug), !pageBytes.isEmpty {
+            let why = res.status == 0 ? "连不上" : "HTTP \(res.status)"
+            Diag.shared.addThrottled("MissAV 分片原生被挡（\(why)）→ 页面代取成功 · \(pageBytes.count) 字节",
+                                     key: "seg.mavpage.\(id)", seconds: 30)
+            var ok = FetchResult(finalURL: u)
+            ok.status = 200
+            ok.body = pageBytes
+            ok.headers["content-type"] = "video/mp2t"
+            res = ok
+        }
 
         // 403 / 509 是源站**明确拒绝**（没权限 / 带宽配额用尽），不是这一跳抽风。
         // 同一个出口 IP 换协议、换端口、换边缘节点全都一样被拒，重试只会在那儿多打几下，
