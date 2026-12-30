@@ -16,7 +16,17 @@ final class MagnetEngine {
     /// 第二批又 35 秒同样，第三批还是 —— 六个种子排着一共空耗近 2 分钟，
     /// 其实第一个就已经说明问题了：**不是这个种子没人做种，是这张网连不上任何 peer**。
     /// 命中之后预热直接停手，用户手动点开仍然给一次机会（但把 60 秒砍到 20 秒）。
+    ///
+    /// **1.10.102 / 153：判据改成「连续几个」才认，且成功一次就清零。**
+    /// 1230 真机日志（08:43~08:44）就是反例：那 5 个种子里 **4 个都拿到了元数据**
+    /// （ted 3.4 秒 / brattymilf 6.0 秒 / onlyfans 2.5 秒 / premiumbukkake 9.4 秒），
+    /// 说明这张网连 peer 完全正常；只有第 5 个（3f529e89）一个没连上，
+    /// 却被判成「这张网的 BT 被掐了」→ 预热整区停 5 分钟。
+    /// 拿单个种子的运气去推断整张网，代价是用户后面每部片都不预热了。
+    /// 现在要**连续 3 个**都 peers=0 才认，而且中途只要有一个种子就绪就归零。
     private var btBlockedAt: Date?
+    /// 连续几个种子「一个 peer 都没连上」。就绪一个就清零。
+    private var btPeerFailStreak = 0
 
     private let cond = NSCondition()
     private var client: TorrentkitClient?
@@ -267,7 +277,7 @@ final class MagnetEngine {
         if !user, let t = failed[key], Date().timeIntervalSince(t) < 5 { cond.unlock(); return false }
         if !user, let t = prefetchFailedAt[key], Date().timeIntervalSince(t) < 90 { cond.unlock(); return false }
         // 134：这张网连不上任何 peer 时，预热不再一个个排着空等
-        if !user, let t = btBlockedAt, Date().timeIntervalSince(t) < 300 { cond.unlock(); return false }
+        if !user, let t = btBlockedAt, Date().timeIntervalSince(t) < 90 { cond.unlock(); return false }
         starting.insert(key)
         cond.unlock()
 
@@ -276,7 +286,7 @@ final class MagnetEngine {
         let t0 = Date()
         // 用户点开时也认这条：网封了 BT，给 60 秒和给 20 秒结果一样，别让界面干等着
         var budget = wait
-        if user, let t = btBlockedAt, Date().timeIntervalSince(t) < 300 { budget = min(wait, 20) }
+        if user, let t = btBlockedAt, Date().timeIntervalSince(t) < 90 { budget = min(wait, 20) }
         if let c = ensureClient() {
             Diag.shared.add("磁力开始 \(key.prefix(8)) · 等片源（最多 \(Int(budget)) 秒）· 缓存盘可用 \(c.freeDisk()) · 模式 \(c.mode())")
             // 等的时候每 1.5 秒把引擎状态打进日志：连了几个 peer、下了多少、元数据到没到。
@@ -352,14 +362,27 @@ final class MagnetEngine {
             // 用户路径失败：短冷却（他自己可能马上重点一次）。
             // 预热路径失败：长冷却 —— 这条片现在就是没人做种，再试只是白占一路并发。
             if user { failed[key] = Date() } else { prefetchFailedAt[key] = Date() }
-            // 134：一个 peer 都没连上 = 这张网把 BT 掐了，不是这一个种子的事。
-            // 记下来，后面几条预热直接放手，别再一条条排着各等 35 秒。
+            // 134：一个 peer 都没连上」**可能**是这张网把 BT 掐了。
+            // 1.10.102：但单个种子的运气不好也是 peers=0（冷种、本来就没做种的人），
+            // 所以必须**连续 3 个**都这样才认 —— 1230 真机日志（08:43）里 5 个种子
+            // 有 4 个都拿到了元数据，只有第 5 个没连上，就把整区预热停了 5 分钟，纯误判。
             if reason.contains("peers=0") || reason.contains("一个 peer 都没连上") {
-                if btBlockedAt == nil || Date().timeIntervalSince(btBlockedAt!) > 300 {
-                    Diag.shared.add("磁力预热先停 · 这张网连不上任何 peer（不是单个种子的问题）· 5 分钟内不再排着空等")
+                btPeerFailStreak += 1
+                if btPeerFailStreak >= 3 {
+                    if btBlockedAt == nil || Date().timeIntervalSince(btBlockedAt!) > 300 {
+                        Diag.shared.add("磁力预热先停 · 连续 \(btPeerFailStreak) 个种子一个 peer 都没连上（不是单个种子的问题）· 90 秒内不再排着空等")
+                    }
+                    btBlockedAt = Date()
+                    btPeerFailStreak = 0
+                } else {
+                    Diag.shared.add("磁力预热跳过 \(key.prefix(8)) · 这个种子没连上 peer（第 \(btPeerFailStreak)/3 个，先不当网络问题）")
                 }
-                btBlockedAt = Date()
             }
+        } else {
+            // 真连上了（拿到元数据）→ 这张网的 BT 是通的，把这个计数清零。
+            // 以前没有这一步：一次误判之后，哪怕后面四个种子全都起来了，
+            // 那个「5 分钟不再预热」的标记还挂着。
+            btPeerFailStreak = 0
         }
         cond.broadcast()
         cond.unlock()

@@ -86,6 +86,10 @@ final class Offline: ObservableObject {
     /// 这一条能不能下（有云盘源或 m3u8 直链；磁力片走边下边播，不进这里）
     func canDownload(_ ch: ChannelDTO) -> Bool {
         guard ch.isVod else { return false }
+        // **1.10.102 / 153：MissAV 片不给下载按钮。**
+        // 两件事叠在一起：这个区现在点播是交给系统浏览器；而它的分片在 CF 后面按出口拦，
+        // 中继取不到，点了只会转圈到超时。按钮摆在那儿等于骗人。
+        guard MavResolve.slug(ch.id) == nil else { return false }
         return ch.sources.contains { s in
             let u = (s.url ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return u.hasPrefix("c115:") || (u.hasPrefix("http") && u.contains("m3u8"))
@@ -177,9 +181,6 @@ final class Offline: ObservableObject {
     func sizeText(_ id: String) -> String {
         Self.sizeText(entries[id]?.bytes ?? 0)
     }
-
-    /// 已经存到本机的片数（设置页 / 管理列表用）
-    var count: Int { entries.count }
 
     var totalBytes: Int { entries.values.reduce(0) { $0 + $1.bytes } }
     var totalText: String { Self.sizeText(totalBytes) }

@@ -109,7 +109,44 @@ struct RootView: View {
                 .transition(.move(edge: .leading))
                 .zIndex(3)
             }
+
+            // **外链播放提示（1.10.102 / 153）**
+            // MissAV 点开是跳到系统浏览器，App 这边得有一句话说清"人不在我这了"，
+            // 否则用户回到 App 只看到原封不动的封面墙，会以为点空了。7 秒自己消失。
+            if let tip = store.externalTip {
+                VStack {
+                    HStack(spacing: 9) {
+                        Image(systemName: "safari.fill")
+                            .font(.system(size: 15))
+                        Text(tip)
+                            .font(.system(size: 13))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Button { store.externalTip = nil } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12, weight: .semibold))
+                                .padding(4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(red: 0.13, green: 0.36, blue: 0.58).opacity(0.96))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 0.6))
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    Spacer()
+                }
+                .zIndex(20)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .allowsHitTesting(true)
+            }
         }
+        .animation(.easeInOut(duration: 0.22), value: store.externalTip)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.black)
@@ -813,10 +850,13 @@ struct PosterCard: View {
     private var tags: [String] {
         let n = channel.note ?? ""
         var t: [String] = []
+        // **1.10.102 / 153：MissAV 区的片子点开是交给系统浏览器**，提前在卡上标一句，
+        // 免得用户以为是 App 内播、跳出去还以为是点错了。
+        if channel.id.hasPrefix("mav_") { t.append("↗ 浏览器播") }
         if n.uppercased().contains("4K") { t.append("4K") }
         if n.contains("中文") || channel.sub != nil { t.append("中文字幕") }
         if n.contains("無碼") || n.contains("无码") { t.append("無碼") }
-        return Array(t.prefix(2))
+        return Array(t.prefix(3))
     }
 
     /// 片名下面那行小字：日期 · 画质 · 字幕（140 起走 cleanNote，网盘/大小那些内部信息不再露出来）

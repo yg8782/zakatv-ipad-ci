@@ -1,6 +1,9 @@
 import SwiftUI
 import Foundation
 import Combine
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// 点播片区的排序方式（1.10.64 / 115）
 ///
@@ -126,6 +129,13 @@ final class LiveStore: ObservableObject {
     let webBox = WebBox()
     /// 当前这部是不是正在走网页内嵌播放
     @Published var webMode = false
+
+    /// **外链播放的提示（1.10.102 / 153）**
+    ///
+    /// MissAV 这部片点了会交给系统浏览器，App 里得说一声「去哪儿了」，
+    /// 不然用户以为点空了。几秒后自己消失，不挡操作。
+    @Published var externalTip: String?
+    private var externalTipSeq = 0
 
     private var playGen = 0
     private var playTask: Task<Void, Never>?
@@ -745,10 +755,75 @@ final class LiveStore: ObservableObject {
         MagnetEngine.shared.prefetch([ih])
     }
 
+    /// 把这部片交给系统浏览器（1.10.102 / 153）
+    ///
+    /// 为什么不在 App 里开一个内嵌网页：Safari 的指纹、cookie、挑战流程是站方认的那一套，
+    /// WKWebView 再像也有差异；而且内嵌网页会挡住 App 自己的手势、也容易被系统挂起。
+    /// 用户要的是「点了能看」，用他系统里最正常的那个播放器最省事。
+    ///
+    /// 地址沿用原来网页内嵌那套拼法（`hosts[0]/cn/<slug>`），域名仍是用户指定的 missav.live。
+    private func openExternally(ch: ChannelDTO, slug: String) {
+        // 正在播的先收掉：跳去看浏览器了，后台还挂一条流只是白耗流量和电
+        playTask?.cancel(); playTask = nil
+        heatTask?.cancel(); heatTask = nil
+        stopMagnetWatch()
+        stopWebPlay()
+        engine.stop()
+        sourceIndex = 0
+        sourceCount = 0
+
+        let raw = "\(MavResolve.hosts[0])/cn/\(slug)"
+        guard let page = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let u = URL(string: page) else {
+            status = "\(ch.name)：这部片的页面地址不合法，打不开"
+            return
+        }
+        status = "已在系统浏览器打开 · \(ch.name)"
+        externalTip = "\(ch.name) · 用系统浏览器打开（关掉浏览器回到这里接着翻）"
+        externalTipSeq += 1
+        let seq = externalTipSeq
+        Diag.shared.add("\(ch.name)：交给系统浏览器 · \(page)")
+        #if canImport(UIKit)
+        UIApplication.shared.open(u, options: [:]) { ok in
+            if !ok {
+                Task { @MainActor in
+                    self.status = "\(ch.name)：系统没能打开浏览器"
+                    Diag.shared.add("\(ch.name)：系统没能打开浏览器 · \(page)")
+                }
+            }
+        }
+        #endif
+        // 提示自己消失，不用用户手动关
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 7_000_000_000)
+            if self.externalTipSeq == seq { self.externalTip = nil }
+        }
+    }
+
     func play(_ ch: ChannelDTO) {
         // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
         Diag.shared.add("点开 \(ch.name)")
         Diag.shared.mark("起播 \(ch.name)")
+
+        // **B 方案（1.10.102 / 153）：MissAV 只做目录，点播放交给系统浏览器。**
+        //
+        // 1230 真机日志把这条线判死了：
+        // `直连 HTTP 200 · 1482944 字节 · 无 #EXTM3U · cf-cache-status: HIT`，
+        // 节点那边一模一样。三个细节说明问题：
+        //   · 不是 403 —— CF 认为能进，但回的不是清单，是挑战页/拦截页；
+        //   · 1.4MB —— 真清单几百字节，这体量是页面；
+        //   · HIT 且换节点一样 —— CF 的缓存键是 URL，全球边缘命中同一个对象。
+        // 所以在「换出口 / 补 Referer / 加预检 / 换域名」这条路上继续打补丁，
+        // 第几版都是同一张页面。这不是参数没调对，是这条路本来就不通。
+        //
+        // 交给 Safari：指纹、cookie、挑战、重定向全由浏览器自己完成，
+        // 源站眼里就是一台 iPad 在看片——这是唯一不用跟 CF 猜拳的播法。
+        // 代价是原生控制条 / 字幕 / 下载在这个区没有，换来的是点了真能看。
+        if let slug = MavResolve.slug(ch.id), !Offline.shared.isDone(ch.id) {
+            openExternally(ch: ch, slug: slug)
+            return
+        }
+
         // 用户点开了，预热立刻收手：把源站的连接配额整条让给这一条。
         // 成人区那两台源站一台挂 7 个台、只给 1~2 路；预热还在后台探同一台的话，
         // 中继去拉清单就会被挤成 502 / 分片被掐，用户看到的就是「点开黑等一轮」。
