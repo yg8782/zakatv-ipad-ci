@@ -215,6 +215,14 @@ final class Offline: ObservableObject {
     }
 
     private func fetch(_ ch: ChannelDTO) async throws -> Entry {
+        // **MissAV：没有票就先取一张**（清单和分片都要页面那套凭据）。
+        // 用户可能没点开过这部、直接从卡片按下载 —— 那时票还不存在。
+        if let slug = MavResolve.slug(ch.id), MavTicketStore.shared.get(slug: slug) == nil {
+            setState(ch.id, .working(0.02))
+            if await MavTicket.shared.ensure(slug: slug) == nil {
+                throw Fail.m("这部这会儿取不到片源（借浏览器也没拿到清单）")
+            }
+        }
         guard let master = await masterURL(ch) else {
             throw Fail.m("这部没有可下的片源（磁力片不支持离线存）")
         }
@@ -289,6 +297,11 @@ final class Offline: ObservableObject {
             if let u = list.first(where: { $0.contains(".m3u8") }) { return u }
             if let u = list.first { return u }
         }
+        // **MissAV：优先用票据里那条清单地址。**
+        // 片单里存的多半是旧 uuid（源站换过），拿它去下就是 403；票里的这条是刚才页面真在用的。
+        if let slug = MavResolve.slug(ch.id), let t = MavTicketStore.shared.get(slug: slug) {
+            return t.listURL
+        }
         for s in ch.sources {
             let raw = (s.url ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if raw.hasPrefix("http"), raw.contains("m3u8") { return raw }
@@ -350,14 +363,12 @@ final class Offline: ObservableObject {
         guard let u = URL(string: url) else { return nil }
         var r = URLRequest(url: u)
         r.timeoutInterval = timeout
-        if C115.isCloudHost(url) {
-            // 115 的清单和分片都认这套（没 Cookie 直接 403）
-            r.setValue(C115.ua, forHTTPHeaderField: "User-Agent")
-            r.setValue("https://115.com/", forHTTPHeaderField: "Referer")
-            r.setValue(C115.cookie, forHTTPHeaderField: "Cookie")
-        } else {
-            r.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
-        }
+        // **155：请求头统一走中继那套。**
+        // 115 要 Cookie + 专用 UA；MissAV 要浏览器 UA + 片源页 Referer + 票里的 cookie
+        // （含 HttpOnly 的 cf_clearance）。这里以前只给 115 补头，别的地址发 `ZakaTV-iPad/1.0` ——
+        // MissAV 的下载必然 403/挑战页，按钮点了只会转圈，153 干脆把这个区的下载禁了。
+        // 现在两边一起走 `decorate`，按钮才是真能用的。
+        PlaylistRelay.decorate(&r)
         return r
     }
 
