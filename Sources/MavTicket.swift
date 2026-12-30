@@ -281,7 +281,7 @@ final class MavTicketEngine {
         if (!r.ok) { return ''; }
         var b = await r.arrayBuffer();
         var bytes = new Uint8Array(b);
-        // 太大的片不走桥：JW 桥上一次传几 MB 的字符串会把 WebKit 压得很难受，
+        // 太大的片不走桥：JS 桥上一次传几 MB 的字符串会把 WebKit 压得很难受，
         // 宁可让这一片走 502（播放器会重试），也别把整条播放拖垮。
         if (bytes.length > 3500000) { return ''; }
         var s = '';
@@ -320,8 +320,11 @@ final class MavTicketEngine {
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
-        // 用完就清：这一台是「取票机」，不该把页面缓存留给下一次（也省内存）
-        cfg.websiteDataStore = .nonPersistent()
+        // **用默认（持久）cookie 罐，不要无痕。**
+        // 无痕罐每次都是新的：人机校验跑出来的 `cf_clearance` 存不住，每部片都要重跑一遍挑战（约 2 秒），
+        // 而且「隐私模式」本身就是 CF 加重校验的信号之一。用默认罐跟 Safari 一样，
+        // 通行证能留 20 来个小时，第二部片起取票基本一步到位。
+        cfg.websiteDataStore = .default()
         let ucc = WKUserContentController()
         ucc.addUserScript(WKUserScript(source: Self.hookJS, injectionTime: .atDocumentStart,
                                        forMainFrameOnly: false))
