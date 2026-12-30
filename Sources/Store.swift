@@ -1310,7 +1310,14 @@ final class LiveStore: ObservableObject {
                     let probe = cands
                     direct = await Task.detached(priority: .userInitiated) { () -> String? in
                         for u in probe.prefix(3) {
-                            if await MavResolve.probeKind(u, timeout: 5) == "ok" { return u }
+                            // 快速筛：明显被挡 / 撤片的地址直接跳过，省得一条条去实取
+                            let kind = await MavResolve.probeKind(u, timeout: 4)
+                            guard kind == "ok" else { continue }
+                            // **162：判 ok 还不算数，必须用中继自己那一套再确认一次。**
+                            // 161 真机日志 22:30:22 判「直连可用」→ 22:30:27 中继取同一条地址
+                            // 拿到 127088 字节拦截页 → 照直连起播 → 19 秒没画面 → 白等一轮。
+                            // 预筛和起播不是同一个身份，预筛过了不代表这条路真能取到清单。
+                            if let uu = URL(string: u), PlaylistRelay.shared.mavPlaylistUsable(uu) { return u }
                         }
                         return nil
                     }.value
@@ -2427,6 +2434,8 @@ final class LiveStore: ObservableObject {
     /// 1080P 404、720P 超时之后彻底没路可走。现在给 2 轮机会，15 分钟后重置。
     private var mavResolveRounds: [String: Int] = [:]
     private var mavResolvedAt: [String: Date] = [:]
+    /// 每部片上次「强取票」的时刻（162）：3 分钟内不重复开浏览器取同一份清单
+    private var mavTicketForcedAt: [String: Date] = [:]
     /// 刚由真浏览器解析并实检通过的地址（132：重开时别再验一遍）
     private var mavJustVerified: [String: Date] = [:]
     private let mavResolveMaxRounds = 2
@@ -2481,6 +2490,16 @@ final class LiveStore: ObservableObject {
         // 拿回来的照样是挑战页 —— 那是二十个版本的死路，只留作第二道。
         status = "片源清单失效，正在重新取（借浏览器身份，几秒）…"
         Diag.shared.add("\(ch.name)：清单失效 → 重新取票")
+        // **162：同一部片 3 分钟只强取一次票。**
+        // 161 日志 22:31:52 / 22:32:58 / 22:34:06 / 22:35:12 取了四次，每次都是同一份
+        // 71896 字节的清单、每轮还占掉 47~50 秒。票从来不是问题，问题在分片那一跳（见 serveMissavSegment）。
+        // 再取一遍只会让用户对着黑屏多等一轮，不如把话说明白。
+        if let t = mavTicketForcedAt[slug], Date().timeIntervalSince(t) < 180 {
+            Diag.shared.add("\(ch.name)：3 分钟内已取过票（清单是好的）· 这次不重复开浏览器，先换别的片源")
+            status = "这部这会儿分片取不下来（片源只给页面、不给字节）· 换一部试试，或过几分钟再来"
+            return false
+        }
+        mavTicketForcedAt[slug] = Date()
         if let t = await MavTicket.shared.ensure(slug: slug, force: true) {
             if gen != playGen { return true }
             var nc = ch

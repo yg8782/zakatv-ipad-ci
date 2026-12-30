@@ -941,6 +941,13 @@ final class PlaylistRelay {
             // 两家都是「内核直连必 403」，都得由中继替它带对头。
             if C115.isCloudHost(cu.absoluteString) {
                 serveCloudFile(fd, url: cu, req: req)
+            } else if AppConfig.isMissavCDN(cu.host) {
+                // **162：MissAV 的分片必须边收边发。**
+                // 161 真机日志里「清单拿到了（71896 字节）、画面一个都不出、19 秒超时」就是卡在这一跳：
+                // 原来这里走 servePlainSegment —— 一整片下完才回给内核，直连 8 秒 + 节点 10 秒，
+                // 最坏 18 秒起步，而内核 20 秒就判死。页面代取那条兜底排在 18 秒之后，
+                // 永远赶不上这条窗口，所以日志里「页面代取成功」一次都没出现过。
+                serveMissavSegment(fd, url: cu, id: String(bits[0]), seq: n)
             } else {
                 servePlainSegment(fd, url: cu)
             }
@@ -2273,12 +2280,19 @@ final class PlaylistRelay {
 
     /// 正在换节点扫的片源主机（同一台别并发扫，扫一轮就够了）
     private var mavScanning: Set<String> = []
+    /// 每台 CDN 上次扫节点的时刻（162）：两分钟内不再扫
+    private var mavScanAt: [String: Date] = [:]
     private let mavScanLock = NSLock()
 
     private func beginMavScan(_ host: String) -> Bool {
         mavScanLock.lock(); defer { mavScanLock.unlock() }
         let h = host.lowercased()
         if mavScanning.contains(h) { return false }
+        // **162：同一台 CDN 两分钟内只扫一次。**
+        // 161 日志里一轮失败要打 直连 + 节点 + 两次分块重取，再扫 4 个节点；
+        // 5 分钟跑了 5 轮 = 对着同一台 CDN 撞了几十次，拦截页从 127KB 涨到 1.8MB（越撞越重）。
+        if let t = mavScanAt[h], Date().timeIntervalSince(t) < 120 { return false }
+        mavScanAt[h] = Date()
         mavScanning.insert(h)
         return true
     }
@@ -2765,6 +2779,50 @@ final class PlaylistRelay {
         if let alive = cands.first(where: { !mavSrcIsGone($0) }) {
             scanMissavNodes(alive, why: missavBrief(last))
         }
+    }
+
+    /// MissAV 的分片（162）。三层，按「快」到「慢」排，任何一层都不能让内核干等：
+    ///   ① 边收边发：响应头 2.5 秒内到就立刻往内核灌字节（通常 100~300 毫秒首字节）；
+    ///   ② 头部 2.5 秒没到（CDN 只认页面身份）= 立刻让取票时那个页面代取这一片（几百毫秒）；
+    ///   ③ 页面也没取到，才退回原来那套整片取法（换节点/换协议），最后才 502。
+    ///
+    /// 161 日志里这条路是反的：先整片取 18 秒，页面代取排在它后面 —— 内核 20 秒早判死了。
+    private func serveMissavSegment(_ fd: Int32, url: URL, id: String, seq: Int) {
+        let deadline = Date().addingTimeInterval(7)
+        switch streamSegment(fd, u: url, id: "\(id)-\(seq)", deadline: deadline) {
+        case .done(let pumped, _):
+            if !pumped.isEmpty {
+                noteMavSegmentOK(url, bytes: pumped.count)
+            } else {
+                // 头发出去了、上游一个字节都没来：只能让内核自己重来这一片
+                Diag.shared.addThrottled("MissAV 分片头已发但 0 字节 · \(url.lastPathComponent)",
+                                         key: "seg.mav.head0", seconds: 20)
+            }
+            return
+        case .notTaken:
+            break
+        }
+        // ② 页面代取：票里那个页面刚过完人机校验，分片由它去拿
+        if let slug = MavTicketStore.shared.slug(forUpstream: url.absoluteString),
+           let pageBytes = mavSegmentViaPage(url.absoluteString, slug: slug), !pageBytes.isEmpty {
+            Diag.shared.addThrottled("MissAV 分片原生 2.5 秒无字节 → 页面代取成功 · \(pageBytes.count) 字节 · \(url.lastPathComponent)",
+                                     key: "seg.mavpage2.\(url.lastPathComponent)", seconds: 30)
+            reply(fd, 200, "video/mp2t", pageBytes)
+            return
+        }
+        Diag.shared.addThrottled("MissAV 分片原生和页面都没拿到 → 退回整片取法 · \(url.lastPathComponent)",
+                                 key: "seg.mavfallback.\(url.lastPathComponent)", seconds: 20)
+        servePlainSegment(fd, url: url)
+    }
+
+    /// 起播前用**中继自己这一套**（跟起播同一身份、同一套请求头）实取一次清单（162）。
+    ///
+    /// 161 日志 22:30:22 → 22:30:27 是这件事的反例：
+    /// `MavResolve.probeKind` 带 4KB Range 判「直连可用」→ 五秒后中继取同一条地址拿到
+    /// 127088 字节拦截页 → 起播 → 19 秒没画面。两个身份、两套判定，判定再好也不代表这条路真通。
+    func mavPlaylistUsable(_ url: URL) -> Bool {
+        let r = fetchMissav(url, direct: 4.0, viaTunnel: 4.0)
+        return missavAccept(r, playlist: true)
     }
 
     /// MissAV 的分片：由中继带 Referer + 浏览器 UA 代取（直连不通自动换节点）。
