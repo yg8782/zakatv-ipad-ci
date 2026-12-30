@@ -629,23 +629,26 @@ final class LiveStore: ObservableObject {
         guard Prefs.coverHealAuto else { return }
 
         // ① 115 那批（女优区 / LTX / 4K 里直接挂网盘的片）：没有番号，按片名去片源站也常搜不到，
-        //    包里只能给 fill_*.jpg 占位图（1215 张，一张被十几部共用）。这批发给 115 通道，
-        //    按 pickcode 要这部片自己的海报帧 —— 不联网找站，走用户自己家这条 115 通道最稳。
-        var items115: [(id: String, pc: String)] = []
+        //    包里只能给 fill_*.jpg 占位图（1003 张，一张被十几部共用）。这批发给 115 通道，
+        //    用内置登录态取这一部自己的转码清单、**抽一帧**当封面（157）。
+        var items115: [(id: String, pc: String, name: String)] = []
         for c in g.channels {
             let cov = (c.cover ?? "").replacingOccurrences(of: "bundle:", with: "")
             guard cov.isEmpty || cov.hasPrefix("fill_") else { continue }
             for s in c.sources {
                 let u = s.url ?? ""
                 if u.hasPrefix("c115:") {
-                    items115.append((c.id, String(u.dropFirst("c115:".count))))
+                    items115.append((c.id, String(u.dropFirst("c115:".count)), c.name))
                     break
                 }
             }
         }
         if !items115.isEmpty {
             Diag.shared.add("封面自愈(115) · 进区 · \(g.name) · 这区还差 \(items115.count) 张")
-            CoverHeal.shared.run115(items115, limit: 24)
+            // 一轮只抽 8 张：一张要拉清单 + 解一帧，串着来 3~10 秒；一口气 24 张会把
+            // 进区这几分钟都占住（还要和正在播的那条抢带宽）。滚一屏有 8 张新的就够看，
+            // 下次再进这个区接着补。
+            CoverHeal.shared.run115(items115, limit: 8)
         }
 
         // ② 有番号/有官网页的那批（同一个区里多部片共用一张图的）：开真浏览器按片名找
@@ -655,7 +658,7 @@ final class LiveStore: ObservableObject {
         var titles: [String: String] = [:]
         for c in g.channels where todo.contains(c.id) { titles[c.id] = c.name }
         Diag.shared.add("封面自愈 · 进区 · \(g.name) · 这区还差 \(todo.count) 张")
-        CoverHeal.shared.run(ids: todo, titles: titles, limit: 12)
+        CoverHeal.shared.runWhenFree(ids: todo, titles: titles, limit: 12)
     }
 
     /// YouTube 那批：进区就一次性把 12 条直链签回来（服务端批量接口 0.8 秒）。

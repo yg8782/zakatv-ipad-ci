@@ -129,10 +129,35 @@ def main():
     todo = []
     for g in d["groups"]:
         for ch in g["channels"]:
-            if ch.get("cover"):
+            cov = ch.get("cover") or ""
+            # 156b：`fill_*.jpg` 是「一部片的图充当整组封面」的占位图，用户看到的「张张一样」
+            # 就是它。按「没有封面」处理，同样去抽这一部自己的画面。
+            if cov and "fill_" not in cov:
                 continue
             if pickcode(ch):
                 todo.append((g["id"], ch))
+    # 156b：先把「多部共用同一张图」的那批排前面 —— 用户看到的就是这种重复。
+    import hashlib, collections
+    dupNames = set()
+    byHash = collections.defaultdict(list)
+    for g in d["groups"]:
+        for ch in g["channels"]:
+            cov = (ch.get("cover") or "")
+            fn = cov.split(":", 1)[1] if cov.startswith("bundle:") else None
+            if not fn:
+                continue
+            fp = os.path.join(OUT, fn)
+            if not os.path.exists(fp):
+                continue
+            byHash[hashlib.md5(open(fp, "rb").read()).hexdigest()].append(fn)
+    for v in byHash.values():
+        if len(v) > 1:
+            dupNames.update(v)
+    def rank(item):
+        cov = (item[1].get("cover") or "")
+        fn = cov.split(":", 1)[1] if cov.startswith("bundle:") else ""
+        return 0 if fn in dupNames else 1
+    todo.sort(key=rank)
     if LIMIT:
         todo = todo[:LIMIT]
     print("待抽帧：%d 部" % len(todo), flush=True)

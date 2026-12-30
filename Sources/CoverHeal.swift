@@ -236,19 +236,37 @@ final class CoverHeal: ObservableObject {
 
     // MARK: - 115 那批片（没有番号的那些）
 
-    /// 直接从 115 要每部片自己的缩略图（1.10.104 / 155）。
+    /// 115 那轮还在跑时（一张要抽 3~10 秒），把这批排到它后面，最多等 `waits` 轮。
+    /// 不然 `run` 的 `guard !running` 会把「按片名找图」那批整批吃掉。
+    func runWhenFree(ids: [String], titles: [String: String], limit: Int, waits: Int = 3) {
+        if running, waits > 0 {
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
+                await MainActor.run {
+                    self?.runWhenFree(ids: ids, titles: titles, limit: limit, waits: waits - 1)
+                }
+            }
+            return
+        }
+        run(ids: ids, titles: titles, limit: limit)
+    }
+
+    /// 从这一部自己的 115 云盘清单里抽一帧当封面（1.10.106 / 157）。
     ///
-    /// 女优区 / LTX / 4K 区里 1215 部片是直接挂 115 网盘的，**没有番号**，
+    /// 女优区 / LTX / 4K 区里 1000 多部片是直接挂 115 网盘的，**没有番号**，
     /// 按片名去片源站搜也常常搜不到（那批名字就是「厂牌 年 月 日 演员」），
     /// 所以包里一直是 `fill_*.jpg` 占位图，一张被十几部共用 —— 看着就是「封面全是重复」。
-    /// 115 自己有海报帧，拿内置的登录态直接要就行，走的是用户自己家的网。
     ///
-    /// `items` 是（片 id, pickcode）。串行取、一轮最多 limit 张，补好的当场换图。
-    func run115(_ items: [(id: String, pc: String)], limit: Int = 24) {
+    /// 155 试的是「向 115 要 thumb_url」，115 那个图床（static.115.com）已经全球注销，
+    /// 这条路整条死。157 改成**抽帧**：拿内置登录态取这一部的转码清单，抽 12% 处那一帧。
+    /// 走的还是用户自己家的网、115 眼里就是一台正常看片的 115Browser，不拦。
+    ///
+    /// `items` 是（片 id, pickcode, 片名）。串行抽、一轮最多 limit 张，补好的当场换图。
+    func run115(_ items: [(id: String, pc: String, name: String)], limit: Int = 24) {
         guard !running else { return }
         let now = Date().timeIntervalSince1970
         lock.lock()
-        var todo: [(id: String, pc: String)] = []
+        var todo: [(id: String, pc: String, name: String)] = []
         var seen = Set<String>()
         for it in items where !okIDs.contains(it.id) && !seen.contains(it.id) {
             if let t = failAt[it.id], now - t < 24 * 3600 { continue }
@@ -264,8 +282,8 @@ final class CoverHeal: ObservableObject {
         doneCount = 0
         okCount = 0
         totalCount = todo.count
-        line = "准备向 115 要 \(todo.count) 张封面"
-        Diag.shared.add("封面自愈(115) · 开始 · \(todo.count) 张")
+        line = "准备从云盘清单抽 \(todo.count) 张封面"
+        Diag.shared.add("封面自愈(115) · 开始 · \(todo.count) 张（从这一部自己的云盘清单抽帧）")
 
         Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
@@ -274,8 +292,18 @@ final class CoverHeal: ObservableObject {
             for it in todo {
                 if self.shouldStop { break }
                 var data: Data? = nil
+                var why = ""
+                // ① 115 自己那张缩略图（图床已注销，通常立刻回 nil，留着以防哪天恢复）
                 if let t = await C115.thumbURL(it.pc) {
                     data = await C115.thumbData(t)
+                }
+                // ② 主路：从这一部自己的转码清单里抽一帧（157）
+                if data == nil {
+                    if let d = await CoverFrame.from115(pickcode: it.pc) {
+                        data = d
+                    } else {
+                        why = "云盘清单里抽不到帧（可能还在转码）"
+                    }
                 }
                 done += 1
                 if let d = data, self.save(d, for: it.id) {
@@ -283,15 +311,19 @@ final class CoverHeal: ObservableObject {
                     await MainActor.run {
                         NotificationCenter.default.post(name: .coverHealed, object: it.id)
                     }
+                    Diag.shared.add("封面自愈(115) · 补好 · \(String(it.name.prefix(36)))")
                 } else {
                     self.noteFail(it.id)
+                    Diag.shared.add("封面自愈(115) · 没取到 · \(String(it.name.prefix(28))) · \(why)")
                 }
                 let okNow = ok
                 let doneNow = done
                 await MainActor.run {
                     self.doneCount = doneNow
                     self.okCount = okNow
-                    self.line = "115 封面 \(okNow)/\(doneNow)"
+                    self.line = data != nil
+                        ? "刚补好：\(String(it.name.prefix(20)))"
+                        : "没取到：\(String(it.name.prefix(14))) · \(why)"
                 }
             }
             let okFinal = ok
