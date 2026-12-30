@@ -99,6 +99,14 @@ jobs:
           # 分区少于 8 或台数少于 160 就不出包（scripts/check_playlist.py 里判）
           python3 scripts/check_playlist.py Resources/sources.json
 
+      - name: 统一封面规格（154）
+        run: |
+          # 同一个区里混着 5~9 种尺寸（1280x720 / 640x724 / 499x281 / 480x270），
+          # 显示出来就是卡片高矮不一。打包前统一成每区一个规格，等比缩放不拉伸。
+          # 失败不拦构建：封面没统一是「不好看」，构建挂了是「没包」。
+          python3 -m pip install --quiet --disable-pip-version-check Pillow || true
+          python3 tools/normalize_covers.py || true
+
       - name: 生成 Xcode 工程
         run: |
           set -e

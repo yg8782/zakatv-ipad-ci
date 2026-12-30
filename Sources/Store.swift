@@ -212,7 +212,7 @@ final class LiveStore: ObservableObject {
         let cached = SourceRepo.remoteCached(builtinVersion: builtin.version)
         builtinVersion = builtin.version
         playlistIsRemote = (cached != nil)
-        playlist = Self.deduped(Self.strippingMissAV(cached ?? builtin))
+        playlist = Self.strippingMissAV(cached ?? builtin)
         // 145：启动一律回首页 —— 一个区都不替用户预先选中。
         //
         // 以前这一行是拿 Prefs.lastGroup 直接当当前分组，而它的默认值是 "taiwan"：
@@ -287,7 +287,7 @@ final class LiveStore: ObservableObject {
         return q
     }
 
-    /// **同区同番号只留一条（1.10.103 / 154）**
+    /// **同区同番号只留一条 —— 当前不启用（2026-12-30 用户否决）**
     ///
     /// 用户原话：「封面显示错误和重复你是点也没改」。
     /// 查清单查出来的实据：LTX 区 891 部里有 **59 个番号各占 2~3 条**
@@ -299,6 +299,8 @@ final class LiveStore: ObservableObject {
     ///
     /// 只对 LTX 区做：别的区名字里没有稳定番号（`Vixen 26-12-03 Sumiko` 这种日期样式
     /// 会被误当成番号，把一整个区合成一条 —— 那比重复严重得多）。
+    /// ⚠️ 未启用：用户要的是「一部都不能少」（115 里 976 部要全在）。
+    /// 同番号的多个版本改成在卡片上打版本角标区分，不做合并。
     static func deduped(_ p: PlaylistDTO) -> PlaylistDTO {
         var q = p
         var totalRemoved = 0
@@ -671,7 +673,7 @@ final class LiveStore: ObservableObject {
             return "已是最新（线上 v\(r.version)，本机 v\(playlist.version)）"
         }
         let before = playlist.version
-        playlist = Self.deduped(Self.strippingMissAV(r))
+        playlist = Self.strippingMissAV(r)
         playlistIsRemote = true
         Diag.shared.add("线上清单已切到 v\(r.version) · \(r.groups.count) 组 / \(total) 台")
         // 当前区在新清单里还在就重新预热，新加的分组/新换的源立刻生效

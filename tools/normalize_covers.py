@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""构建期统一封面规格（1.10.103 / 154）
+
+用户原话：「8大系列和女优区封面也有全是重复 错误 尺寸大小不一的」。
+
+查出来的实据：同一个区里混着 5~9 种尺寸（1280x720 / 640x724 / 499x281 /
+480x270 / 450x254），来源杂（官网原图、DMM、截图、旧图）。按各自比例显示，
+一行一张的卡片就高矮不一、清晰度不一。
+
+这里在打包前把每个区的封面统一成**一个规格**（按该区多数图的真实比例定），
+等比缩放、不拉伸：
+  · 比例跟目标差 6% 以内的 → 居中裁切
+  · 差得多的（比如竖图塞进横框）→ 完整放进目标框 + 模糊背景补边，不硬切内容
+
+幂等：已经是目标尺寸的直接跳过，重复跑不会二次压缩。
+"""
+import json, os, sys
+from PIL import Image, ImageFilter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "Resources", "sources.json")
+COVER_DIRS = ["covers_a", "covers_cn", "covers_mav"]
+
+
+def target_for(gid):
+    """每个区一个规格（按上一轮量出来的中位比例定）"""
+    if gid.startswith("ltx"):     return 720, 484   # 日片 1.487
+    if gid.startswith("vmg_b"):   return 720, 814   # 8 大系列 竖 0.884
+    if gid.startswith("vmg_a"):   return 720, 405   # 女优区 横 1.78
+    if gid.startswith("cn_4k"):   return 720, 814
+    return None
+
+
+def resolve(fn):
+    for d in COVER_DIRS:
+        p = os.path.join(ROOT, "Resources", d, fn)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def fit_crop(im, tw, th, tr):
+    w, h = im.size
+    r = w / h
+    if abs(r - tr) / tr <= 0.06:
+        scale = max(tw / w, th / h)
+        nw, nh = max(tw, int(w * scale)), max(th, int(h * scale))
+        im2 = im.resize((nw, nh), Image.LANCZOS)
+        x, y = (nw - tw) // 2, (nh - th) // 2
+        return im2.crop((x, y, x + tw, y + th))
+    # 比例差太多：完整放进目标框，四周用自身放大模糊补边（不拉伸、不切内容）
+    bg = im.resize((tw, th), Image.LANCZOS).filter(ImageFilter.GaussianBlur(18))
+    scale = min(tw / w, th / h)
+    nw, nh = max(1, int(w * scale)), max(1, int(h * scale))
+    bg.paste(im.resize((nw, nh), Image.LANCZOS), ((tw - nw) // 2, (th - nh) // 2))
+    return bg
+
+
+def main():
+    if not os.path.exists(SRC):
+        print("no sources.json, skip")
+        return 0
+    data = json.load(open(SRC, encoding="utf-8"))
+    done = set()
+    changed = skipped = errs = 0
+    for g in data.get("groups", []):
+        if g.get("section") != "成人A片区":
+            continue
+        tgt = target_for(g.get("id", ""))
+        if not tgt:
+            continue
+        tw, th = tgt
+        for ch in g.get("channels", []):
+            c = ch.get("cover") or ""
+            if not c.startswith("bundle:"):
+                continue
+            fn = c[7:]
+            if fn in done:
+                continue
+            done.add(fn)
+            p = resolve(fn)
+            if not p:
+                continue
+            try:
+                with Image.open(p) as im0:
+                    if im0.size == (tw, th):
+                        skipped += 1
+                        continue
+                    im = im0.convert("RGB")
+                    out = fit_crop(im, tw, th, tw / th)
+                    out.save(p, "JPEG", quality=86, optimize=True, progressive=True)
+                    changed += 1
+            except Exception as e:
+                errs += 1
+                if errs <= 5:
+                    print("  跳过", fn, type(e).__name__)
+    print(f"封面统一完成：改 {changed} / 本来就对 {skipped} / 出错 {errs}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

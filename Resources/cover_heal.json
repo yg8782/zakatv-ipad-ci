@@ -1,6 +1,6 @@
 {
- "version": 1,
- "note": "同一个区里不同片子共用同一张封面的片；App 内按番号/片名去源站取自己的官方图覆盖（数据来源：包内封面逐张内容哈希）",
+ "version": 2,
+ "note": "同一个区里不同片子共用同一张封面的片；App 内按片名去源站取自己的官方图覆盖（数据来源：包内封面逐张内容哈希；1.10.103 重算一次，补上清单更新后新增的 28 部）",
  "zones": {
   "vmg_a_melissa_stratton": [
    "vmgv_0685daafa171d5fe",
@@ -9,6 +9,7 @@
    "vmgv_140b21ed9cb61c62",
    "vmgv_18c600dca9d1b0e3",
    "vmgv_1d1a0a4d61f4671e",
+   "vmgv_1d7a3f545ef75412",
    "vmgv_21bd6252851b4b0d",
    "vmgv_29286593d749b0bd",
    "vmgv_2bcb46ba48bb7b08",
@@ -21,6 +22,7 @@
    "vmgv_55fbdc7d8204b4fb",
    "vmgv_5c52fdde8bd4701e",
    "vmgv_5f0f75037690fab2",
+   "vmgv_6d906fa71a70ed84",
    "vmgv_73bd749c9623fb90",
    "vmgv_73ea23c9349f9bea",
    "vmgv_760d730fe557e68d",
@@ -57,9 +59,11 @@
    "vmgv_18a1ee68c3dc62f4",
    "vmgv_19fc0db062eea232",
    "vmgv_244941f4075de116",
+   "vmgv_26bf1106cedb2686",
    "vmgv_34559eba8418223e",
    "vmgv_39983bc680792fde",
    "vmgv_3dd2adff5b544646",
+   "vmgv_3f529e898489713c",
    "vmgv_53d158c84907a616",
    "vmgv_59b7ea59a739e66b",
    "vmgv_77efe4ca7f592d6a",
@@ -120,14 +124,20 @@
    "vmgv_d858bbc9d64dbfe6"
   ],
   "vmg_a_lexi_luna": [
+   "vmgv_09879e1af8f83cee",
    "vmgv_0d02d0630e76f5ef",
    "vmgv_4ba28dfc3fd93fe8",
-   "vmgv_5d7a5eac4caa42b9"
+   "vmgv_5d7a5eac4caa42b9",
+   "vmgv_73cdba3502a3a80a",
+   "vmgv_7a219815b1c23795",
+   "vmgv_e27c01e0326e686e"
   ],
   "vmg_a_amber_moore": [
    "vmgv_1f3c252fbf7005e5",
    "vmgv_24f14b62247addab",
    "vmgv_54dc0d696f83e141",
+   "vmgv_bad5ff203c09e1c2",
+   "vmgv_cd36a878208cf2cd",
    "vmgv_dc74662c7d711e4f",
    "vmgv_ebcd6e44d4b15afb",
    "vmgv_f10dbd35f88a3bd1",
@@ -136,16 +146,22 @@
    "vmgv_fff84f44c3e373ce"
   ],
   "vmg_a_penny_barber": [
+   "vmgv_000ced433314ac80",
    "vmgv_01ef625ef09293ee",
    "vmgv_051f17df8471b57b",
+   "vmgv_0678de0838f6d388",
    "vmgv_10c3a3a38e2d4ce7",
    "vmgv_17ed604e42352351",
    "vmgv_1fc4c62400af54c1",
    "vmgv_46e8fdb48b543ff5",
+   "vmgv_4749ed903f789403",
    "vmgv_5d796b4bc28bb88b",
+   "vmgv_69e8b348c97ea601",
    "vmgv_736d0922655f4cf8",
    "vmgv_77c4643d2058e0d7",
    "vmgv_9644b3f01e612fea",
+   "vmgv_b49319804b66bcad",
+   "vmgv_cf36ef9afe0b66a7",
    "vmgv_dbde782e95715dab",
    "vmgv_f00e4950956437cd"
   ],
@@ -158,22 +174,38 @@
    "vmgv_af85b3b6e0d9b5a9"
   ],
   "vmg_a_bonni_gee": [
+   "vmgv_0074b948bd5bf61e",
+   "vmgv_4d6cb6a43870e679",
    "vmgv_7c4023d82062dcc4",
    "vmgv_823749423ef65e7e"
   ],
   "vmg_a_azul_hermosa": [
+   "vmgv_336019471cbc5332",
    "vmgv_3f37077d6eff7b87",
+   "vmgv_d9bd920e99fc35e1",
    "vmgv_fc3f91ce733d223f"
   ],
   "vmg_a_ella_reese": [
    "vmgv_1074d665186c10a2",
+   "vmgv_13de6c44fb14fa6c",
+   "vmgv_2e4d8708f6ade393",
    "vmgv_3b55e906f8183524",
+   "vmgv_59d928457695fbb1",
    "vmgv_637462146b7e21c9",
    "vmgv_8aaab11c765973df",
    "vmgv_c56855c0296f8789",
    "vmgv_c68e1a13fb2384fe",
    "vmgv_c7051d6e47c12dc4",
-   "vmgv_e3f8c48fc0dad481"
+   "vmgv_e3f8c48fc0dad481",
+   "vmgv_e4d164e478008238"
+  ],
+  "vmg_b_blacked_raw": [
+   "vmgv_0ab1c75ff4f44ca6",
+   "vmgv_41666d934e377547"
+  ],
+  "vmg_a_savvy_suxx": [
+   "vmgv_70c662c6863e25fb",
+   "vmgv_819e19ed5d5907c5"
   ]
  }
 }

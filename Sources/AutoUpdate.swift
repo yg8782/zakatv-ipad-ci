@@ -43,7 +43,13 @@ enum AutoUpdate {
 
     static let lastRunKey = "zaka.auto.lastrun.v121"
     private static let storeKey = "zaka.auto.zones.v121"
-    private static let maxNewPerZone = 30
+    /// 每个区一次最多并入多少部新片（1.10.103 / 154：30 → 200）
+    ///
+    /// 用户原话：「这个区我不是说了加新加入的片子951部吗？你怎么老算原来的891部」
+    /// 差的那 60 部不是没扫到，是**扫到了也只让进 30 部**：LTX 区 891 内置 + 60 新片 = 951，
+    /// 上限卡在 30，永远停在 921。现在放到 200，一次扫描就能把 LTX 那 60 部全并进来。
+    /// 扫描本身还是「没见过的才加」，重复跑不会重复并入。
+    private static let maxNewPerZone = 200
 
     private static let lock = NSLock()
 

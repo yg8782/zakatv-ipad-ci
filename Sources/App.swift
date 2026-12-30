@@ -847,17 +847,25 @@ struct PosterCard: View {
     let onFav: () -> Void
     var onOffline: () -> Void = {}
 
-    /// 角标：从清单的 note 里取（4K / 中文字幕 / 無碼），取不到就不摆
+    /// 角标：从片名 + note 里认（4K / 60fps / restored / 无码 / 原档）
+    ///
+    /// **1.10.103 / 154：用户报「封面重复」，根子在这里。**
+    /// LTX 区同一部番号常有多个版本（4K / 60fps / restored / 无码各一条），
+    /// 封面是同一张官方图 —— 摆在列表里就是「好几张一模一样的卡片」。
+    /// 但片子一部都不能少（115 里 976 部要全在），所以**不合并**，改成把版本标出来：
+    /// 同一部片的多条各自带着自己的版本角标，一眼能分清是"同一部的不同版本"，
+    /// 而不是"重复的条目"。
     private var tags: [String] {
-        let n = channel.note ?? ""
+        let s = (channel.name + " " + (channel.note ?? "")).uppercased()
         var t: [String] = []
-        // **1.10.102 / 153：MissAV 区的片子点开是交给系统浏览器**，提前在卡上标一句，
-        // 免得用户以为是 App 内播、跳出去还以为是点错了。
-        if channel.id.hasPrefix("mav_") { t.append("↗ 浏览器播") }
-        if n.uppercased().contains("4K") { t.append("4K") }
-        if n.contains("中文") || channel.sub != nil { t.append("中文字幕") }
-        if n.contains("無碼") || n.contains("无码") { t.append("無碼") }
-        return Array(t.prefix(3))
+        if s.contains("4K") || s.contains("2160") { t.append("4K") }
+        if s.contains("60FPS") || s.contains("60F ") || s.contains("60F.") { t.append("60fps") }
+        if s.contains("RESTORED") { t.append("restored") }
+        if s.contains("無碼") || s.contains("无码") || s.contains("-U-") || s.contains("_U_") { t.append("无码") }
+        if s.contains("原档") || s.contains("原檔") { t.append("原档") }
+        if s.contains("中文") || channel.sub != nil { t.append("中文字幕") }
+        if s.contains("^WM") || s.contains(" WM") || s.contains("水印") { t.append("水印") }
+        return Array(t.prefix(4))
     }
 
     /// 片名下面那行小字：日期 · 画质 · 字幕（140 起走 cleanNote，网盘/大小那些内部信息不再露出来）
