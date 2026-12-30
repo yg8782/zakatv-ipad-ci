@@ -78,6 +78,8 @@ final class PlaylistRelay {
         var seqs: [Int] = []
         var segs: [String] = []
         var durations: [String] = []
+        /// 每片前面要不要发 `#EXT-X-DISCONTINUITY`（广告口/源切换的时间戳断点）
+        var discs: [Bool] = []
         /// 输出给播放器的媒体序号：等于「已经被挤出去的片数」
         var mediaSeq: Int = 0
         /// 上游清单最后一次**真的多出新分片**的时刻（2026-12-25 新增）。
@@ -3731,6 +3733,17 @@ final class PlaylistRelay {
         var header: [String] = []
         var segs: [String] = []
         var durs: [String] = []
+        /// 每一片前面有没有 `#EXT-X-DISCONTINUITY`（断点）。
+        ///
+        /// **这就是「YouTube 播一播就卡」的直接原因（2026-12-30）**：
+        /// YouTube 直播每过一段插广告，广告开始/结束处源站会打一个断点标记，
+        /// 告诉播放器「下面这段是另一条流，时间戳会跳，别当连续内容接着播」。
+        /// 以前这行落进 `header`（只输出一次），等于**全程没有任何断点**，
+        /// 于是播到广告口时时间戳突然往前跳几十秒，内核解不出来 →
+        /// 画面定住、20 秒后被外层判断流重连 —— 用户看到的就是「播一播就卡」。
+        /// 台湾/成人那批没有广告，所以只有 YouTube 区犯这个病。
+        var discs: [Bool] = []
+        var pendingDisc = false
         var pendingDur = ""
         var skipNext = false
         var droppedZero = 0
@@ -3759,6 +3772,9 @@ final class PlaylistRelay {
                 continue
             }
             if t.hasPrefix("#EXT-X-DISCONTINUITY-SEQUENCE:") { continue }
+            // 断点标记必须**留在原地**（跟着它后面那一片），不能当普通头塞进 header：
+            // 挪到开头就等于告诉播放器「整条流没有断点」，广告口一到就是时间戳跳变、画面定住。
+            if t.hasPrefix("#EXT-X-DISCONTINUITY") { pendingDisc = true; continue }
             if t.hasPrefix("#EXT-X-ENDLIST") { continue }   // 直播流不能带 ENDLIST
             // 源站标成 VOD 时，播放器读完窗口就认定「播完了」，不会再回来刷新 ——
             // 表现是播一段（十几秒到一分钟）就黑、然后被外层换源。直播源头一律按滑动窗口处理。
@@ -3805,6 +3821,8 @@ final class PlaylistRelay {
             } else {
                 segs.append(abs)
                 durs.append(pendingDur)
+                discs.append(pendingDisc)
+                pendingDisc = false
                 pendingDur = ""
             }
         }
@@ -3843,7 +3861,11 @@ final class PlaylistRelay {
         var segMap = segURL[id] ?? [:]
         /// 这次清单比上次多出来的分片数。0 = 上游没出新片（可能已经停更）。
         var added = 0
+        /// 这一批里第一个「已经在窗口里」的断点要顺延给下一片真新片，
+        /// 否则断点跟着那片一起被丢掉，广告口还是会跳时间戳。
+        var carriedDisc = false
         for (i, u) in segs.enumerated() {
+            let isDisc = i < discs.count && discs[i]
             // 有源站序号就用它，没有就用本地递增的假序号（保证单调）
             let s: Int
             if let base = sourceSeq {
@@ -3851,11 +3873,16 @@ final class PlaylistRelay {
             } else {
                 s = (st.seqs.last ?? 0) + 1
             }
-            if let last = st.seqs.last, s <= last { continue }   // 这一片已经在窗口里
+            if let last = st.seqs.last, s <= last {
+                if isDisc { carriedDisc = true }
+                continue
+            }
             st.seqs.append(s)
             added += 1
             st.segs.append(u)
             st.durations.append(i < durs.count && !durs[i].isEmpty ? durs[i] : "#EXTINF:6,")
+            st.discs.append(carriedDisc || isDisc)
+            carriedDisc = false
             // 序号→上游地址要留得比窗口久：播放器卡一下要的那片往往刚被挤出窗口，
             // 那张正是要救的（救不到就跳片 → 音画失步）。
             segMap[s] = u
@@ -3903,6 +3930,7 @@ final class PlaylistRelay {
             st.segs.removeFirst(1)
             st.seqs.removeFirst(1)
             st.durations.removeFirst(1)
+            if !st.discs.isEmpty { st.discs.removeFirst(1) }
             st.mediaSeq += 1
         }
         // 序号单调递增，留够回退用的
@@ -3928,6 +3956,7 @@ final class PlaylistRelay {
         out.append("#EXT-X-MEDIA-SEQUENCE:\(snap.mediaSeq)")
         out.append(contentsOf: header)
         for (i, u) in snap.segs.enumerated() {
+            if i < snap.discs.count, snap.discs[i] { out.append("#EXT-X-DISCONTINUITY") }
             out.append(snap.durations[i])
             if hasByteRange {
                 // 字节区间切片：保持直连，别动它的语义
