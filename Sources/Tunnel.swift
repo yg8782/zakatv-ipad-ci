@@ -514,7 +514,8 @@ final class Tunnel {
         let fresh = Date().timeIntervalSince(stickyAt) < 900
         var deadNow = false
         if let w = want {
-            deadNow = dead.contains(w) || (badUntil[w] ?? .distantPast) > Date()
+            // `dead` 是 openTunnel 里的局部量，这里只能看类内的 badUntil
+            deadNow = (badUntil[w] ?? .distantPast) > Date()
         }
         lock.unlock()
         guard let want = want, fresh, !deadNow,
