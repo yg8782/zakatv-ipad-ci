@@ -115,7 +115,36 @@ final class LiveStore: ObservableObject {
             if p == "landscape" || p == "wide" || p == "horizontal" { return false }
             if p == "portrait" || p == "tall" || p == "vertical" { return true }
         }
+        // **1.10.103 / 154：清单没写 poster 的区，按包里那批图的真实宽高数，不猜。**
+        //
+        // 34 个区里只有 6 个写了 poster，其余全靠下面那句兜底 —— 而兜底写的是
+        // 「非 missav 一律竖版」。实测 LTX 区 400 张封面里 **396 张是横图**，
+        // 全被塞进 3:4 竖框，`.fill` 把左右各切掉一大块。用户说的「封面显示错误」就是这个。
+        if let g = currentGroup, !g.id.hasPrefix("__") {
+            return posterIsPortrait(g.id)
+        }
         return !groupId.hasPrefix("missav")
+    }
+
+    /// 这个区的封面是横版还是竖版（按包里真实图片量，同一个区只数一次）
+    private var posterShapeCache: [String: Bool] = [:]
+
+    func posterIsPortrait(_ gid: String) -> Bool {
+        if let v = posterShapeCache[gid] { return v }
+        guard let g = groups.first(where: { $0.id == gid }) else { return true }
+        var portrait = 0, wide = 0, seen = 0
+        for ch in g.channels {
+            guard let c = ch.cover, c.hasPrefix("bundle:") else { continue }
+            guard let sz = PosterCover.bundleSize(String(c.dropFirst("bundle:".count))),
+                  sz.height > 0 else { continue }
+            if sz.width / sz.height > 1.1 { wide += 1 } else { portrait += 1 }
+            seen += 1
+            if seen >= 24 { break }     // 取样 24 张就够定调，不必把 891 张全读一遍
+        }
+        guard seen > 0 else { return true }
+        let v = portrait >= wide
+        posterShapeCache[gid] = v
+        return v
     }
 
     let engine = MPVEngine()
@@ -183,7 +212,7 @@ final class LiveStore: ObservableObject {
         let cached = SourceRepo.remoteCached(builtinVersion: builtin.version)
         builtinVersion = builtin.version
         playlistIsRemote = (cached != nil)
-        playlist = cached ?? builtin
+        playlist = Self.deduped(Self.strippingMissAV(cached ?? builtin))
         // 145：启动一律回首页 —— 一个区都不替用户预先选中。
         //
         // 以前这一行是拿 Prefs.lastGroup 直接当当前分组，而它的默认值是 "taiwan"：
@@ -223,6 +252,112 @@ final class LiveStore: ObservableObject {
     }
 
     // MARK: 分组
+
+    /// **1.10.103 / 154：MissAV 区整个去掉。**
+    ///
+    /// 用户原话：「missav区删掉吧」。
+    /// 这个区的片源在 Cloudflare 后面按出口 IP 拦：直连和节点都回 200 + 1.4MB + 无 #EXTM3U
+    /// + cf-cache-status: HIT —— 拿到的始终是挑战页，不是清单。App 内播了二十多个版本没通，
+    /// 交给系统浏览器也不是他要的（他自己用夜匣看更顺）。那就不要了，别拿一个永远不会通的区
+    /// 占着他的左栏和搜索。
+    ///
+    /// 裁在清单入口处，不写在 UI 上：收藏页、聚合大区、搜索结果、每日新片、上下切台
+    /// 都是从 `playlist` 往下走的，入口裁一刀全都干净；写在界面上就得每条路径都记得过滤，
+    /// 早晚漏一处又冒出来。
+    static func strippingMissAV(_ p: PlaylistDTO) -> PlaylistDTO {
+        let hasMissAV = p.groups.contains {
+            $0.id.hasPrefix("missav") || $0.channels.contains { $0.id.hasPrefix("mav_") }
+        }
+        guard hasMissAV else { return p }
+        var q = p
+        var dropped = 0
+        q.groups = p.groups.compactMap { g in
+            if g.id.hasPrefix("missav") { dropped += g.channels.count; return nil }
+            guard g.channels.contains(where: { $0.id.hasPrefix("mav_") }) else { return g }
+            var gg = g
+            gg.channels = g.channels.filter { !$0.id.hasPrefix("mav_") }
+            dropped += g.channels.count - gg.channels.count
+            // 整个区都是 MissAV 片（没人会有这种区，但漏了就留个空壳区在左栏）
+            if gg.channels.isEmpty && !g.channels.isEmpty { return nil }
+            return gg
+        }
+        if dropped > 0 {
+            Diag.shared.add("MissAV 区已移除 · 去掉 \(dropped) 部（这个区的片源被 CDN 按出口拦，永远播不了）")
+        }
+        return q
+    }
+
+    /// **同区同番号只留一条（1.10.103 / 154）**
+    ///
+    /// 用户原话：「封面显示错误和重复你是点也没改」。
+    /// 查清单查出来的实据：LTX 区 891 部里有 **59 个番号各占 2~3 条**
+    /// （4K 版 / restored 版 / LTX 编码版 / 无码版各一条），封面是同一张官方图。
+    /// 用户翻这个区，看到的就是「好几张一模一样的封面挨在一起」。
+    ///
+    /// 处理：按番号归并，每部片只留一条 —— 优先 4K，其次无码 / restored。
+    /// 被合并掉的条数写进 note（「另有 2 个版本」），不偷偷藏掉，用户知道这回事。
+    ///
+    /// 只对 LTX 区做：别的区名字里没有稳定番号（`Vixen 26-12-03 Sumiko` 这种日期样式
+    /// 会被误当成番号，把一整个区合成一条 —— 那比重复严重得多）。
+    static func deduped(_ p: PlaylistDTO) -> PlaylistDTO {
+        var q = p
+        var totalRemoved = 0
+        q.groups = p.groups.map { g in
+            guard g.id.hasPrefix("ltx") else { return g }
+            var index: [String: Int] = [:]     // 番号 → keep 里的下标
+            var keep: [ChannelDTO] = []
+            var merged: [Int: Int] = [:]       // keep 下标 → 合并掉几条
+            for ch in g.channels {
+                guard let code = Self.releaseCode(ch.name) else { keep.append(ch); continue }
+                if let idx = index[code] {
+                    merged[idx, default: 0] += 1
+                    totalRemoved += 1
+                    if Self.qualityScore(ch) > Self.qualityScore(keep[idx]) { keep[idx] = ch }
+                } else {
+                    index[code] = keep.count
+                    keep.append(ch)
+                }
+            }
+            guard keep.count != g.channels.count else { return g }
+            var gg = g
+            gg.channels = keep.enumerated().map { i, ch in
+                guard let n = merged[i], n > 0 else { return ch }
+                var c = ch
+                let extra = "另有 \(n) 个版本"
+                c.note = (c.note?.isEmpty == false) ? (c.note! + " · " + extra) : extra
+                return c
+            }
+            return gg
+        }
+        if totalRemoved > 0 {
+            Diag.shared.add("同番号多版本已归并 · 去掉 \(totalRemoved) 条重复（每部片只留一条，优先 4K）")
+        }
+        return q
+    }
+
+    /// 从片名里认番号：`SSIS-886…` / `SONE-930 [4K60F]` / `jur_868` 都认。
+    /// 认不出返回 nil（保持原样，不参与归并）。
+    static func releaseCode(_ name: String) -> String? {
+        let s = name.uppercased()
+        guard let r = s.range(of: "[A-Z]{2,6}[-_ ]?[0-9]{2,5}", options: .regularExpression) else { return nil }
+        let raw = String(s[r])
+        // 至少一个字母后面跟 2 位以上数字才算；`SSIS` 这种光字母不算
+        let digits = raw.filter { $0.isNumber }
+        guard digits.count >= 2 else { return nil }
+        return raw.replacingOccurrences(of: " ", with: "-")
+            .replacingOccurrences(of: "_", with: "-")
+    }
+
+    /// 同一番号多条时，哪条更值得留：4K > 无码 > restored > 其它
+    static func qualityScore(_ ch: ChannelDTO) -> Int {
+        let s = (ch.name + " " + (ch.note ?? "")).uppercased()
+        var v = 0
+        if s.contains("4K") { v += 100 }
+        if s.contains("無碼") || s.contains("无码") || s.contains("-U-") || s.contains("_U_") { v += 30 }
+        if s.contains("RESTORED") { v += 20 }
+        if s.contains("60FPS") { v += 10 }
+        return v
+    }
 
     var groups: [GroupDTO] { playlist.groups }
 
@@ -536,7 +671,7 @@ final class LiveStore: ObservableObject {
             return "已是最新（线上 v\(r.version)，本机 v\(playlist.version)）"
         }
         let before = playlist.version
-        playlist = r
+        playlist = Self.deduped(Self.strippingMissAV(r))
         playlistIsRemote = true
         Diag.shared.add("线上清单已切到 v\(r.version) · \(r.groups.count) 组 / \(total) 台")
         // 当前区在新清单里还在就重新预热，新加的分组/新换的源立刻生效
@@ -1077,6 +1212,49 @@ final class LiveStore: ObservableObject {
         play(list[next])
     }
 
+    /// YouTube 直播「卡住 / 断流」后的重签续播（1.10.103 / 154）
+    ///
+    /// 为什么单给 YouTube 开这个口子：
+    /// 别的台卡了还有「下一条源」可换；YouTube 台只有一条 —— 而且那一条是
+    /// **6 小时有效的固定签名地址**，分片 host 变了、签名快到期了，都不会自己好。
+    /// 以前卡住时上层直接 return「留在当前这条继续播」，用户就是对着定住的画面干等。
+    ///
+    /// 重签后 mpv 从直播边缘重新起播（hls-live-edge=2），代价是画面往回跳十来秒，
+    /// 比卡死强得多。
+    ///
+    /// - Returns: `true` = 已经处理完（调回来的成功、或这一代播放已作废），调用方直接 return；
+    ///            `false` = 没救回来，调用方按原有逻辑继续（换源 / 提示）。
+    private func resignYouTube(_ ch: ChannelDTO, gen: Int, round: Int) async -> Bool {
+        guard let gw = ch.gw, GwResolver.isYouTube(gw) else { return false }
+        GwResolver.shared.drop(gw)
+        status = "卡住了 · 正在重连直播（\(round)/3）"
+        guard let fresh = await GwResolver.shared.resolvePlayable(gw, seconds: 6) else {
+            Diag.shared.add("\(ch.name)：重签没拿到地址（解析库这会儿没给）")
+            return false
+        }
+        guard gen == playGen else { return true }
+        Fast.shared.clearBads(for: ch.id)
+        PlaylistRelay.shared.dropRawPipes(reason: "重签 \(ch.name)")
+        PlaylistRelay.shared.beginSession()
+        engine.load(url: fresh)
+        let w = await waitFirstFrame(gen, url: fresh, timeout: 9.0, quickProbe: true)
+        guard gen == playGen else { return true }
+        guard w.got else {
+            Diag.shared.add("\(ch.name)：重签后没出画面（\(engine.failed)）")
+            return false
+        }
+        Fast.shared.remember(ch.id, fresh)
+        playingURL = fresh
+        lockStreamEgress(fresh)
+        status = "播放中 · 已重连直播"
+        Diag.shared.add("\(ch.name)：重签后重新出画面 ✔（第 \(round)/3 次）")
+        let st = await monitor(gen)
+        guard gen == playGen else { return true }
+        if st == .alive { return true }
+        Diag.shared.add("\(ch.name)：重签后仍在顿挫")
+        return false
+    }
+
     private func run(_ ch: ChannelDTO, _ gen: Int) async {
         // **MissAV：点开前先确认清单还活着（131）。**
         // 不先确认的话，片源地址一失效就要白等两条候选 ×（直连 + 节点）的各轮超时，
@@ -1111,6 +1289,14 @@ final class LiveStore: ObservableObject {
         // 换太勤会更糟 —— 每次换源都要重新连、重新等首帧，用户体感是「更卡」，
         // 而且这批烂源本来就一个比一个烂（辽宁四台实测丢包 9%~31%），换来换去只是白折腾。
         var choppySwaps = 0
+        // **YouTube 直播的「卡住重签」次数（1.10.103 / 154）**
+        //
+        // YouTube 台跟别的台不是一回事：它只有一条源，而这条是「6 小时有效的固定签名地址」。
+        // 播着播着卡住，不会像别的台那样「换下一条」就好了 —— 没有下一条。
+        // 以前 choppy 分支走的是「全部线路都顿挫，留在当前这条继续播」，等于让用户对着卡住的画面等，
+        // 等不来任何东西。日志里那句「90% 播一播就卡」大半是这么来的。
+        // 现在：丢掉旧地址、现签一条、把画面重新推到直播边缘（最多 3 次）。
+        var ytResigns = 0
 
         // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
         if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
@@ -1639,6 +1825,18 @@ final class LiveStore: ObservableObject {
                         status = "这条线路有顿挫 · 自动换下一条"
                         break
                     }
+                    // **1.10.103 / 154：YouTube 直播没有「下一条」，只能重签。**
+                    //
+                    // 它这一条是 6 小时有效的固定签名地址：播着卡住不会自己回来，
+                    // 也不会像别的台那样有备源可换。以前这里直接 return「留在当前这条继续播」，
+                    // 用户看到的就是画面定在那儿、进度条不动 —— 他说的「播一播就卡」正是这个。
+                    if let gw = ch.gw, GwResolver.isYouTube(gw), ytResigns < 3 {
+                        ytResigns += 1
+                        Diag.shared.add("\(ch.name)：播着卡住 → 丢掉旧地址重签（第 \(ytResigns)/3 次）")
+                        if await resignYouTube(ch, gen: gen, round: ytResigns) { return }
+                        status = "这台直播这会儿连不稳 · 换台看看"
+                        return
+                    }
                     status = "播放中 · 这台线路都偏抖"
                     Diag.shared.add("\(ch.name)：这台所有线路都顿挫，留在当前这条继续播（不反复重连）")
                     return
@@ -1657,6 +1855,14 @@ final class LiveStore: ObservableObject {
                 }
                 Fast.shared.markBad(ch.id, url)
                 Diag.shared.add("\(ch.name)：断流")
+                // **1.10.103 / 154：YouTube 断流时别拿同一条旧地址原地重连。**
+                // 它会断，常见原因就是那条签名快到期了 / 分片 host 换了 ——
+                // 拿同一个地址重连一百次都还是拉不回来。直接重签一条。
+                if let gw = ch.gw, GwResolver.isYouTube(gw), ytResigns < 3 {
+                    ytResigns += 1
+                    Diag.shared.add("\(ch.name)：断流 → 丢掉旧地址重签（第 \(ytResigns)/3 次）")
+                    if await resignYouTube(ch, gen: gen, round: ytResigns) { return }
+                }
                 if attempt < 2 {
                     status = "断流，原地重连同一条"
                     continue

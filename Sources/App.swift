@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import ImageIO
 
 @main
 struct ZakaTVApp: App {
@@ -1026,6 +1027,26 @@ struct PosterCover: View {
                let img = UIImage(contentsOfFile: p.path) {
                 return img
             }
+        }
+        return nil
+    }
+
+    /// 只读图片头里的宽高，**不解码整张图**（1.10.103 / 154）
+    ///
+    /// 用来在摆卡片之前就知道「这个区的封面到底是横的还是竖的」。
+    /// 走 CGImageSource 读元数据，一张几十微秒；取 24 张定调，进区那一下感觉不到。
+    static func bundleSize(_ fn: String) -> CGSize? {
+        let ns = fn as NSString
+        let base = ns.deletingPathExtension
+        let ext = ns.pathExtension
+        for dir in bundleDirs {
+            guard let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
+                  let src = CGImageSourceCreateWithURL(p as CFURL, nil),
+                  let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                  let w = props[kCGImagePropertyPixelWidth] as? CGFloat,
+                  let h = props[kCGImagePropertyPixelHeight] as? CGFloat,
+                  h > 0, w > 0 else { continue }
+            return CGSize(width: w, height: h)
         }
         return nil
     }
