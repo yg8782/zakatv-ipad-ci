@@ -1513,8 +1513,13 @@ final class PlaylistRelay {
         }
         // 记下这条清单的片长（缓存有效期按它算，见 targetDur 注释）
         computeTargetDur(text, id: id)
+        // 降噪（1.10.109 / 160）：这句原来按「台 id」每 5 秒刷一条。
+        // 158 真机日志 20:07:41~20:08:27 连刷了 9 条一模一样的「984 字节」，
+        // 同一时段的 `Packet corrupt` / `音画时间轴已错位` / 重连记录全被淹在里面，
+        // 你贴给我之后我还得从里面捞真问题 —— 这说明这条日志本身设计错了。
+        // 现在按主机聚合、30 秒一条，而且字节数变了才立刻记（清单真刷新时一条不漏）。
         Diag.shared.addThrottled("列表已补全绝对地址 · \(fixed.count) 字节 · \(finalURL.host ?? "")",
-                                key: "relay.\(id)", seconds: 5)
+                                key: "relay.abs.\(finalURL.host ?? "").\(fixed.count)", seconds: 30)
         clearFailId(id)
         let payload = Data(fixed.utf8)
         lock.lock()

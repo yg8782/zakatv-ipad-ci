@@ -403,6 +403,9 @@ final class Tunnel {
     private var listenFD: Int32 = -1
     /// 连不上的节点：2 分钟内不再白等它的 3 秒握手（连不上就排到最后，不是永久拉黑）。
     private var badUntil: [String: Date] = [:]
+    /// 同一节点「TCP 通了、握手成功、目标一个字节都不给」的连续次数（1.10.109 / 160）。
+    /// 连续 3 次就认定是节点坏了，拉黑 2 小时（见 bridge 里那段说明）。
+    private var deadHits: [String: Int] = [:]
     /// 各节点实测握手延迟（秒，取两次里小的）。开机扫一轮，之后每 5 分钟重扫。
     private var nodeLatency: [String: Double] = [:]
     private var sweepAt: Date = .distantPast
@@ -1228,11 +1231,29 @@ final class Tunnel {
             // 结果是「两分钟后又踩同一个死节点」＋「扫延迟把带宽和配额再吃一遍」。
             // 现在拉黑 10 分钟，也不重扫延迟：rawTunnelNodes 会把死节点排到最后，自然会选别的。
             if got == 0 {
-                self?.lock.lock()
-                self?.badUntil[up.label] = Date().addingTimeInterval(600)
-                self?.lock.unlock()
-                Diag.shared.addThrottled("隧道 · \(up.label) 3 秒没给一个字节（这个节点对这台主机不通），换下一个",
+                guard let me = self else { return }
+                me.lock.lock()
+                let hits = (me.deadHits[up.label] ?? 0) + 1
+                me.deadHits[up.label] = hits
+                // **连续 3 次一个字节都不给 → 这个节点是真坏了，不是抽风**（1.10.109 / 160）
+                //
+                // 157 和 158 两份真机日志里都躺着同一行：
+                //   `隧道 · 日本-Pro家宽-03 3 秒没给一个字节（这个节点对这台主机不通），换下一个`
+                // 两次之间隔了 4 小时 —— 说明原来那 10 分钟黑名单根本拦不住它：
+                // 每次开机、每次进区都要重新白等 3 秒，然后才换别的节点。
+                // 现在判死次数累计到 3 就拉黑 2 小时；中间只要成功送出过一次数据就清零
+                // （下面 else 分支），所以偶尔抖一下的节点不会被误伤。
+                let secs: TimeInterval = hits >= 3 ? 7200 : 600
+                me.badUntil[up.label] = Date().addingTimeInterval(secs)
+                me.lock.unlock()
+                let tail = hits >= 3 ? "，已拉黑 2 小时" : ""
+                Diag.shared.addThrottled("隧道 · \(up.label) 3 秒没给一个字节（这个节点对这台主机不通，第 \(hits) 次）→ 换下一个\(tail)",
                                          key: "tunnel-node-dead", seconds: 120)
+            } else if let me = self {
+                // 这条节点是好的：把它的连败记录清掉，别让历史旧账把它拉黑。
+                me.lock.lock()
+                me.deadHits.removeValue(forKey: up.label)
+                me.lock.unlock()
             }
         }
     }

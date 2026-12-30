@@ -2213,6 +2213,22 @@ final class LiveStore: ObservableObject {
                 if blank > 5 { return .dropped }
             } else {
                 blank = 0
+                // **花屏/残流换源（1.10.109 / 160）**
+                //
+                // 158 真机日志 20:06:36 辽宁都市（`/rtp/232.0.0.154:1234` 组播转单播）：
+                // 起播就出画面 ✔，之后 40 秒全是 `Packet corrupt` / `non-existing PPS`
+                // / `error while decoding MB` / `音画时间轴已错位`，一直花屏播下去，一次没换台。
+                //
+                // 原因：Player 那边「出画面 3.5 秒内坏帧 ≥6 → badQuality」判得好好的，
+                // 但**外层只在 `videoWidth == 0`（没画面）的分支里读这个标记**——
+                // 一有画面就永远走不到，等于这条判定从来没生效过。
+                // 现在挪到有画面的分支里一起判：花屏源 3.5 秒就换下一条候选，
+                // 用户不用再对着满地花屏硬等。
+                if engine.badQuality && !qualityFlagged {
+                    qualityFlagged = true
+                    Diag.shared.add("这条流花屏（坏帧压不住）→ 换下一条候选")
+                    return .badQuality
+                }
                 // 位置往回退了 1 秒以上、已经 2 次：源给的清单窗口原地不动，
                 // 内核只能在同一段里打转（用户看到的就是「播一会儿又回到刚才那一画面」）。
                 // 这类源帧率是满的、进度也在走，上面几条全都判不出来，必须单独判。

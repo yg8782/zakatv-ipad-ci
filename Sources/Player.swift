@@ -740,8 +740,23 @@ final class MPVEngine: ObservableObject {
         //
         // 放在 loadfile 之前量：这批是单连接面板，等内核连上了再开第二条去探测会抢槽位。
         if AVStamp.shouldProbe(url) {
+            // 上次量到过就直接用（同一台的偏移是源侧固定标错，真机日志里两次一模一样）。
+            // 第一次仍然实探；第二、三次点开省掉这 2 秒，切台利索得多。
+            if let c0 = AVStamp.cachedDiff(url) {
+                let c = max(-AVStamp.clampMax, min(AVStamp.clampMax, c0))
+                pendingAudioDelay = abs(c) > AVStamp.threshold ? c : 0
+                if abs(pendingAudioDelay) > AVStamp.threshold {
+                    Diag.shared.add("音画偏移沿用上次量到的 \(String(format: "%+.2f", c0)) 秒（跳过探测，直接起播）")
+                }
+                core.async { [weak self] in
+                    guard let self else { return }
+                    self.performLoad(url)
+                }
+                return
+            }
             AVStamp.probe(url) { [weak self] d in
                 guard let self else { return }
+                AVStamp.rememberDiff(url, d)
                 if let dv = d, abs(dv) > AVStamp.threshold {
                     let c = max(-AVStamp.clampMax, min(AVStamp.clampMax, dv))
                     self.pendingAudioDelay = c
