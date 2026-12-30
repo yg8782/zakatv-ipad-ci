@@ -8,7 +8,7 @@ enum AppConfig {
     /// YouTube 直播的专用网关：那批直链每 6 小时就作废，必须由服务端现签。
     /// 跟 gwBase 分开是硬要求 —— 两条线的入口不是同一个服务，混用会把台湾台一起搞死。
     static var gwYt: String = ""
-    static var site: String = "https://zakatv-src.web.zaka.live"
+    static var site: String = "https://zakatv-src.web.zaka1.live"
 
     static func loadBundled() {
         guard let url = Bundle.main.url(forResource: "app-config", withExtension: "json"),

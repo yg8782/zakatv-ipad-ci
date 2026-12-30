@@ -287,8 +287,8 @@ enum SourceRepo {
     /// 线上清单地址，按顺序试。第二个是明文 http 兜底：CF 的 TLS 在部分家宽
     /// 会同歇性握手失败，明文那条走的是同站点另一条通道（ATS 已给 zaka.live 开例外）。
     static let remoteURLs: [String] = [
-        "https://zakatv-src.web.zaka.live/sources.json",
-        "http://zakatv-src.web.zaka.live/sources.json",
+        "https://zakatv-src.web.zaka1.live/sources.json",
+        "http://zakatv-src.web.zaka1.live/sources.json",
         "https://cdn.jsdelivr.net/gh/yg8782/zakatv-ipad-ci@main/daily/sources.json",
         "https://fastly.jsdelivr.net/gh/yg8782/zakatv-ipad-ci@main/daily/sources.json",
     ]
