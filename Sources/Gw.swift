@@ -268,7 +268,13 @@ final class GwResolver {
     private func ask(_ gw: String) async -> String? {
         let (s, id) = Self.split(gw)
         let b = baseFor(gw)
-        guard !b.isEmpty, let url = URL(string: b + id + "&s=" + String(s)) else { return nil }
+        // YouTube 那条：**必须带一个每次都不同的参数**。
+        // 2026-12-30 实测过这件事的代价：签约服务停摆后，接口本身还在回，
+        // 但回的是几天前那一份（中间任何一层缓存都会这样）。
+        // 光带 `Cache-Control: no-cache` 不够——有的中间层照样把旧 JSON 端回来，
+        // 于是 App 一遍遍拿到已经过期的直链，日志里就只有「解析不通」，看不出是「源在刷新」。
+        let bust = Self.isYouTube(gw) ? "&_=" + String(Int(Date().timeIntervalSince1970)) : ""
+        guard !b.isEmpty, let url = URL(string: b + id + "&s=" + String(s) + bust) else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 5
         req.setValue("ZakaTV-iPad/1.0", forHTTPHeaderField: "User-Agent")
@@ -285,9 +291,16 @@ final class GwResolver {
             }
             return u
         }
-        // 解析不通就说清楚是哪一环：网关入口回不出地址，跟「流本身播不了」是两回事
-        Diag.shared.addThrottled("解析不通 · \(short) · \(URL(string: b)?.host ?? "网关")",
-                                 key: "gwfail_" + gw, seconds: 120)
+        // 解析不通就说清楚是哪一环：网关入口回不出地址，跟「流本身播不了」是两回事。
+        // YouTube 那批还要再多一句：「源那边这轮还没刷出新直链」和「这台真的没在播」
+        // 对用户是两回事 —— 前者过一会儿再点就能看，后者换台。
+        if Self.isYouTube(gw) {
+            Diag.shared.addThrottled("解析 · \(short) · 源还在刷新，这轮没有新直链（过一会儿再点）",
+                                     key: "gwfail_" + gw, seconds: 120)
+        } else {
+            Diag.shared.addThrottled("解析不通 · \(short) · \(URL(string: b)?.host ?? "网关")",
+                                     key: "gwfail_" + gw, seconds: 120)
+        }
         return nil
     }
 }
