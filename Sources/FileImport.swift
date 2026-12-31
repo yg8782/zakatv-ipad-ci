@@ -53,13 +53,15 @@ enum FileImport {
         let del = PickerDelegate(completion: completion)
         picker.delegate = del
         // delegate 是 weak，不 retain 的话回调还没来就被回收 —— 这正好也是「点了没反应」的一种。
-        objc_setAssociatedObject(picker, &pickerDelegateKey, del, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(picker, pickerDelegateKey, del, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
         Diag.shared.add("本地影片 · 打开文件选择器")
         top.present(picker, animated: true)
     }
 
-    private static var pickerDelegateKey: UInt8 = 0
+    /// 关联对象用的 key。用一块固定内存地址，不用 `&静态变量` —— 那种写法在
+    /// 某些 Swift 版本上会报 "address of property required"，编译期就过不去。
+    private static let pickerDelegateKey = UnsafeRawPointer(UnsafeMutablePointer<UInt8>.allocate(capacity: 1))
 }
 
 private final class PickerDelegate: NSObject, UIDocumentPickerDelegate {

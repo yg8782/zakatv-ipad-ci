@@ -959,10 +959,15 @@ struct PosterWall: View {
             Button {
                 guard !importerBusy else { return }
                 importerBusy = true
-                FileImport.present { urls in
-                    importerBusy = false
-                    guard !urls.isEmpty else { return }
-                    Task { @MainActor in await LocalVault.shared.add(urls: urls) }
+                // 用 Task 包一层：`FileImport.present` 是 MainActor 隔离的，
+                // 在按钮闭包里直接同步调用，某些 SwiftUI/Swift 版本组合会报
+                // "call to main actor-isolated method in a synchronous nonisolated context"。
+                Task { @MainActor in
+                    FileImport.present { urls in
+                        importerBusy = false
+                        guard !urls.isEmpty else { return }
+                        Task { @MainActor in await LocalVault.shared.add(urls: urls) }
+                    }
                 }
             } label: {
                 HStack(spacing: 6) {
