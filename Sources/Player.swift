@@ -685,8 +685,8 @@ final class MPVEngine: ObservableObject {
         // 216：换台开新的一轮，渲染后端重建次数归零（不然一天里攒够 3 次就一直被判成源坏）
         voRestarts = 0
         // 217：换台也要清掉「重连回退」的窗口，不然上一台的抖动会算到这一台头上
-        rewinds = []
-        lastRewindAt = Date.distantPast
+        avRewinds = []
+        lastAvRewindAt = Date.distantPast
         // **磁力点播单独给内核更长的等字节时间（1.10.47 / 98）**。
         // 本地 /bt/ 流是边下边读：某一块还没下到时中继会原地重试（不再断连接），
         // 这段时间 socket 上可能十几秒没有新字节。直播用的 20 秒超时会把它判成死连接，
@@ -1608,21 +1608,21 @@ final class MPVEngine: ObservableObject {
     /// 退一片本身不用管 —— 内核自己接住了，画面照走。但它是「这条链路在反复断」的可靠信号：
     /// 一分钟里退 5 次，说明这个出口/这条源撑不住，与其让用户看着画面反复跳回去，
     /// 不如换下一条源（有下一条就切，没有就留着播，不按黑屏）。
-    private var rewinds: [Date] = []
-    private var lastRewindAt = Date.distantPast
+    private var avRewinds: [Date] = []
+    private var lastAvRewindAt = Date.distantPast
 
     private func noteRewind(_ secs: Double) {
         let now = Date()
         // `Invalid video timestamp` 与 `Invalid audio PTS` 是同一次回退的两条日志，2 秒内只算一次
-        if now.timeIntervalSince(lastRewindAt) < 2 { return }
-        lastRewindAt = now
-        rewinds = rewinds.filter { now.timeIntervalSince($0) < 60 }
-        rewinds.append(now)
-        let n = rewinds.count
+        if now.timeIntervalSince(lastAvRewindAt) < 2 { return }
+        lastAvRewindAt = now
+        avRewinds = avRewinds.filter { now.timeIntervalSince($0) < 60 }
+        avRewinds.append(now)
+        let n = avRewinds.count
         Diag.shared.addThrottled("重连回退 \(String(format: "%.1f", max(0, secs))) 秒（HLS 从当前片头重起，内核已自行接住）· 一分钟内第 \(n) 次",
                                  key: "rewind", seconds: 6)
         guard n >= 5, hadPicture else { return }
-        rewinds = []
+        avRewinds = []
         Diag.shared.add("一分钟内重连回退 \(n) 次（这条源一直在断）→ 换下一条 · \(uiURL)")
         badQuality = true
     }
