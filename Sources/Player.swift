@@ -526,7 +526,7 @@ final class MPVEngine: ObservableObject {
             let pos = self.getDouble(h, "time-pos")
             // **171：这条流的「活证据」—— 解码器已经吐出多少帧。**
             // pos 停住但帧号在涨 = 时基没走而已，画面是活的（169 日志里被误杀的就是这种）。
-            let frameNo = self.getInt(h, "estimated-frame-number")
+            let frameNo = Int(self.getInt(h, "estimated-frame-number"))
             // 内核自己的暂停态（用户暂停 / 锁屏 / 切后台）。暂停时 pos 不走是正常的。
             let pausedNow = self.getInt(h, "pause") != 0
             // 点播进度条要的三个数（磁力片/8大系列与女优专区）：

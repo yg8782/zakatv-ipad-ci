@@ -378,7 +378,7 @@ enum SubtitleKit {
                 }
             }
             done(code, data)
-        }.resume()
+        }
     }
 
     /// 解一次人机验证（和自己写的抓取脚本同一套：SVG 里的字按 x 排出来）
@@ -689,6 +689,6 @@ enum SubtitleKit {
             let ext = (u.path as NSString).pathExtension.lowercased()
             let name = "\(channel)_\(u.lastPathComponent.isEmpty ? "sub.\(extOf(ext))" : u.lastPathComponent)"
             adopt(data: d, name: safeName(name), channel: channel, source: "online", done: done)
-        }.resume()
+        }
     }
 }
