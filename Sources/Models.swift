@@ -16,6 +16,19 @@ struct SrcDTO: Codable {
     /// 起播前必须先花 1.2 秒探一下，不能当成实测源直接开——
     /// 否则它连不上时用户要盯着一整个首帧预算的黑屏（成人区松视4台/彩虹R台就是这种）。
     var probe: Bool?
+    /// **这一条要 4K 档（2026-12-31，用户指定的那部片）**
+    ///
+    /// 115 的转码 master 里有两档（3840×2160 / 7.5Mbps 与 1920×1080 / 3Mbps），
+    /// App 默认把 4K 那档裁掉、只留 1080（省带宽，网络一抖 4K 就缓冲）。
+    /// 用户明确要哪一部走 4K 原画时，清单在这条源上标 `"k4": true` ——
+    /// 起播时把 pickcode 记进 `Prefs.pick4K`，中继按它单独给这一部 4K 档，
+    /// 别的 115 片照旧 1080（不动全局设置）。
+    var k4: Bool?
+    /// **装好就自己下到本机（2026-12-31 用户要的）**
+    ///
+    /// 清单里某部片的源标了 `"autodl": true`：App 起来、清单拉下来之后
+    /// 自动把它离线下载到「下载专区」，不用手点。
+    var autodl: Bool?
 
     init() {}
     init(url: String?, label: String? = nil, verified: Bool? = nil) {
@@ -67,6 +80,9 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     /// 等真要看点播片时反而被封。
     /// 判据：带收录序/发行日期（点播区才有）、或 MissAV 的 `mav_` id、
     /// 或带 `c115:` / `vmg:`（115 云盘 / 磁力）源 —— 直播台都不占。
+    /// 这部片要不要自动下到本机（清单在源上标了 `autodl`）
+    var wantsAutoDownload: Bool { sources.contains { $0.autodl == true } }
+
     var isVod: Bool {
         if released != nil || added != nil { return true }
         if id.hasPrefix("mav_") { return true }
@@ -619,6 +635,30 @@ enum Prefs {
     static var cloud4K: Bool {
         get { d.bool(forKey: "c115.4k") }
         set { d.set(newValue, forKey: "c115.4k") }
+    }
+
+    /// **单片走 4K 档（2026-12-31）**
+    ///
+    /// 清单里某条 115 源标了 `"k4": true`（或 label 里写了 4K）时，
+    /// 起播那一刻把它的 pickcode 记进来。中继裁 115 master 时按地址里的
+    /// pickcode 对一下：在名单里就给 4K 那档，不在就照旧 1080。
+    ///
+    /// 为什么不直接开全局 `cloud4K`：那会把 115 全部片都推到 7.5Mbps，
+    /// 网一抖就转圈；用户要的只是他点的那一部。
+    ///
+    /// 为什么是**名单**而不是「当前那一部」：进区预热会把其它几十部的候选也跑一遍，
+    /// 只留一个当前值的话，预热点到别的片就把正在播的这部顶掉了 —— 播到一半降回 1080。
+    static var pick4Ks: [String] {
+        get { d.stringArray(forKey: "c115.pick4k.list") ?? [] }
+        set { d.set(Array(newValue.suffix(16)), forKey: "c115.pick4k.list") }
+    }
+
+    static func markPick4K(_ pc: String) {
+        guard pc.count >= 8 else { return }
+        var list = pick4Ks
+        if list.contains(pc) { return }
+        list.append(pc)
+        pick4Ks = list
     }
 
     /// **MissAV 区走 App 自己的播放器（1.10.89 / 140 用户定）**

@@ -29,7 +29,7 @@ struct ZakaTVApp: App {
         // **151 启动要先清旧铺法键**：147 及以前那个全局 `video.fitmode` 会把
         // 「铺满/拉伸」永久带到每一个没单独设过的台（见 Prefs.legacyFramingKeys）。
         let clearedFraming = Prefs.migrateFramingOnce()
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 216 直播缓冲 45 秒 / 起播点 3 片 / 缓冲回填等待 1.2 秒（卡顿三处根因）· 封面标题带裁切 + 中等两列 · MissAV 整条链改由页面身份接管（165）：①取票那个网页真的挂进窗口（2×2 透明）—— 以前没挂窗口，页面一直是 document.hidden，Cloudflare 的挑战跑不完，表现就是「一直验证 / 取票超时」；②分片本机缓存 + 起播先抢 6 片、播放中每片再抢后面 5 片，命中直接给内核，不再每片等一圈；③某台主机原生取片被挡一次，这台之后全部直接走页面身份，不再每片白等 2.5 秒；④页面代取上限 3.5MB → 12MB（1080p 一片 2~4MB，以前一半的片直接超上限被判 502）；⑤取票成功顺手跑一遍「清单→首片」整链自检，日志里一行看清哪层通、哪层断")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 216 直播缓冲 45 秒 / 起播点 3 片 / 缓冲回填等待 1.2 秒（卡顿三处根因）· 封面标题带裁切 + 中等两列 · MissAV 整条链改由页面身份接管（165）：①取票那个网页真的挂进窗口（2×2 透明）—— 以前没挂窗口，页面一直是 document.hidden，Cloudflare 的挑战跑不完，表现就是「一直验证 / 取票超时」；②分片本机缓存 + 起播先抢 6 片、播放中每片再抢后面 5 片，命中直接给内核，不再每片等一圈；③某台主机原生取片被挡一次，这台之后全部直接走页面身份，不再每片白等 2.5 秒；④页面代取上限 3.5MB → 12MB（1080p 一片 2~4MB，以前一半的片直接超上限被判 502）；⑤取票成功顺手跑一遍「清单→首片」整链自检，日志里一行看清哪层通、哪层断 · 172：铺满/拉伸三档恢复生效（osd-dimensions 是整数像素，改用 getNum 两格式读，171 三档全读成 0 所以点了不动） + 云盘点播/暂停不再被 8 秒计时器误杀（帧号推进也算活、暂停跳过判定并推平时钟，点播门槛 18 秒） + kstv/松视面板型 HLS 起播不再 4 秒判死 + HLS 清单读到底不再打断内核 + 磁力直连连续 3 个种子 0 peer 自动切隧道出口 + 星球级清理 93 条源站级死源（清单 v221） + 单片 4K：Stunning Mylf Is Horny 走 3840×2160，并自动下到下载专区 + 下载专区加删除按钮（卡片垃圾桶 / 已存列表逐行删 / 全部删除）")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -781,6 +781,8 @@ struct PosterWall: View {
     @ObservedObject var store: LiveStore
     /// 离线下载账本（1.10.101 / 152）：卡片上的 ⬇ 按钮看它的状态
     @ObservedObject private var offline = Offline.shared
+    /// 下载专区里点了垃圾桶：先问一句再删（删掉的是本机文件，删了要重下）
+    @State private var pendingDelete: ChannelDTO? = nil
 
     private var cols: [GridItem] {
         // **216：一行一部 → 中等尺寸两列（用户要的「尺寸中等」）。**
@@ -807,7 +809,10 @@ struct PosterWall: View {
                         canOffline: offline.canDownload(ch),
                         onTap: { store.play(ch) },
                         onFav: { store.toggleFav(ch) },
-                        onOffline: { offline.toggle(ch) }
+                        onOffline: { offline.toggle(ch) },
+                        // **下载专区里才有删除（2026-12-31 用户要的）**：
+                        // 原来只能靠列表左滑删，iPad 上没人发现，片子删不掉、空间一直占着。
+                        onDelete: store.groupId == "__off" ? { pendingDelete = ch } : nil
                     )
                     // 滚到哪预热哪：封面一露出来就把这部排进预热队列
                     .onAppear { store.sawRow(ch) }
@@ -829,6 +834,21 @@ struct PosterWall: View {
             }
         }
         .padding(.bottom, 20)
+        .alert("删掉这部已下载的片？", isPresented: Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        )) {
+            Button("删除", role: .destructive) {
+                if let c = pendingDelete {
+                    offline.remove(c.id)
+                    Diag.shared.add("下载专区的手动删除 · \(c.name)")
+                }
+                pendingDelete = nil
+            }
+            Button("取消", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text("只删本机这份文件（\(pendingDelete.map { offline.sizeText($0.id) } ?? "")），清单和收藏都不动；想再看要重新下。")
+        }
     }
 }
 
@@ -865,6 +885,11 @@ struct PosterCard: View {
     let onTap: () -> Void
     let onFav: () -> Void
     var onOffline: () -> Void = {}
+    /// **下载专区里那一颗「删除」（2026-12-31 用户要的）**
+    ///
+    /// 只在下载专区（`__off`）传进来：传了才在卡片右上角挂一个红色垃圾桶。
+    /// 别的区不传 = 不会手滑把已经下好的片删掉（原来只能靠滑动手势删，iPad 上根本没人发现）。
+    var onDelete: (() -> Void)? = nil
 
     /// 角标：从片名 + note 里认（4K / 60fps / restored / 无码 / 原档）
     ///
@@ -942,6 +967,18 @@ struct PosterCard: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    // **删除这颗只在下载专区出现（2026-12-31）**：点一下弹确认，删的是本机文件
+                    if let onDelete = onDelete, offline.isDone {
+                        Button(action: onDelete) {
+                            Image(systemName: "trash.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(.white)
+                                .padding(5)
+                                .background(Color(red: 0.86, green: 0.30, blue: 0.30))
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     // 离线下载（1.10.101 / 152）：喜欢的片点一下存到本机，以后没网也能看
                     if canOffline || offline.isDone || offline.isWorking {
                         offlineMark
@@ -2191,12 +2228,23 @@ struct PlayerPane: View {
     /// 以前的「自检」只记能不能出画，压根没量过画面摆在哪儿 —— 所以屏幕上一大片黑它照样显示正常。
     private func logGeom(box: CGSize) {
         guard box.width > 2, box.height > 2 else { return }
+        // **172：显示外层真正生效的那一块**（ZKStageView 布局完回写）。
+        // 171 这里读的是归一化矩形，量不到就写「还没量到」，可画面到底摆在哪一句都没说，
+        // 真机上根本没法定案。现在写像素级的位置 + 它是「量」出来的还是「按比例」算的。
+        let applied = engine.picApplied
         let f = engine.picFrac
-        let pic = f.width > 0.02
-            ? String(format: "画面 %.0f×%.0f 位于 %.0f,%.0f",
-                     f.width * box.width, f.height * box.height,
-                     f.minX * box.width, f.minY * box.height)
-            : "画面 还没量到"
+        let pic: String
+        if applied.width > 1, applied.height > 1 {
+            pic = String(format: "画面 %.0f×%.0f 位于 %.0f,%.0f（%@）",
+                         applied.width, applied.height,
+                         applied.minX, applied.minY, engine.picAppliedBy)
+        } else if f.width > 0.02 {
+            pic = String(format: "画面 %.0f×%.0f 位于 %.0f,%.0f（内核归一）",
+                         f.width * box.width, f.height * box.height,
+                         f.minX * box.width, f.minY * box.height)
+        } else {
+            pic = "画面 还没量到"
+        }
         Diag.shared.addThrottled(
             String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld · %@ · %@ · 画布比 %.3f",
                    box.width, box.height, engine.videoWidth, engine.videoHeight,
@@ -2848,8 +2896,40 @@ struct SettingsSheet: View {
 struct OfflineSheet: View {
     @ObservedObject private var off = Offline.shared
     @Environment(\.dismiss) private var dismiss
+    /// 删除确认：删一部 / 全删。**只挂一个 alert** ——
+    /// 同一个视图挂两个 alert 在 iOS 上只有最后一个生效（以前踩过）。
+    enum Ask: Equatable {
+        case one(Offline.Entry)
+        case all
+    }
+    @State private var ask: Ask? = nil
 
     private var rows: [Offline.Entry] { off.list }
+
+    private var alertTitle: String {
+        if case .all = ask { return "全部删除？" }
+        return "删除这一部？"
+    }
+
+    private var alertMessage: String {
+        switch ask {
+        case .all:
+            return "会把已存的 \(off.count) 部（\(off.totalText)）全部删掉，删了要重新下。"
+        case .one(let e):
+            return "\(e.name) · \(Offline.sizeText(e.bytes))\n只删本机这份文件，清单和收藏都不动。"
+        case .none:
+            return ""
+        }
+    }
+
+    private func runAsk() {
+        switch ask {
+        case .one(let e): off.remove(e.id)
+        case .all: off.removeAll()
+        case .none: break
+        }
+        ask = nil
+    }
 
     private func dateText(_ t: Double) -> String {
         let f = DateFormatter()
@@ -2866,17 +2946,32 @@ struct OfflineSheet: View {
                         .foregroundColor(.secondary)
                 }
                 ForEach(rows) { e in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(e.name)
-                            .font(.system(size: 14))
-                            .lineLimit(2)
-                        HStack(spacing: 10) {
-                            Text(Offline.sizeText(e.bytes))
-                            if e.seconds > 0 { Text(Offline.secondsText(e.seconds)) }
-                            Text(dateText(e.at))
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(e.name)
+                                .font(.system(size: 14))
+                                .lineLimit(2)
+                            HStack(spacing: 10) {
+                                Text(Offline.sizeText(e.bytes))
+                                if e.seconds > 0 { Text(Offline.secondsText(e.seconds)) }
+                                Text(dateText(e.at))
+                            }
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
                         }
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
+                        Spacer(minLength: 6)
+                        // **每行一颗明明白白的删除按钮（2026-12-31 用户要的）**：
+                        // 以前只有左滑删除，iPad 上没人知道能滑，片子删不掉。
+                        Button {
+                            ask = .one(e)
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 16))
+                                .foregroundColor(Color(red: 0.86, green: 0.32, blue: 0.32))
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.vertical, 2)
                 }
@@ -2887,9 +2982,22 @@ struct OfflineSheet: View {
             }
             .navigationTitle("已存 \(off.count) 部 · \(off.totalText)")
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("全部删除") { ask = .all }
+                        .disabled(off.count == 0)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
+            }
+            .alert(alertTitle, isPresented: Binding(
+                get: { ask != nil },
+                set: { if !$0 { ask = nil } }
+            )) {
+                Button("删除", role: .destructive) { runAsk() }
+                Button("取消", role: .cancel) { ask = nil }
+            } message: {
+                Text(alertMessage)
             }
         }
     }

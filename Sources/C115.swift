@@ -52,6 +52,33 @@ enum C115 {
         url.contains("115.com") || url.contains("115cdn.net")
     }
 
+    /// 从 115 的 HLS 清单地址里取出 pickcode。
+    ///
+    /// `https://115.com/api/video/m3u8/<pickcode>.m3u8` —— 中继只有地址，
+    /// 拿它对「这部片要不要 4K」这件事（见 `want4K(for:)`）。
+    static func pickcode(from url: String) -> String? {
+        guard let r = url.range(of: "/api/video/m3u8/") else { return nil }
+        var s = String(url[r.upperBound...])
+        if let q = s.firstIndex(where: { $0 == "?" || $0 == "/" || $0 == "#" }) {
+            s = String(s[..<q])
+        }
+        if s.lowercased().hasSuffix(".m3u8") { s = String(s.dropLast(5)) }
+        return s.count >= 8 ? s : nil
+    }
+
+    /// 这条 115 地址该走 4K 档还是 1080 档。
+    ///
+    /// 三件事按这个顺序判：
+    /// 1. 全局开关 `Prefs.cloud4K` 开着 → 所有 115 片都 4K（老行为不变）
+    /// 2. 清单里这一部标了 4K（pickcode 在 `Prefs.pick4Ks` 名单里）→ 只给它 4K
+    /// 3. 其余一律 1080
+    static func want4K(for url: String) -> Bool {
+        if Prefs.cloud4K { return true }
+        let list = Prefs.pick4Ks
+        guard !list.isEmpty, let mine = pickcode(from: url) else { return false }
+        return list.contains(mine)
+    }
+
     /// 把一个 HLS master 清单裁到「只留一档」。
     ///
     /// **为什么要在中继这一层裁，而不是靠内核的 `hls-bitrate`**：

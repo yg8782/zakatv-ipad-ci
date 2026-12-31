@@ -101,6 +101,12 @@ final class MPVEngine: ObservableObject {
     /// 内核报的显示宽高比（`video-params/aspect`，含像素比与旋转）。
     /// 铺满的放大倍数就按它算——这是"这块画面该显示成多宽"的权威值。
     @Published var reportedAspect: Double = 0
+    /// **172：这块画面该显示成多宽（三路兜底：display aspect → 解码尺寸 → 原始尺寸）。**
+    ///
+    /// 外层 `ZKStageView` 在**量不到内核画面矩形**时靠它用几何算出画面该占哪一块
+    /// （内核 keepaspect=yes，画面在渲染面里等比居中，矩形完全由这个比例决定）。
+    /// 有它之后，三档切换不再依赖"内核必须报 osd-dimensions"这一个前提。
+    @Published var displayAspect: Double = 0
     /// **170：画面在内核渲染面里的真实矩形（归一化 0~1，原点左上）。**
     ///
     /// 这一版之前，铺满/拉伸/还原全靠「外层把画面层摆成多大 + 内核自己怎么缩」两边各算一套，
@@ -113,6 +119,11 @@ final class MPVEngine: ObservableObject {
     @Published var picFrac: CGRect = .zero
     /// 内核画布宽高比（`osd-dimensions/w ÷ h`）。跟渲染面比例不一致就说明内核画布没跟上视图尺寸。
     @Published var canvasAspect: Double = 0
+    /// **172：外层真正生效的画面矩形**（播放区坐标，已按当前铺法缩放/裁切）。
+    /// 由 `ZKStageView` 布局完回写，供自检页显示「用户实际看到的那一块」——
+    /// 量出来的还是按比例算的，`picAppliedBy` 会写明。
+    var picApplied: CGRect = .zero
+    var picAppliedBy: String = ""
     /// 比例连续判定用的暂存（见 applyResolution）
     private var pendingW = 0
     private var pendingH = 0
@@ -548,12 +559,14 @@ final class MPVEngine: ObservableObject {
             // **170：内核画布有多大、画面摆在哪一块。**
             // `osd-dimensions/x0..y1` 就是"画面矩形"，是内核自己算完的结果 ——
             // 外层不再猜比例，直接按这个矩形缩放到目标位置（见 ZKStageView）。
-            let ow = self.getDouble(h, "osd-dimensions/w")
-            let oh = self.getDouble(h, "osd-dimensions/h")
-            let ox0 = self.getDouble(h, "osd-dimensions/x0")
-            let oy0 = self.getDouble(h, "osd-dimensions/y0")
-            let ox1 = self.getDouble(h, "osd-dimensions/x1")
-            let oy1 = self.getDouble(h, "osd-dimensions/y1")
+            // **172：这六个属性是整数像素，必须走 getNum（先 DOUBLE 后 INT64），
+            // 用 getDouble 硬读会全变 0 —— 171 三档不动就是这个原因。**
+            let ow = self.getNum(h, "osd-dimensions/w")
+            let oh = self.getNum(h, "osd-dimensions/h")
+            let ox0 = self.getNum(h, "osd-dimensions/x0")
+            let oy0 = self.getNum(h, "osd-dimensions/y0")
+            let ox1 = self.getNum(h, "osd-dimensions/x1")
+            let oy1 = self.getNum(h, "osd-dimensions/y1")
             var pic = CGRect.zero
             var canvas: Double = 0
             if ow.isFinite, oh.isFinite, ox0.isFinite, oy0.isFinite,
@@ -611,6 +624,14 @@ final class MPVEngine: ObservableObject {
                 }
                 if canvas > 0.2, canvas < 6, abs(canvas - self.canvasAspect) > 0.005 {
                     self.canvasAspect = canvas
+                }
+                // **172：画面该显示成多宽。** 外层在量不到 osd 矩形时靠它算画面该占哪一块。
+                var aspShow = vAsp
+                if !(aspShow > 0.2 && aspShow < 6) {
+                    aspShow = (w > 2 && hh > 2) ? Double(w) / Double(hh) : 0
+                }
+                if aspShow > 0.2, aspShow < 6, abs(aspShow - self.displayAspect) > 0.005 {
+                    self.displayAspect = aspShow
                 }
                 // 进度条三件套。传上来的时长可能是 inf（直播）或负数（还没解析完），都能滤掉：
                 // 只有 0 < dur < 72 小时才当成「这是一部点播片」。
@@ -1469,6 +1490,21 @@ final class MPVEngine: ObservableObject {
             raise("反复结束、一直没画面")
             return
         }
+        // **172：m3u8 的 EOF 不是「这段流给完了」，不要拿它去打断内核。**
+        //
+        // 真机日志（kstv 那批 · XY Max HD）：
+        //   17:31:26.359  起播 .../47219.m3u8
+        //   17:31:27.486  流给完了，原地续播（第 1 次） · .../47219.m3u8   ← 起播 1.1 秒
+        //   17:31:32.490  列表已补全绝对地址 · 385 字节                    ← 中继这时才拿到清单
+        //   17:31:33.757  第 1 条没出画面（超时）
+        // 清单读到底只代表「这一份 m3u8 解析完了」，直播清单内核自己会反复重读。
+        // 我们在这时候 loadfile replace 一次，等于把它刚建好的连接打断、从头再来一遍，
+        // 首帧预算全被这一下白烧。出过画面的 HLS 照旧走续播（辽宁那种一段一段给的真流就是靠它）。
+        if videoWidth == 0, Self.isHLSPlaylist(uiURL) {
+            Diag.shared.addThrottled("清单读到底（HLS 由内核自己重读，不打断）· \(uiURL)",
+                                     key: "eof.hls", seconds: 5)
+            return
+        }
         // 出过画面还 EOF：这是「这一段给完了」，不是死源 —— 同一地址立刻续上，
         // 不换台、不退回窗口起点。上限 40 次（约半小时），防止真死源无限自播。
         //
@@ -1855,6 +1891,24 @@ final class MPVEngine: ObservableObject {
         return d
     }
 
+    /// **172：按属性自己的格式读数字。**
+    ///
+    /// 171 的坑：`osd-dimensions/w|h|x0|y0|x1|y1` 在 mpv 里是**整数像素**（MPV_FORMAT_INT64），
+    /// 拿 MPV_FORMAT_DOUBLE 去读一律返回格式错误，六个值全读成 0 →
+    /// `ow > 2` 不成立 → `picFrac` 永远是零 → 自检页写「画面 还没量到 · 画布比 0.000」，
+    /// `ZKStageView` 第一行就 return → 铺满/拉伸/还原三档点了只改标志位，画面根本不动。
+    /// 真机日志（171）：
+    ///   17:23:18.927  画面自检 播放区 1366×1024 视频 1920×1080 · 画面 还没量到 · 铺满 · 画布比 0.000
+    ///   17:23:34.333  画面自检 ...              · 画面 还没量到 · 还原比例 · 画布比 0.000
+    /// 现在先按 DOUBLE 读，失败再按 INT64 读，两种格式谁在上都能取到。
+    private func getNum(_ h: OpaquePointer, _ name: String) -> Double {
+        var d: Double = 0
+        if mpv_get_property(h, name, MPV_FORMAT_DOUBLE, &d) >= 0 { return d }
+        var i: Int64 = 0
+        if mpv_get_property(h, name, MPV_FORMAT_INT64, &i) >= 0 { return Double(i) }
+        return 0
+    }
+
     // MARK: mpv 底层
 
     /// 运行时改属性（mpv_set_option_* 只能在 initialize 之前用）。
@@ -1914,6 +1968,11 @@ final class MPVEngine: ObservableObject {
         return mpv_command_async(h, 0, &ptr)
     }
 
+    /// 这个地址是不是 HLS 清单。中继只换 host，路径和扩展名照旧。
+    static func isHLSPlaylist(_ url: String) -> Bool {
+        url.lowercased().contains(".m3u8")
+    }
+
     private func getInt(_ h: OpaquePointer, _ name: String) -> Int64 {
         var data: Int64 = 0
         mpv_get_property(h, name, MPV_FORMAT_INT64, &data)
@@ -1930,10 +1989,15 @@ struct MPVSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> ZKStageView {
         let v = ZKStageView(frame: .zero)
         v.onSized = { [weak engine = self.engine] size in engine?.surfaceSized(size) }
+        v.onApplied = { [weak engine = self.engine] rect, by in
+            engine?.picApplied = rect
+            engine?.picAppliedBy = by
+        }
         engine.attach(v.metal)
         v.mode = mode
         v.frac = engine.picFrac
         v.canvasAspect = CGFloat(engine.canvasAspect)
+        v.videoAspect = CGFloat(engine.displayAspect)
         return v
     }
 
@@ -1941,6 +2005,7 @@ struct MPVSurface: UIViewRepresentable {
         uiView.mode = mode
         uiView.canvasAspect = CGFloat(engine.canvasAspect)
         uiView.frac = engine.picFrac
+        uiView.videoAspect = CGFloat(engine.displayAspect)
     }
 }
 
@@ -1969,6 +2034,10 @@ final class ZKStageView: UIView {
     var frac: CGRect = .zero { didSet { if frac != oldValue { setNeedsLayout() } } }
     /// 内核画布宽高比（0 = 还没量到）
     var canvasAspect: CGFloat = 0 { didSet { if canvasAspect != oldValue { setNeedsLayout() } } }
+    /// **172：这块画面该显示成多宽**（内核报的显示比例）。量不到矩形时靠它用几何推算。
+    var videoAspect: CGFloat = 0 { didSet { if videoAspect != oldValue { setNeedsLayout() } } }
+    /// 布局后回写「真正生效的矩形 + 它是量出来的还是算出来的」，自检页靠它给真机定案。
+    var onApplied: ((CGRect, String) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1978,6 +2047,29 @@ final class ZKStageView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("不支持") }
+
+    /// 内核没报 `osd-dimensions` 时的几何兜底。
+    ///
+    /// 内核这一代是 `keepaspect=yes` + align/pan/zoom 全归零（见 Player 装载），
+    /// 所以画面在渲染面里**必然**是等比居中的 —— 它占哪一块只由显示比例决定，
+    /// 不需要问内核。这就是「量不到也能把三档做对」的底。
+    private func geometricFrac() -> CGRect? {
+        let B = bounds.size
+        guard B.width > 2, B.height > 2 else { return nil }
+        var a = videoAspect
+        if !(a > 0.2 && a < 6) { a = canvasAspect }
+        guard a > 0.2, a < 6 else { return nil }
+        let boxA = B.width / B.height
+        if a > boxA {
+            // 画面比播放区更宽：左右顶满，上下留黑
+            let hh = boxA / a
+            return CGRect(x: 0, y: (1 - hh) / 2, width: 1, height: hh)
+        } else {
+            // 画面比播放区更窄：上下顶满，左右留黑
+            let ww = a / boxA
+            return CGRect(x: (1 - ww) / 2, y: 0, width: ww, height: 1)
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -1993,7 +2085,16 @@ final class ZKStageView: UIView {
         let B = bounds.size
         guard B.width > 2, B.height > 2 else { return }
         var f = frac
-        if f.width < 0.02 || f.height < 0.02 { return }
+        var by = "量"
+        if f.width < 0.02 || f.height < 0.02 {
+            // 171 在这里直接 return —— 三档于是全都没反应。现在算出来接着走。
+            guard let g = geometricFrac() else {
+                onApplied?(.zero, "等内核报画面")
+                return
+            }
+            f = g
+            by = "按比例"
+        }
 
         // 内核画布跟渲染面比例不一致 = 画布没铺满渲染面（内核对窗口尺寸的理解比视图小）。
         // 按「贴左上、等比」折算回渲染面的比例，剩下的交给下面的映射 —— 这样就算内核
@@ -2047,8 +2148,11 @@ final class ZKStageView: UIView {
         host.layer.transform = CATransform3DMakeAffineTransform(
             CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: tx, ty: ty))
 
+        // 回写「真正生效的那块」给自检页：真机上一条日志就能定案
+        onApplied?(R.intersection(CGRect(origin: .zero, size: B)), by)
+
         Diag.shared.addThrottled(
-            String(format: "画面映射 %@ 播放区 %.0f×%.0f 画面 %.0f×%.0f@%.0f,%.0f → 目标 %.0f×%.0f 缩放 %.3f×%.3f 画布比 %.3f",
+            String(format: "画面映射 %@ 播放区 %.0f×%.0f 画面 %.0f×%.0f@%.0f,%.0f(\(by)) → 目标 %.0f×%.0f 缩放 %.3f×%.3f 画布比 %.3f",
                    mode.title, B.width, B.height,
                    P.width, P.height, P.minX, P.minY,
                    R.width, R.height, sx, sy, canvasAspect),

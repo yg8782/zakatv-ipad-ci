@@ -95,9 +95,15 @@ final class LiveStore: ObservableObject {
     }
 
     /// 下载专区：已经存到本机的片（按 Offline 的账本 + 文件真在）
+    ///
+    /// **2026-12-31：正在下载的也算进来。**
+    /// 用户要「自动下到下载专区」—— 如果只列已完成的，后台下的那 1.9GB 在专区里
+    /// 连影子都没有，他只会觉得「说好自动下，怎么没有」。现在下到一半就在这儿，
+    /// 卡片右上角带进度圆环，点一下可以取消。
     var downloadedChannels: [ChannelDTO] {
         let off = Offline.shared
-        let ids = off.entries.keys.filter { off.localFile($0) != nil }
+        var ids = Set(off.entries.keys.filter { off.localFile($0) != nil })
+        for (id, st) in off.states where st.isWorking { ids.insert(id) }
         guard !ids.isEmpty else { return [] }
         return ids.compactMap { id in channels.first { $0.id == id } }
     }
@@ -247,6 +253,8 @@ final class LiveStore: ObservableObject {
         favorites = Prefs.favorites
         let f = Fast.shared.counts
         Diag.shared.add("清单 v\(playlist.version) · \(playlist.groups.count) 个分组 · \(channels.count) 个台")
+        // **清单里标了 autodl 的片，装好就自己下到「下载专区」（2026-12-31 用户要的）**
+        autoDownloadFlagged()
         Diag.shared.add("源记忆：能播 \(f.ok) 台 / 不通 \(f.bad) 条")
         autoNew = AutoUpdate.loadAll()
         let autoN = autoNew.values.reduce(0) { $0 + $1.count }
@@ -495,6 +503,7 @@ final class LiveStore: ObservableObject {
     var visibleChannels: [ChannelDTO] {
         let key = "\(playlist.version)|\(groupId)|\(sectionScope ?? "")|\(favorites.count)"
             + "|\(historyIDs.count)|\(Offline.shared.entries.count)"
+            + "|\(Offline.shared.downloadingIDs.joined(separator: ","))"
             + "|\(autoNew[groupId]?.count ?? 0)|\(search)|\(channelSort.rawValue)"
             + "|\(Prefs.showEmptyChannels)"
         if let c = visCache, c.key == key { return c.list }
@@ -1277,6 +1286,10 @@ final class LiveStore: ObservableObject {
     ///            `false` = 没救回来，调用方按原有逻辑继续（换源 / 提示）。
     private func resignYouTube(_ ch: ChannelDTO, gen: Int, round: Int) async -> Bool {
         guard let gw = ch.gw, GwResolver.isYouTube(gw) else { return false }
+        // **172：先把钉死的出口松开。**
+        // 日志里三次「重签」拿回来的都是同一条地址、同一个美国-Basic-01，
+        // 那个节点对 rr5---sn-ajab55-5c 一片都没给过字节。只换地址不换出口 = 原地打转。
+        Tunnel.shared.dropEgressPin(reason: "\(ch.name) 重签第 \(round) 次")
         GwResolver.shared.drop(gw)
         status = "卡住了 · 正在重连直播（\(round)/3）"
         guard let fresh = await GwResolver.shared.resolvePlayable(gw, seconds: 6) else {
@@ -1938,6 +1951,17 @@ final class LiveStore: ObservableObject {
                     // 以前给 10 秒，边界上那些 9.6~10.4 秒的台每回都被判超时跳走 ——
                     // 用户看到的就是「明明有流，一进去就黑、接着换台」。给 12 秒留出余量。
                     budget = attempt == 1 ? 12.0 : 9.0
+                } else if Self.panelLiveHLS(url) {
+                    // **172：Xtream 面板型直播清单（kstv / 松视那批 `host:8080/live/u/p/123.m3u8`）。**
+                    //
+                    // 171 真机日志（欧美区）把这条卡点标得很清楚：
+                    //   17:31:26.359  起播 .../47219.m3u8
+                    //   17:31:32.490  列表已补全绝对地址 · 385 字节 · 206.212.244.188  ← 中继 6.1 秒才拿到清单
+                    //   17:31:33.757  第 1 条没出画面（超时）→ 跳下一条 .ts             ← 7 秒预算只剩 1 秒
+                    // 面板这条路要先直连试一次、再走节点、再跟 302 到真清单，6 秒就打底了。
+                    // 清单到手之后内核只要 1~2 秒 —— 给 14 秒就够，且中继判死会立刻返回，不会真等满。
+                    // 这就是「欧美区新台全是废品」的源头：全被判超时、退回 .ts 裸流、二三十秒后花屏。
+                    budget = attempt == 1 ? 14.0 : 10.0
                 } else {
                     // **216：4.5 → 7 秒（第二次 3.5 → 5 秒）。**
                     //
@@ -2135,6 +2159,17 @@ final class LiveStore: ObservableObject {
         if C115.isCloudHost(url) { return true }
         if let h = URL(string: url)?.host, AppConfig.isMissavCDN(h) { return true }
         return false
+    }
+
+    /// **172：Xtream / restream 面板型直播清单** —— `host:8080/live/<user>/<pass>/<id>.m3u8`。
+    /// 这类源的特点：清单要跟 302、还会按「同时在飞的连接数」给 403，
+    /// 起播比普通 HLS 慢一大截（真机实测 6 秒才拿到清单）。
+    private static func panelLiveHLS(_ url: String) -> Bool {
+        let low = url.lowercased()
+        guard low.contains(".m3u8") else { return false }
+        guard low.contains("/live/") || low.contains("/restream/") else { return false }
+        if let p = URL(string: url)?.port, p != 80, p != 443 { return true }
+        return true
     }
 
     private static func transientFailure(_ text: String) -> Bool {
@@ -2401,6 +2436,21 @@ final class LiveStore: ObservableObject {
                 let posStuck = Date().timeIntervalSince(engine.lastProgress)
                 let frameStuck = Date().timeIntervalSince(engine.lastFrameAt)
                 let stuck = engine.frameKnown ? min(posStuck, frameStuck) : posStuck
+                // **172：171 那套「帧号在涨就算活」根本没生效，因为它测错了东西。**
+                //
+                // `estimated-frame-number` 在 mpv 里是**按 time-pos × 帧率估出来的**，
+                // 不是解码器吐了多少帧 —— pos 停住，它一起停。于是
+                // `min(posStuck, frameStuck)` 永远等于 posStuck，等于没加这个信号。
+                // 171 真机日志里被误杀的每一条都长这样：
+                //   17:28:50  CCTV-1 播放位置 5 秒没动（中继 20.2 秒前还在收上游 · 帧率 25.0 · 没缓冲）
+                //   17:29:48  CCTV-5+ 播放位置 5 秒没动（中继 2.8 秒前还在收上游 · 帧率 25.0 · 没缓冲）
+                //   17:36:03  香蕉 播放位置 5 秒没动（中继 21.7 秒前还在收上游 · 帧率 30.0 · 没缓冲）
+                // 帧率 25/30 说明内核正在按点出帧、画面是活的，却被 5 秒计时器掐死重开。
+                //
+                // 真正的活性证据是**内核自证在出帧**：没在等数据（不是 paused-for-cache）、
+                // 没被用户暂停、解码帧率不为 0。三个同时成立 = 画面在走，
+                // 这时候时间戳不动只可能是 HLS 接缝/时基对齐，绝不能当死流处理。
+                let decoding = !engine.buffering && !engine.corePaused && engine.vfFps >= 0.5
                 let rl = PlaylistRelay.shared
                 // **磁力点播流不走直播那套判死（1.10.47 / 98 的真因）**
                 // 磁力流的「上游」是 iPad 自己那个 /bt/<infohash>，PlaylistRelay 的上游统计对它
@@ -2419,7 +2469,11 @@ final class LiveStore: ObservableObject {
                                         + (kb > 0 ? "（数据在进，但进得比播放慢）" : "（引擎已经不给数据了）"))
                         return .dropped
                     }
-                    return .alive
+                    // **172：这里原来是 `return .alive` —— 那是 171 的一个活 bug。**
+                    // monitor 是 while 循环，`return` 会把整个监控循环退出：
+                    // 磁力片从第一拍起就没人看着了，卡了也不会换、好了也不知道。
+                    // 要「这一拍不管」用 continue，循环继续跑。
+                    continue
                 }
                 let stale = rl.upstreamStaleSeconds()
                 let idleNow = rl.rawIdleSeconds()
@@ -2458,22 +2512,29 @@ final class LiveStore: ObservableObject {
                 // ③ 门槛同步抬到 12 秒，跟 ② 对齐，不再出现「12 秒的判据配 8 秒的行动」。
                 // 真停更的源照样 12 秒收（160 的 Blacked Raw 那种 8 秒收本来也只快 4 秒，
                 // 却把每一条正常直播都当成了停更）。
+                // **172：中继统计只当「加速证据」，门槛必须高过一片的长度。**
+                // HLS 一片 10 秒，中继 10~14 秒没有新字节本来就是正常取片节奏；
+                // 171 拿 10 / 12 秒当「上游死了」，于是每分钟误杀一次 —— 它自己的日志里
+                // 每一条判死都写着「中继 20.2 秒前还在收上游数据 · 上游清单 13.5 秒没出新片」。
                 let idleKnown = idleNow.isFinite
-                let idleGone = idleKnown && idleNow >= 10
-                let staleGone = stale.isFinite && stale >= 12 && !suppress
+                let idleGone = idleKnown && idleNow >= 14
+                let staleGone = stale.isFinite && stale >= 16 && !suppress
                 let upstreamGone = useRelayStats && (idleGone || staleGone)
-                // **165：卡死判据从 20 秒 / 12 秒压到 8 秒 / 5 秒。**
-                // 用户反复报的「播一播就卡住」最刺眼的就是这一条：画面明明定住了，
-                // 程序却要数满 20 秒（上游明明停了也要 12 秒）才判它死、才去换源。
-                // 8 秒：观众早就觉得卡了；换成下一条源 3~5 秒能出画面，
-                // 整体比「死等 20 秒才动」快一半以上。
-                // 内核自己还有 reconnect，短断流（一两秒）走不到这里，不会把好台误切。
-                // **171：点播（115 云盘 / MissAV）不能再套直播的 8 秒。**
-                // 直播流画面停 8 秒基本就是源废了；但点播是「整块 4MB 分片落盘」的，
-                // 一块没到手那几秒 pos 本来就不动，8 秒就等于每半分钟自己掐一次
-                // （169 日志里 14:15:55 和 14:22:20 两次都死在 8 秒上）。
-                // 有帧号判据以后 8 秒也安全，但点播多给一倍余量，宁可笑纳几秒也不误杀。
-                let dropAt: TimeInterval = upstreamGone ? 5 : (cloudVod ? 18 : 8)
+                // 花屏是真问题，跟「有没有在出帧」无关，先判。
+                if engine.badQuality && !qualityFlagged {
+                    qualityFlagged = true
+                    return .badQuality
+                }
+                // **172：内核在按帧出画 = 这条流活着，这一拍不判死。**
+                // 用 continue，不能用 return —— return 会把这个监控循环整个退出
+                // （171 的磁力分支就是这么坏的，磁力片从第一拍起就没人看）。
+                // 45 秒硬上限兜住「渲染线程死锁、解码还在空转」那种极端情况。
+                if decoding, stuck < 45 { continue }
+                // **165 那套「8 秒 / 5 秒」撤掉。** 它的前提是「时间戳不动 = 画面定住」，
+                // 171 真机日志证明这个前提不成立（帧率 25/30 还在出帧却被杀）。
+                // 现在只在「内核自己也没在出帧」时才按秒数收：
+                // 上游确认断了 8 秒、直播 12 秒、点播 18 秒。
+                let dropAt: TimeInterval = upstreamGone ? 8 : (cloudVod ? 18 : 12)
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {
                         // 等这一针接缝过去
@@ -2499,10 +2560,6 @@ final class LiveStore: ObservableObject {
                                         + " · \(engine.buffering ? "在缓冲" : "没缓冲")）")
                         return .dropped
                     }
-                }
-                if engine.badQuality && !qualityFlagged {
-                    qualityFlagged = true
-                    return .badQuality
                 }
             }
         }
@@ -2745,6 +2802,40 @@ final class LiveStore: ObservableObject {
         return out
     }
 
+    /// **自动下载：清单里标了 `autodl` 的片，起来就自己下到「下载专区」（2026-12-31）**
+    ///
+    /// 用户原话：「把这部片自动下到下载专区里去」。
+    /// 三条约束，别让它变成后台偷跑流量的东西：
+    /// - 等 12 秒再动手：先把起播、预热、封面那几件事跑完，别和「点开就看」抢带宽；
+    /// - 一进程只排一次；已经下好的、正在下的都跳过；
+    /// - 失败不无限重试：同一部 6 小时内只自动试一次（手点卡片上的 ⬇ 不受这个限制）。
+    private var autoDlStarted = false
+
+    private func autoDownloadFlagged() {
+        guard !autoDlStarted else { return }
+        autoDlStarted = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            guard let self else { return }
+            let off = Offline.shared
+            for g in self.playlist.groups {
+                for c in g.channels where c.wantsAutoDownload {
+                    if off.isDone(c.id) || off.state(c.id).isWorking { continue }
+                    let key = "autodl.try.\(c.id)"
+                    let last = UserDefaults.standard.double(forKey: key)
+                    if last > 0, Date().timeIntervalSince1970 - last < 6 * 3600 {
+                        Diag.shared.add("自动下载跳过 · \(c.name) · 6 小时内已经试过一次（要再下就点卡片上的 ⬇）")
+                        continue
+                    }
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+                    Diag.shared.add("自动下载开始 · \(c.name) · 清单指定，装好自己下到下载专区")
+                    off.start(c)
+                    return
+                }
+            }
+        }
+    }
+
     private func candidates(_ ch: ChannelDTO, cloudFetch: Bool = true) async -> [String] {
         var out: [String] = []
         var seen = Set<String>()
@@ -2873,6 +2964,15 @@ final class LiveStore: ObservableObject {
             guard let raw = s.url?.trimmingCharacters(in: .whitespacesAndNewlines),
                   raw.hasPrefix("c115:") else { continue }
             let pc = String(raw.dropFirst(5))
+            // **这一条要 4K 档（2026-12-31 用户指定）**
+            // 只有清单明确标了 `"k4": true` 的那部才记 —— 不看 label。
+            // 115 区里一堆源的 label 本来就写着「115 云盘 · 4K」，那是"盘里有 4K 原档"的意思，
+            // 不是"要按 4K 播"；照 label 泛化会把整片区推到 7.5Mbps，网一抖全转圈。
+            if s.k4 == true {
+                Prefs.markPick4K(pc)
+                Diag.shared.addThrottled("这部片指定 4K 档 · \(pc.prefix(8)) · 中继按 3840×2160 给",
+                                         key: "c115.k4.\(pc)", seconds: 30)
+            }
             if cloudFetch {
                 status = "正在取云盘片源 …"
                 cloudList = await C115.playURLs(pickcode: pc)

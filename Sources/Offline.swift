@@ -186,6 +186,15 @@ final class Offline: ObservableObject {
     /// 152 那次就是漏了这个成员，两处 UI 一用编译器就炸 —— 补在这里，别再从 UI 反推。
     var count: Int { entries.count }
 
+    /// 正在下的那几部（下载专区要把它们也摆出来 —— 见 `LiveStore.downloadedChannels`）
+    var downloadingIDs: [String] {
+        var out: [String] = []
+        lock.lock()
+        for (k, v) in states where v.isWorking { out.append(k) }
+        lock.unlock()
+        return out.sorted()
+    }
+
     var totalBytes: Int { entries.values.reduce(0) { $0 + $1.bytes } }
     var totalText: String { Self.sizeText(totalBytes) }
     var list: [Entry] { entries.values.sorted { $0.at > $1.at } }
@@ -232,14 +241,21 @@ final class Offline: ObservableObject {
         }
         var subURL = master
         var text = try await Self.text(master)
+        // **这部片要 4K 就下 4K（2026-12-31）**
+        // 判据跟在线播放同一套：清单标了 `k4`、或全局 4K 开着、或 pickcode 在 4K 名单里。
+        // 其余片照旧 1080 —— 一部省一半地方。
+        let want4K = Prefs.cloud4K
+            || ch.sources.contains { $0.k4 == true }
+            || C115.want4K(for: master)
+        if want4K { Diag.shared.add("离线下载按 4K 档存 · \(ch.name)") }
         // master → 挑一档（跟在线播放一样 1080P，一部省一半地方）
-        if let v = C115.bestVariant(text, want4K: false) {
+        if let v = C115.bestVariant(text, want4K: want4K) {
             subURL = Self.absolute(v, master)
             text = try await Self.text(subURL)
         }
         var media = Self.parse(text, base: subURL)
         // 有的源 master 里给的子清单本身还是 master（少见），再解一层
-        if media.segs.isEmpty, let v = C115.bestVariant(text, want4K: false) {
+        if media.segs.isEmpty, let v = C115.bestVariant(text, want4K: want4K) {
             subURL = Self.absolute(v, subURL)
             text = try await Self.text(subURL)
             media = Self.parse(text, base: subURL)

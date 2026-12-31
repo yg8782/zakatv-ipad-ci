@@ -1463,7 +1463,7 @@ final class PlaylistRelay {
         }
 
         let fixed = rewrite(C115.isCloudHost(finalURL.absoluteString)
-                            ? C115.pickVariant(text, want4K: Prefs.cloud4K)
+                            ? C115.pickVariant(text, want4K: C115.want4K(for: finalURL.absoluteString))
                             : text,
                             base: finalURL, id: id)
         // 空清单：源站偶尔就吐一个 8 字节的 `#EXTM3U` 头，里面一片都没有。
@@ -1508,7 +1508,7 @@ final class PlaylistRelay {
                     if (200..<400).contains(res2.status),
                        text2.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") {
                         let fixed2 = rewrite(C115.isCloudHost(u.absoluteString)
-                                             ? C115.pickVariant(text2, want4K: Prefs.cloud4K)
+                                             ? C115.pickVariant(text2, want4K: C115.want4K(for: u.absoluteString))
                                              : text2,
                                              base: u, id: id)
                         let n2 = fixed2.components(separatedBy: "\n").reduce(0) { acc, line in
@@ -1961,7 +1961,8 @@ final class PlaylistRelay {
         // 115 的 master 可能用 CR(0x0D) 单独换行（591 vs 596 字节差的就是 5 行换行），
         // 按 "\n" 切会整份当一行、双档好清单被判成空壳 —— 所有解析前先统一成 LF。
         let text = C115.normalize(rawText)
-        let want4K = Prefs.cloud4K
+        // 这一部要不要 4K：全局开关，或清单里标了 4K 的单片名单（2026-12-31）。
+        let want4K = C115.want4K(for: base.absoluteString)
 
         // ① master：按偏好一档一档试 —— 某一档被源站挡了（403/404）就退下一档。
         //    155 之前只挑一档、挡了只记一行日志，整部片就判死 —— 这是那个缺口。
@@ -2073,7 +2074,7 @@ final class PlaylistRelay {
         let podName = Self.podName(base)
         Diag.shared.addThrottled(podName == "MissAV "
                                  ? "MissAV 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate)（整表保留，可拖进度）· 字幕包内"
-                                 : "115 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate) · \(Prefs.cloud4K ? "4K" : "1080P")",
+                                 : "115 点播清单就绪 · \(payload.count) 字节 · 分片 \(rate) · (\(C115.want4K(for: base.absoluteString) ? "4K 3840×2160" : "1080P 1920×1080"))",
                                  key: "relay.c115ok2.\(id)", seconds: 20)
         reply(fd, 200, "application/vnd.apple.mpegurl", payload)
         return true
@@ -2422,6 +2423,48 @@ final class PlaylistRelay {
         if first {
             Diag.shared.add("MissAV 分片原生被 CDN 按指纹挡 · 这台之后全部走页面身份（不再每片白等）· \(h)")
         }
+    }
+
+    /// **172：页面身份也不可用时，别每片都先白等一次。**
+    ///
+    /// 171 真机日志（PRED-895，画面其实已经在播）：
+    /// ```
+    /// 17:24:40.776  MissAV 页面代取分片 · 没拿到字节（这片超过 12MB / 页面已经离线）· video0.jpeg
+    /// …（一路刷到 video131.jpeg）…
+    /// 17:26:44.374  MissAV 页面代取分片 · 没拿到字节 · video131.jpeg
+    /// 17:25:29.677  MissAV 链路自检 ✘ 清单 60677 字节，首片取不到（页面身份这条也不通）
+    /// ```
+    /// 两分钟、每片 4 秒：页面身份这条路早就判定不通，代码还是每片先问它一遍才退回原生，
+    /// 播放端就被这一片片拖住。现在连续 2 片拿不到就把这台熔断 120 秒，直接走原生整片取法。
+    private var mavPageDeadAt: [String: Date] = [:]
+    private var mavPageDeadHits: [String: Int] = [:]
+
+    private func mavPageDead(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        lock.lock(); defer { lock.unlock() }
+        guard let t = mavPageDeadAt[h] else { return false }
+        return Date().timeIntervalSince(t) < 120
+    }
+
+    private func noteMavPageDead(_ host: String?) {
+        guard let h = host?.lowercased(), !h.isEmpty else { return }
+        lock.lock()
+        let n = (mavPageDeadHits[h] ?? 0) + 1
+        mavPageDeadHits[h] = n
+        if n >= 2 { mavPageDeadAt[h] = Date() }
+        let tripped = n == 2
+        lock.unlock()
+        if tripped {
+            Diag.shared.add("MissAV 页面身份连续 \(n) 片都拿不到 → 这台 2 分钟内直接走原生（不再每片先问一遍）· \(h)")
+        }
+    }
+
+    private func noteMavPageOK(_ host: String?) {
+        guard let h = host?.lowercased(), !h.isEmpty else { return }
+        lock.lock()
+        mavPageDeadHits[h] = 0
+        mavPageDeadAt.removeValue(forKey: h)
+        lock.unlock()
     }
 
     private func noteMavHostOKLocked(_ host: String) {

@@ -105,15 +105,47 @@ final class MagnetEngine {
         "https://tr.bangumi.moe:9696/announce",
     ]
 
+    /// 这台机器的本地 SOCKS5（隧道）；没起来就是 0。
+    private func tunnelSocks() -> String {
+        let p = Tunnel.shared.port
+        return p == 0 ? "" : "127.0.0.1:\(p)"
+    }
+
+    /// **这一轮要不要经隧道连 peer（2026-12-31）**
+    ///
+    /// 用户一贯的要求是「磁力走自己的宽带、别吃节点流量」，所以默认直连。
+    /// 但 171 真机日志里 6 个种子全是「一个 peer 都没连上（35 秒）」——
+    /// 这张网把 BT 的对外连接掐死了，直连再试一百次也是 0。
+    /// 所以：**连续 3 个种子一个 peer 都连不上**才自动切隧道兜底（见 prepare 的失败分支），
+    /// 一旦切了这轮就一直走节点；设置页也能手动开关。
+    private var wantNode: Bool {
+        get { UserDefaults.standard.bool(forKey: "magnet.viaNode") }
+        set { UserDefaults.standard.set(newValue, forKey: "magnet.viaNode") }
+    }
+
     private func ensureClient() -> TorrentkitClient? {
         if let c = client { return c }
-        // **固定直连**：用户明确要求 8 大系列区 / 女优区一律走他自己的宽带，
-        // 不许吃代理节点流量。所以这里不再有「走节点」这条路。
-        let c = TorrentkitNewClient(cacheDir)
+        // **直连优先**：用户明确要求 8 大系列区 / 女优区一律走他自己的宽带，
+        // 不许吃节点流量。只有直连全军覆没（连续 3 个种子 0 peer）才切隧道。
+        let socks = tunnelSocks()
+        let useNode = wantNode && !socks.isEmpty
+        let c = useNode
+            ? TorrentkitNewClientProxied(cacheDir, socks)
+            : TorrentkitNewClient(cacheDir)
         if let c = c {
             client = c
             Diag.shared.add("磁力引擎就绪 · \(cacheDir) · 模式 \(c.mode())")
             return c
+        }
+        // 走节点这条起不来（隧道没通），退回直连再试一次，别把磁力整个废掉
+        if useNode {
+            Diag.shared.add("磁力走节点起不来 · 退回直连重试")
+            wantNode = false
+            if let c2 = TorrentkitNewClient(cacheDir) {
+                client = c2
+                Diag.shared.add("磁力引擎就绪 · \(cacheDir) · 模式 \(c2.mode())")
+                return c2
+            }
         }
         Diag.shared.add("磁力引擎起不来：\(TorrentkitLastInitError())")
         return nil
@@ -369,11 +401,39 @@ final class MagnetEngine {
             if reason.contains("peers=0") || reason.contains("一个 peer 都没连上") {
                 btPeerFailStreak += 1
                 if btPeerFailStreak >= 3 {
-                    if btBlockedAt == nil || Date().timeIntervalSince(btBlockedAt!) > 300 {
-                        Diag.shared.add("磁力预热先停 · 连续 \(btPeerFailStreak) 个种子一个 peer 都没连上（不是单个种子的问题）· 90 秒内不再排着空等")
+                    // **连续 3 个种子 0 peer = 这张网在掐 BT（2026-12-31）**
+                    // 先把预热停一会儿，然后尝试换出口：经隧道连 peer。
+                    // 只在「没有正在播的磁力片」时切 —— 切要重建引擎，会把在播的那条断掉。
+                    // **注意：这里在 cond.lock() 里面**，重建引擎必须在锁外做
+                    // （resetEngine 自己也要这把锁，锁里调就是死锁）。
+                    var switched = false
+                    if !wantNode, streams.isEmpty {
+                        wantNode = true
+                        switched = true
+                        let socks = tunnelSocks()
+                        Diag.shared.add("磁力直连一个 peer 都连不上 · 切隧道出口重建引擎（经 \(socks.isEmpty ? "隧道没起来，先留在直连" : socks)）")
+                        btPeerFailStreak = 0
+                        btBlockedAt = nil
+                        if !socks.isEmpty {
+                            DispatchQueue.global(qos: .utility).async { [weak self] in
+                                guard let self else { return }
+                                self.resetEngine()
+                                if let c = self.ensureClient() {
+                                    Diag.shared.add("磁力引擎已切到节点 · \(c.mode()) · 下次点开就走这座出口")
+                                } else {
+                                    Diag.shared.add("磁力切节点起不来 · 留在直连")
+                                }
+                            }
+                        }
                     }
-                    btBlockedAt = Date()
-                    btPeerFailStreak = 0
+                    // 刚切过出口就别再停预热 —— 换了出口要立刻重试才有意义
+                    if !switched {
+                        if btBlockedAt == nil || Date().timeIntervalSince(btBlockedAt!) > 300 {
+                            Diag.shared.add("磁力预热先停 · 连续 \(btPeerFailStreak) 个种子一个 peer 都没连上（不是单个种子的问题）· 90 秒内不再排着空等")
+                        }
+                        btBlockedAt = Date()
+                        btPeerFailStreak = 0
+                    }
                 } else {
                     Diag.shared.add("磁力预热跳过 \(key.prefix(8)) · 这个种子没连上 peer（第 \(btPeerFailStreak)/3 个，先不当网络问题）")
                 }

@@ -547,8 +547,40 @@ final class Tunnel {
         return [hit] + nodes.filter { $0.label != want }
     }
 
-    private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {
+    /// **172：松开这一场的出口钉住，并把这个节点这次先不用。**
+    ///
+    /// 171 真机日志（YouTube 那批台）：
+    /// ```
+    /// 17:30:12  隧道 · 美国-Basic-01 这片没给字节（YouTube 出口已钉住，重试同一出口，第 1 次）
+    /// 17:30:14  东森新闻：断流 → 丢掉旧地址重签（第 1/3 次）
+    /// 17:30:17  起播 https://manifest.googlevideo.com/...expire/1798730725/ei/hR82a...   ← 和 17:30:06 一模一样
+    /// 17:30:24  隧道 · 美国-Basic-01 这片没给字节（…第 1 次）                                ← 同一个节点、同一条路
+    /// ```
+    /// 「重签」拿回来的地址没变（YouTube 直播签名在有效期内固定），还钉在同一个不干活的节点上，
+    /// 所以那三次重签等于什么都没做，`第 1 次` 一直重复。
+    ///
+    /// 真正能换的是**出口节点**。同时把 `gvStalls` 清零 —— 否则「连丢 3 片自动解钉」那条逃生门
+    /// 因为每次重载都从 1 重新数，永远走不到 3。
+    func dropEgressPin(reason: String) {
         lock.lock()
+        let old = stickyLabel
+        stickyLabel = nil
+        stickyAt = .distantPast
+        sessionEgress = nil
+        sessionEgressAt = .distantPast
+        if let o = old {
+            gvStalls[o] = 0
+            deadHits[o] = 0
+            // 这个节点这次先排后面（60 秒），别解钉完又按延迟挑回同一个
+            badUntil[o] = Date().addingTimeInterval(60)
+        }
+        lock.unlock()
+        if let o = old {
+            Diag.shared.add("YouTube 出口 \(o) 这条没数据 → 解钉，换下一个节点（\(reason)）")
+        }
+    }
+
+    private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {        lock.lock()
         let want = sessionEgress
         let map = egressByNode
         lock.unlock()
