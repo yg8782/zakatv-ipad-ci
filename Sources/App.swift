@@ -1496,8 +1496,10 @@ struct ChannelRow: View {
                             .id(cv + "|" + channel.id)
                     } else {
                         // 直播台：彩色台标 + 台名（18pt 加粗，一眼看清）
-                        ChannelLogo(name: channel.name, raw: channel.logo)
-                            .id((channel.logo ?? "") + "|" + channel.id)
+                        // 167：清单没给 logo 的台也按 id 再找一次（`tv_<id>.png`），
+                        // 这样哪天清单漏字段，只要包里按 id 存的图还在，就照样出图，不回落到色块。
+                        ChannelLogo(name: channel.name, raw: channel.logo ?? "bundle:tv_\(channel.id).png")
+                            .id((channel.logo ?? channel.id) + "|" + channel.id)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(channel.name)

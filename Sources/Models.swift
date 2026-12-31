@@ -89,7 +89,7 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, gw, group, note, sources, cover, coverRemote, added, released, sub
+        case id, name, gw, group, note, sources, cover, coverRemote, added, released, sub, logo
     }
 
     // 缺字段只丢那一个，不让整份清单报废（v97 就死在「台湾新闻」少个 id 上）
@@ -107,6 +107,11 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
         cover = (cv?.isEmpty ?? true) ? nil : cv
         let cr = (try? c.decodeIfPresent(String.self, forKey: .coverRemote)) ?? nil
         coverRemote = (cr?.isEmpty ?? true) ? nil : cr
+        // 167：**这里以前根本没有解码 logo** —— 结构体上有这个字段、清单也下发了 `bundle:tv_xxx.png`、
+        // 包里 260 张台标图也都在，但这一层把字段丢了，`channel.logo` 永远是 nil，
+        // 于是 128/130/132 三次改查找逻辑都没用，用户看到的永远是色块。
+        let lg = (try? c.decodeIfPresent(String.self, forKey: .logo)) ?? nil
+        logo = (lg?.isEmpty ?? true) ? nil : lg
         // 这三个都是「有就用、没有就算了」：老清单没这几个键，解不出来也不能整条丢掉
         added = try? c.decodeIfPresent(Int.self, forKey: .added)
         let rel = (try? c.decodeIfPresent(String.self, forKey: .released)) ?? nil
