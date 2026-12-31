@@ -508,18 +508,39 @@ final class Tunnel {
     /// 出口 IP 与这条会话签名一致的节点排到最前（其余保留在后面，连不上时还能兜底）。
     /// 把「这一场已经用通的节点」提到第一位（googlevideo 专用）。
     /// 只提一位，不做硬绑定：该节点被拉黑、或 15 分钟内没再用过，就退回原来的延迟顺序。
-    private func stickyFirst(_ nodes: [SsNode]) -> [SsNode] {
+    private func stickyFirst(_ nodes: [SsNode], hardPin: Bool = false) -> [SsNode] {
         lock.lock()
         let want = stickyLabel
         let fresh = Date().timeIntervalSince(stickyAt) < 900
         var deadNow = false
+        var hits = 0
         if let w = want {
             // `dead` 是 openTunnel 里的局部量，这里只能看类内的 badUntil
             deadNow = (badUntil[w] ?? .distantPast) > Date()
+            hits = deadHits[w] ?? 0
         }
         lock.unlock()
-        guard let want = want, fresh, !deadNow,
+        guard let want = want, fresh,
               let hit = nodes.first(where: { $0.label == want }) else { return nodes }
+        // **hardPin（googlevideo 专用）：就算它被拉黑了也照样用它。**
+        //
+        // 2026-12-31 真机日志（东森新闻 / 中天新闻 / 东森综合台）把这条链路拍死了：
+        // ```
+        // 13:10:22  会话出口钉住 · 台湾-Basic-BGP-01 · manifest.googlevideo.com
+        // 13:10:52  隧道 · 台湾-Basic-BGP-01 3 秒没给一个字节（这个节点对这台主机不通，第 1 次）→ 换下一个
+        // 13:10:57  会话出口钉住 · 台湾-Pro家宽-01 · rr4---sn-ajab55-5c.googlevideo.com
+        // 13:11:17  分片取不到，退回直连 · rr4---… · 发生了SSL错误
+        // 13:12:15  Invalid video timestamp: 29.978822 -> 25.012156
+        // 13:12:30  音画时间轴已错位，整台重开重新对齐（第 2 次）
+        // ```
+        // 播放中途换节点 = 换出口 IP，而这条直链是**按签发时的出口 IP 签的**，
+        // 新出口拿旧签名 → googlevideo 直接掐连接 → 分片只下了一半
+        // （`Stream ends prematurely at 1215608`）→ hls 重开清单 → PTS 退回一片 →
+        // 音画错位 → 整台重开 → 重开后又换一次节点 …… 这才是「播一播就卡」的闭环。
+        //
+        // 所以播放期间宁可让这个节点多试几次（慢一点），也绝不换出口。
+        // 逃生门：连着 6 次一个字节都没给，那就是节点真死了，解除钉住换下一个。
+        if deadNow && (!hardPin || hits >= 6) { return nodes }
         return [hit] + nodes.filter { $0.label != want }
     }
 
@@ -799,7 +820,7 @@ final class Tunnel {
             return
         }
         handed = true
-        bridge(fd: fd, up: up)
+        bridge(fd: fd, up: up, host: host)
     }
 
     private struct Upstream {
@@ -1179,7 +1200,7 @@ final class Tunnel {
         // ② pinnedFirst —— 再按直链里 /ip/ 签名兜一层（按实测基本匹配不上，留着不碍事）。
         if host.lowercased().contains("googlevideo") {
             sweepEgress()
-            usable = stickyFirst(usable)
+            usable = stickyFirst(usable, hardPin: true)
             usable = pinnedFirst(usable)
         }
 
@@ -1248,9 +1269,13 @@ final class Tunnel {
         return ranked.filter { !dead.contains($0.label) } + ranked.filter { dead.contains($0.label) }
     }
 
-    private func bridge(fd: Int32, up: Upstream) {
+    private func bridge(fd: Int32, up: Upstream, host: String = "") {
         let writer = up.writer
         let reader = up.reader
+        // googlevideo（YouTube 直播的清单与分片）：这一场的出口是**钉死**的，
+        // 慢一点也绝不换节点 —— 换了出口 IP，直链签名就作废，分片必断。
+        // 所以这条路用一套宽松的读超时 + 不拉黑（详见下面两处分支）。
+        let gv = host.lowercased().contains("googlevideo")
         DispatchQueue.global(qos: .utility).async {
             while let d = SsIO.readSome(fd) {
                 if !SsIO.writeAll(up.fd, writer.encode(d)) { break }
@@ -1259,17 +1284,22 @@ final class Tunnel {
         }
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var got = 0
-            // **首字节只等 3.5 秒（2026-12-25 夜）**：坏节点最常见的样子就是
+            // **首字节只等 3 秒（2026-12-25 夜）**：坏节点最常见的样子就是
             // 「TCP 通、SS 握手成功、目标一个字节都不给」。以前读超时统一 30 秒，
             // 这种节点要白占到 30 秒才换 —— 用户那 4.5 秒首帧预算早就烧完了，
             // 屏幕上是纯黑，日志里就是「隧道 · 美国1 · 2k.tstvs.com」之后一片安静。
             // 现在首字节 3 秒不来就算这个节点对这台主机不通，立刻让上层换下一个；
-            // 一拿到数据就放宽回 30 秒，正常节点完全不受影响。
+            // 一拿到数据就放宽，正常节点完全不受影响。
             SsIO.setReadTimeout(up.fd, 3)
             while let d = SsIO.readSome(up.fd) {
                 let plain = reader.feed(d)
                 if !plain.isEmpty {
-                    if got == 0 { SsIO.setReadTimeout(up.fd, 30) }
+                    // **拿到首字节后给多大余量**：普通源 30 秒够；googlevideo 给 60 秒。
+                    //
+                    // 30 秒对分片是够的，但对 YouTube 那是「一片 2~4MB、隧道抖一下就三五秒没字节」，
+                    // 一断就是 `Stream ends prematurely` → hls 重开清单 → PTS 退回一片。
+                    // 用户看到的是「播五秒跳回原处」。多点耐心，让这一片自己下完。
+                    if got == 0 { SsIO.setReadTimeout(up.fd, gv ? 60 : 30) }
                     got += plain.count
                     if !SsIO.writeAll(fd, plain) { break }
                 }
@@ -1284,6 +1314,21 @@ final class Tunnel {
                 me.lock.lock()
                 let hits = (me.deadHits[up.label] ?? 0) + 1
                 me.deadHits[up.label] = hits
+                me.lock.unlock()
+                // **googlevideo 例外：只记连败，不拉黑、不换节点。**
+                //
+                // 2026-12-31 13:10:52 真机日志就是这一行把整场直播带崩的：
+                // `隧道 · 台湾-Basic-BGP-01 3 秒没给一个字节（这个节点对这台主机不通，第 1 次）→ 换下一个`
+                // → 3 秒后出口换成了 台湾-Pro家宽-01 → 已签名的分片全部作废。
+                // 这一片没给字节，多半是 googlevideo 那台分片机此刻在排队，不是节点坏了；
+                // 让上层按同一个出口重试这一片才是对的（见 stickyFirst 的 hardPin）。
+                // 连败到 6 次才算节点真死，那时 hardPin 会自动解除。
+                if gv {
+                    Diag.shared.addThrottled("隧道 · \(up.label) 这片没给字节（YouTube 出口已钉住，不换节点，第 \(hits) 次）",
+                                             key: "tunnel-gv-stall", seconds: 20)
+                    return
+                }
+                me.lock.lock()
                 // **连续 3 次一个字节都不给 → 这个节点是真坏了，不是抽风**（1.10.109 / 160）
                 //
                 // 157 和 158 两份真机日志里都躺着同一行：

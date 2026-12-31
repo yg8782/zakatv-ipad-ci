@@ -3548,6 +3548,25 @@ final class PlaylistRelay {
                 reply(fd, 502, "text/plain", Data("cloud segment retry".utf8))
                 return
             }
+            // **googlevideo 的分片绝不能 302 交回内核。**
+            //
+            // 2026-12-31 真机日志原文：
+            // ```
+            // 13:11:17  分片取不到，退回直连 · rr4---sn-ajab55-5c.googlevideo.com · 发生了SSL错误，无法建立与该服务器的安全连接。
+            // 13:12:15  Invalid video timestamp: 29.978822 -> 25.012156
+            // 13:12:30  音画时间轴已错位，整台重开重新对齐（第 2 次）
+            // ```
+            // 它的直链是按「签发时的出口 IP」签的，内核在我们这台设备上直连
+            // googlevideo 这台分片机，TLS 都建不起来（国内网络）。302 之后内核必然失败，
+            // ffmpeg 的 hls 就重开整份清单 → PTS 退回一片 → 音画错位 → 整台重开。
+            // 现在改成 502：内核按 seg_max_retry 重试**这一片**，中继下一轮用同一个出口再取一次。
+            // 少一片代价是画面停一下；退回直连的代价是整场直播从头错位。
+            if u.host?.lowercased().contains("googlevideo") == true {
+                Diag.shared.addThrottled("YouTube 分片这轮没取到 · 让内核重试（不交内核直连）· \(u.host ?? "") · \(res.error ?? "HTTP \(res.status)")",
+                                         key: "seg.gvretry.\(id).\(seqNo)", seconds: 20)
+                reply(fd, 502, "text/plain", Data("yt segment retry".utf8))
+                return
+            }
             // 退回老行为：302 让内核自己去试。**绝不会比不代理更差。**
             Diag.shared.addThrottled("分片取不到，退回直连 · \(u.host ?? "") · \(res.error ?? "HTTP \(res.status)")",
                                      key: "seg.fail.\(id).\(seqNo)", seconds: 20)

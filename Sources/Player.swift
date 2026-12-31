@@ -684,6 +684,9 @@ final class MPVEngine: ObservableObject {
         staleStream = false
         // 216：换台开新的一轮，渲染后端重建次数归零（不然一天里攒够 3 次就一直被判成源坏）
         voRestarts = 0
+        // 217：换台也要清掉「重连回退」的窗口，不然上一台的抖动会算到这一台头上
+        rewinds = []
+        lastRewindAt = Date.distantPast
         // **磁力点播单独给内核更长的等字节时间（1.10.47 / 98）**。
         // 本地 /bt/ 流是边下边读：某一块还没下到时中继会原地重试（不再断连接），
         // 这段时间 socket 上可能十几秒没有新字节。直播用的 20 秒超时会把它判成死连接，
@@ -865,14 +868,21 @@ final class MPVEngine: ObservableObject {
                 self.setProp("vd-lavc-skiploopfilter", "default")
                 self.setProp("vd-lavc-fast", "no")
                 self.setProp("vd-lavc-threads", "0")
-                // 起播位置默认是 -3（倒数第 3 片 = 45 秒前），那是为了短清单兜底。
-                // 中继现在给 12 片连续窗口，不需要再多留 —— 改 -1（1 片前），延迟直接少 30 秒。
+                // **217：这里只留重试次数，起播点不许再写。**
+                //
+                // 起播点由内核初始化时的 `hls-live-edge`（3 片）统一管。
+                // 216 之前这里还写着 `live_start_index=-1`，等于把「留 3 片缓冲」改成「只留 1 片」——
+                // 两个参数都在往 ffmpeg 的 hls 解复用器塞同一个键，谁最后生效不确定，
+                // 而按 -1 生效就是**手里永远只有一片**：播完这一片，下一片还在路上，
+                // 片边界必然 `paused-for-cache`。这正是「CCTV-1 / CCTV-12 播一播就卡」的样子
+                // （央视那批 10 秒一片，一片就是一个坎）。
                 // seg_max_retry：ffmpeg 的 hls 解复用器默认**一片失败就直接放弃**
                 // （`seg_max_retry` 默认 0，日志里 `failed too many times, skipping` 就是它）。
                 // 放弃一整片 = 直接丢掉 5 秒画面和这段音轨，时间轴就断了 ——
-                // 这是「音画不同步」真正的起点。给 3 次重试，卡一下自己补回来，
-                // 远好过跳片后整段错位。
-                self.setProp("demuxer-lavf-o", "live_start_index=-1,seg_max_retry=3")
+                // 这是「音画不同步」真正的起点。217 从 3 提到 6：
+                // YouTube 分片失败时中继回的是 502（让内核重试这一片，不再 302 交回内核），
+                // 多给几次重试，抖一下就自己补回来了。
+                self.setProp("demuxer-lavf-o", "seg_max_retry=6")
             }
             // 画面「铺满 / 适应」由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做。
             // **166：这里不能再写死 yes。** 换台时这一句会把上一档推好的设置覆盖掉，
@@ -1249,13 +1259,35 @@ final class MPVEngine: ObservableObject {
                             //   这才是「已经错位、正在持续错」的直接证据。
                             // 只有「近期发生过 hard 跳变 + 随后持续失步」才动手重开，
                             // 免得把单纯的卡顿（CPU 慢也会报失步）也当成时间轴错乱。
-                            if s.contains("Invalid audio PTS")
-                                || s.contains("Reset playback due to audio timestamp reset")
-                                || s.contains("Invalid video timestamp") {
-                                // 这里跑在内核日志的事件队列上；noteAvJump 会读写
-                                // avJumpHits / avRealigns / hadPicture / uiURL 这些主线程也在改的状态。
-                                // 两边并发改 Swift 字符串/计数会出野指针（EXC_BAD_ACCESS 闪退），
-                                // 一律排回主线程再判。
+                            // **回退一片 ≠ 音画错位（217，真机日志根因）**
+                            //
+                            // 2026-12-31 13:10~13:12 的日志里这一串是每 30 秒刷一遍的：
+                            // ```
+                            // cplayer: Invalid video timestamp: 29.966667 -> 25.000000
+                            // ad:       Invalid audio PTS:       30.006979 -> 25.014689
+                            // cplayer:  Reset playback due to audio timestamp reset.
+                            // ```
+                            // 退的永远是 4.97 秒 = 正好一片。这不是源的错，也不是解码的错，
+                            // 是 HLS 直播的固定代价：**重连之后从当前片的开头重新起播**。
+                            // 而且内核已经自己接住了（Reset playback），画面照常往前走。
+                            //
+                            // 以前这里一律算 hard jump，攒 3 次就「整台重开重新对齐」，
+                            // 重开又退一片、又攒 3 次 …… 一轮 30 秒，永远出不来。
+                            // 用户看到的就是「播十几秒顿一下，画面跳回去 / 黑屏重连」。
+                            //
+                            // 现在分开判：退 ≤ 一片半（15 秒）= 重连回退，只记数；
+                            // 时间戳**往前跳**（跳片，真错位）或退得离谱，才走真处理。
+                            if let rew = Self.timestampRewind(s) {
+                                if rew > 0, rew <= 15 {
+                                    DispatchQueue.main.async { self.noteRewind(rew) }
+                                } else {
+                                    DispatchQueue.main.async { self.noteAvJump(hard: true) }
+                                }
+                            } else if s.contains("Reset playback due to audio timestamp reset") {
+                                // 内核自己做的恢复动作，是「已经在自愈」的证据，不是错位的证据
+                                DispatchQueue.main.async { self.noteRewind(0) }
+                            } else if s.contains("Invalid audio PTS")
+                                        || s.contains("Invalid video timestamp") {
                                 DispatchQueue.main.async { self.noteAvJump(hard: true) }
                             } else if s.contains("Audio/Video desynchronisation") {
                                 DispatchQueue.main.async { self.noteAvJump(hard: false) }
@@ -1270,6 +1302,10 @@ final class MPVEngine: ObservableObject {
                                 || s.contains("Failed setup for format videotoolbox")
                                 || s.contains("hwaccel initialisation returned error")
                                 || s.contains("Error while decoding frame (hardware decoding)")
+                                // 217：VideoToolbox 会话被打坏之后每帧都报这句
+                                // （真机 13:12:38 `h264: Failed to decode frame (invalid session, -12903)`），
+                                // 以前不认识它，于是硬解一直在废会话上空转，画面全黑声音照走。
+                                || s.contains("decode frame (invalid session")
                                 || s.contains("Cannot use hardware decoding") {
                                 DispatchQueue.main.async { self.noteHardwareFail(true) }
                             } else if s.contains("output image buffer is null")
@@ -1343,7 +1379,17 @@ final class MPVEngine: ObservableObject {
         }
         // 出过画面还 EOF：这是「这一段给完了」，不是死源 —— 同一地址立刻续上，
         // 不换台、不退回窗口起点。上限 40 次（约半小时），防止真死源无限自播。
-        if hadPicture, now.timeIntervalSince(lastEOFReload) > 1.0, eofReloads < 40 {
+        //
+        // **217：没出画面也要续。** 真机日志 13:09:56 辽宁都市（组播源给一段就断）：
+        // ```
+        // 13:09:56.450  流已结束（等重连） · http://fb4wd00001.f3322.net:1111/rtp/…
+        // 13:09:56.658  辽宁都市：出画面 ✔（第 1/7 条）
+        // ```
+        // 画面其实 200 毫秒后就出来了，可这一步先跑、hadPicture 还是 false →
+        // 只记一句「等重连」就再没有下文（流断了不会再来第二次 EOF 事件）。
+        // 用户看到的就是「点开能看见画面，然后就定格了」。
+        // 现在不看有没有画面，都走原地续播；真死源由上面 endedSeq>=3 判死换走。
+        if now.timeIntervalSince(lastEOFReload) > 1.0, eofReloads < 40 {
             lastEOFReload = now
             eofReloads += 1
             loadAt = now
@@ -1536,6 +1582,49 @@ final class MPVEngine: ObservableObject {
         staleListHits = 0
         Diag.shared.addThrottled("清单持续过期（源给不出连续窗口）· \(uiURL)",
                                  key: "stale4", seconds: 20)
+    }
+
+    /// 从内核日志里取「时间戳退了多少秒」。
+    ///
+    /// `cplayer: Invalid video timestamp: 29.966667 -> 25.000000` → 4.97
+    /// `ad: Invalid audio PTS: 30.006979 -> 25.014689`          → 4.99
+    /// 不是这两类 → nil。
+    /// 返回值 ≤ 0 表示**往前跳**（跳掉了一片，那才是真错位）。
+    private static func timestampRewind(_ s: String) -> Double? {
+        for k in ["Invalid video timestamp: ", "Invalid audio PTS: "] {
+            guard let r = s.range(of: k) else { continue }
+            let rest = String(s[r.upperBound...])
+            let parts = rest.components(separatedBy: "->")
+            guard parts.count >= 2 else { return nil }
+            guard let a = Double(parts[0].trimmingCharacters(in: .whitespaces)),
+                  let b = Double(parts[1].trimmingCharacters(in: .whitespaces)) else { return nil }
+            return a - b
+        }
+        return nil
+    }
+
+    /// 重连回退计数（217）
+    ///
+    /// 退一片本身不用管 —— 内核自己接住了，画面照走。但它是「这条链路在反复断」的可靠信号：
+    /// 一分钟里退 5 次，说明这个出口/这条源撑不住，与其让用户看着画面反复跳回去，
+    /// 不如换下一条源（有下一条就切，没有就留着播，不按黑屏）。
+    private var rewinds: [Date] = []
+    private var lastRewindAt = Date.distantPast
+
+    private func noteRewind(_ secs: Double) {
+        let now = Date()
+        // `Invalid video timestamp` 与 `Invalid audio PTS` 是同一次回退的两条日志，2 秒内只算一次
+        if now.timeIntervalSince(lastRewindAt) < 2 { return }
+        lastRewindAt = now
+        rewinds = rewinds.filter { now.timeIntervalSince($0) < 60 }
+        rewinds.append(now)
+        let n = rewinds.count
+        Diag.shared.addThrottled("重连回退 \(String(format: "%.1f", max(0, secs))) 秒（HLS 从当前片头重起，内核已自行接住）· 一分钟内第 \(n) 次",
+                                 key: "rewind", seconds: 6)
+        guard n >= 5, hadPicture else { return }
+        rewinds = []
+        Diag.shared.add("一分钟内重连回退 \(n) 次（这条源一直在断）→ 换下一条 · \(uiURL)")
+        badQuality = true
     }
 
     /// 音轨/视频时间戳被硬接上时调这里 —— 这是「音画不同步」的唯一入口，见 `avJumpHits`。
