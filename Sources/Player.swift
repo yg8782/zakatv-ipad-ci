@@ -98,6 +98,18 @@ final class MPVEngine: ObservableObject {
     /// 内核报的显示宽高比（`video-params/aspect`，含像素比与旋转）。
     /// 铺满的放大倍数就按它算——这是"这块画面该显示成多宽"的权威值。
     @Published var reportedAspect: Double = 0
+    /// **170：画面在内核渲染面里的真实矩形（归一化 0~1，原点左上）。**
+    ///
+    /// 这一版之前，铺满/拉伸/还原全靠「外层把画面层摆成多大 + 内核自己怎么缩」两边各算一套，
+    /// 只要有一边算得跟另一边不一样（带像素比的片、内核报的中途尺寸、内核画布比渲染面小），
+    /// 屏幕上就露一条黑，且三档怎么点都不动。
+    ///
+    /// 现在改成**量**：内核自己会报 `osd-dimensions`（它的画布多大、画面摆在哪），
+    /// 拿它算出画面占了渲染面的百分之几，再由 CoreAnimation 把这个矩形精确映射到
+    /// 「还原 / 铺满 / 拉伸」要求的位置。内核算得准不准都不影响最终观感。
+    @Published var picFrac: CGRect = .zero
+    /// 内核画布宽高比（`osd-dimensions/w ÷ h`）。跟渲染面比例不一致就说明内核画布没跟上视图尺寸。
+    @Published var canvasAspect: Double = 0
     /// 比例连续判定用的暂存（见 applyResolution）
     private var pendingW = 0
     private var pendingH = 0
@@ -510,6 +522,24 @@ final class MPVEngine: ObservableObject {
             // 铺满的放大倍数完全靠这个数：dwidth/dheight 个别解码路径给的还是码流尺寸，
             // 带像素比的片（1440×1080 当成 16:9）就差着一截 —— 铺满时差多少就露多少黑。
             let vAsp = self.getDouble(h, "video-params/aspect")
+            // **170：内核画布有多大、画面摆在哪一块。**
+            // `osd-dimensions/x0..y1` 就是"画面矩形"，是内核自己算完的结果 ——
+            // 外层不再猜比例，直接按这个矩形缩放到目标位置（见 ZKStageView）。
+            let ow = self.getDouble(h, "osd-dimensions/w")
+            let oh = self.getDouble(h, "osd-dimensions/h")
+            let ox0 = self.getDouble(h, "osd-dimensions/x0")
+            let oy0 = self.getDouble(h, "osd-dimensions/y0")
+            let ox1 = self.getDouble(h, "osd-dimensions/x1")
+            let oy1 = self.getDouble(h, "osd-dimensions/y1")
+            var pic = CGRect.zero
+            var canvas: Double = 0
+            if ow.isFinite, oh.isFinite, ox0.isFinite, oy0.isFinite,
+               ox1.isFinite, oy1.isFinite,
+               ow > 2, oh > 2, ox1 > ox0 + 1, oy1 > oy0 + 1 {
+                pic = CGRect(x: ox0 / ow, y: oy0 / oh,
+                             width: (ox1 - ox0) / ow, height: (oy1 - oy0) / oh)
+                canvas = ow / oh
+            }
             // 内核自己报的「当前装载的文件」。`loadfile` 是异步的：下发之后到真正切流之间，
             // time-pos / dwidth 读到的**全是上一条流的**。不核对这一点，
             // 换台瞬间就会拿上一台的分辨率和进度当这一台用 ——
@@ -538,6 +568,17 @@ final class MPVEngine: ObservableObject {
                     Net.HostConn.shared.touchLive(k)
                 }
                 self.vfFps = fps
+                // 画面矩形只在真的变了才刷新（0.25 秒一拍，别把界面刷爆）
+                if pic != .zero,
+                   abs(pic.minX - self.picFrac.minX) > 0.002
+                    || abs(pic.minY - self.picFrac.minY) > 0.002
+                    || abs(pic.width - self.picFrac.width) > 0.002
+                    || abs(pic.height - self.picFrac.height) > 0.002 {
+                    self.picFrac = pic
+                }
+                if canvas > 0.2, canvas < 6, abs(canvas - self.canvasAspect) > 0.005 {
+                    self.canvasAspect = canvas
+                }
                 // 进度条三件套。传上来的时长可能是 inf（直播）或负数（还没解析完），都能滤掉：
                 // 只有 0 < dur < 72 小时才当成「这是一部点播片」。
                 if pos.isFinite, pos >= 0 { self.position = pos }
@@ -884,13 +925,16 @@ final class MPVEngine: ObservableObject {
                 // 多给几次重试，抖一下就自己补回来了。
                 self.setProp("demuxer-lavf-o", "seg_max_retry=6")
             }
-            // 画面「铺满 / 适应」由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做。
-            // **166：这里不能再写死 yes。** 换台时这一句会把上一档推好的设置覆盖掉，
-            // 用户正在铺满看，换一台/自动换源回来就变成「内核等比收紧、右边一条黑」。
-            // 铺满/拉伸时内核要填满外框（外框已经按比例放大过），只有还原比例才等比留黑。
-            self.setProp("keepaspect", self.fitMode == .fit ? "yes" : "no")
+            // 画面「铺满 / 适应 / 拉伸」全部由外层按实测画面矩形来缩放（170），
+            // 内核这边永远等比、居中、不裁剪 —— 换台/换源回来也不会被上一档的设置带跑。
+            self.setProp("keepaspect", "yes")
             self.setProp("panscan", "0")
             self.setProp("video-unscaled", "no")
+            self.setProp("video-align-x", "0")
+            self.setProp("video-align-y", "0")
+            self.setProp("video-pan-x", "0")
+            self.setProp("video-pan-y", "0")
+            self.setProp("video-zoom", "0")
             // 上一台如果裁过源自带的黑边，这台必须清掉，否则会拿上一台的裁切框切新台
             self.setProp("video-crop", "")
 
@@ -1000,10 +1044,23 @@ final class MPVEngine: ObservableObject {
     /// 用户要的是「点开就有字幕、不用手点」。内置字幕只有 18 条，其余这部片子
     /// 只能在播放时自动按番号去字幕站搜 → 下载 → 过四条合格线 → 按片记住。
     /// `SubtitleKit.autoFetch` 自己做了 12 小时节流（源站按 IP 记罚）。
-    private func autoOnlineSubtitle() {
+    private func autoOnlineSubtitle(attempt: Int = 0) {
         let cid = channelID
         guard !cid.isEmpty, let code = autoCode, code.count >= 4 else { return }
         guard SubtitleKit.remembered(for: cid) == nil else { return }
+        // **170：片长没读到就先等两秒再来。**
+        //
+        // 以前这里不等到时长就直接拉：`targetSec` 是 0，字幕站按番号回一堆
+        // 「同一部片的不同剪辑/合集」版本，排序里片长那一项等于没起作用，
+        // 结果挂上的那条整条时间轴都对不上 —— 用户说的「加载的字幕全是错的」。
+        // 现在最多等 8 拍（16 秒），拿到片长再按片长挑。
+        if duration <= 60, attempt < 8 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self, self.channelID == cid else { return }
+                self.autoOnlineSubtitle(attempt: attempt + 1)
+            }
+            return
+        }
         let secs = duration > 60 ? duration : 0
         SubtitleKit.autoFetch(channel: cid, code: code, targetSec: secs) { [weak self] rec, msg in
             guard let rec else {
@@ -1091,20 +1148,22 @@ final class MPVEngine: ObservableObject {
     /// 画面就被拉扁 —— 用户说的「播一播就变形」有一路正是这个。
     private func pushFit() {
         guard mpv != nil else { return }
-        let m = fitMode
         core.async { [weak self] in
             guard let self else { return }
-            // **166：铺满这一档必须让内核「填满它拿到的那块画布」，不能自己等比留黑。**
+            // **170：内核这边只做一件事 —— 等比、居中、不裁剪。**
             //
-            // 以前 cover 也设 keepaspect=yes，靠的是外框比例和内核算的比例**完全一致**，
-            // 内核才会正好填满。只要差一点（解码器中途报的中间尺寸、带像素比的片、
-            // 竖版片报错一拍），内核就在自己那块画布里等比居中 —— 用户看到的
-            // 就是「点了铺满，右边还留着一条纯黑」，而且怎么点都消不掉。
-            // 现在 cover 的内框本来就是按视频比例等比放大过的（displaySize），
-            // 内核填满它 = 等比放大 + 裁切，比例对时零变形，比例偏一丝也不会有黑边。
-            self.setProp("keepaspect", m == .fit ? "yes" : "no")
+            // 「还原 / 铺满 / 拉伸」三档不再让内核去猜自己拿到的是多宽多窄的画布，
+            // 全部交给外层：外层按 `picFrac`（画面在内核画布里的实测矩形）精确缩放平移。
+            // 这样内核哪怕把画布算小了、把画面贴到了左边，观感也不会跑偏 ——
+            // 以前三档怎么点都是一条黑，根子就是「两边各算一套，谁也没量过另一边」。
+            self.setProp("keepaspect", "yes")
             self.setProp("panscan", "0")
             self.setProp("video-unscaled", "no")
+            self.setProp("video-align-x", "0")
+            self.setProp("video-align-y", "0")
+            self.setProp("video-pan-x", "0")
+            self.setProp("video-pan-y", "0")
+            self.setProp("video-zoom", "0")
         }
     }
 
@@ -1833,13 +1892,133 @@ final class MPVEngine: ObservableObject {
 
 struct MPVSurface: UIViewRepresentable {
     let engine: MPVEngine
+    var mode: FitMode = .fit
 
-    func makeUIView(context: Context) -> MPVHostView {
-        let v = MPVHostView(frame: .zero)
+    func makeUIView(context: Context) -> ZKStageView {
+        let v = ZKStageView(frame: .zero)
         v.onSized = { [weak engine = self.engine] size in engine?.surfaceSized(size) }
         engine.attach(v.metal)
+        v.mode = mode
+        v.frac = engine.picFrac
+        v.canvasAspect = CGFloat(engine.canvasAspect)
         return v
     }
 
-    func updateUIView(_ uiView: MPVHostView, context: Context) {}
+    func updateUIView(_ uiView: ZKStageView, context: Context) {
+        uiView.mode = mode
+        uiView.canvasAspect = CGFloat(engine.canvasAspect)
+        uiView.frac = engine.picFrac
+    }
+}
+
+/// **170：画面承载层 + 精确映射。**
+///
+/// 以前的做法是「外层把画面层摆成一个大矩形（铺满时故意比屏幕大）+ 内核自己缩」，
+/// 两边各算一套。只要有一边算得跟另一边不一样 —— 带像素比的片、内核报的中途尺寸、
+/// 内核画布比渲染面小一点点 —— 屏幕上就留一条纯黑，而且三档怎么点都不动，
+/// 因为外层改的是"框"，画面在里面根本没跟着变。
+///
+/// 现在只做一件事：**量出画面在渲染面里到底占了哪一块**（内核的 `osd-dimensions`），
+/// 再用 CoreAnimation 把这个矩形精确缩放到「还原 / 铺满 / 拉伸」要求的位置。
+/// 内核算得准不准都不影响最终观感 —— 显示比例这件事从此只有一个执行者。
+final class ZKStageView: UIView {
+    let host = MPVHostView(frame: .zero)
+    var metal: CAMetalLayer { host.metal }
+
+    var onSized: ((CGSize) -> Void)? {
+        get { host.onSized }
+        set { host.onSized = newValue }
+    }
+
+    /// 当前铺法
+    var mode: FitMode = .fit { didSet { if mode != oldValue { setNeedsLayout() } } }
+    /// 画面在内核画布里的归一化矩形（0~1）。零 = 还没量到。
+    var frac: CGRect = .zero { didSet { if frac != oldValue { setNeedsLayout() } } }
+    /// 内核画布宽高比（0 = 还没量到）
+    var canvasAspect: CGFloat = 0 { didSet { if canvasAspect != oldValue { setNeedsLayout() } } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        clipsToBounds = true
+        addSubview(host)
+    }
+
+    required init?(coder: NSCoder) { fatalError("不支持") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // 先归位再加变换：带变换的视图直接改 frame 会算错
+        host.layer.transform = CATransform3DIdentity
+        host.bounds = CGRect(origin: .zero, size: bounds.size)
+        host.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        applyGeometry()
+    }
+
+    /// 把「画面实际矩形」映射到「这一档要求的位置」
+    private func applyGeometry() {
+        let B = bounds.size
+        guard B.width > 2, B.height > 2 else { return }
+        var f = frac
+        if f.width < 0.02 || f.height < 0.02 { return }
+
+        // 内核画布跟渲染面比例不一致 = 画布没铺满渲染面（内核对窗口尺寸的理解比视图小）。
+        // 按「贴左上、等比」折算回渲染面的比例，剩下的交给下面的映射 —— 这样就算内核
+        // 把画布算小了，画面也不会偏在左边、右边留一条黑。
+        let sa = B.width / B.height
+        if canvasAspect > 0.2, canvasAspect < 6, abs(canvasAspect - sa) / sa > 0.02 {
+            let k = canvasAspect / sa
+            if k < 1 {
+                f = CGRect(x: f.minX * k, y: f.minY,
+                           width: f.width * k, height: f.height)
+            } else {
+                f = CGRect(x: f.minX, y: f.minY / k,
+                           width: f.width, height: f.height / k)
+            }
+        }
+
+        let P = CGRect(x: f.minX * B.width, y: f.minY * B.height,
+                       width: f.width * B.width, height: f.height * B.height)
+        guard P.width > 1, P.height > 1 else { return }
+        let a = P.width / P.height
+        let boxA = B.width / B.height
+        var R: CGRect
+        switch mode {
+        case .stretch:
+            // 拉伸：直接铺满整块，非等比（会变形，是用户自己要的那一档）
+            R = CGRect(origin: .zero, size: B)
+        case .fit:
+            // 还原比例：整幅画面全放进来，多出来的留黑边
+            R = a > boxA
+                ? CGRect(x: 0, y: (B.height - B.width / a) / 2,
+                         width: B.width, height: B.width / a)
+                : CGRect(x: (B.width - B.height * a) / 2, y: 0,
+                         width: B.height * a, height: B.height)
+        case .cover:
+            // 铺满：等比放大到盖住整块，多出来的裁掉（绝不拉伸）
+            R = a > boxA
+                ? CGRect(x: (B.width - B.height * a) / 2, y: 0,
+                         width: B.height * a, height: B.height)
+                : CGRect(x: 0, y: (B.height - B.width / a) / 2,
+                         width: B.width, height: B.width / a)
+        }
+
+        let sx = R.width / P.width
+        let sy = R.height / P.height
+        guard sx.isFinite, sy.isFinite, sx > 0.01, sy > 0.01, sx < 40, sy < 40 else { return }
+        let c = CGPoint(x: B.width / 2, y: B.height / 2)
+        let pc = CGPoint(x: P.midX, y: P.midY)
+        let tx = R.midX - c.x - sx * (pc.x - c.x)
+        let ty = R.midY - c.y - sy * (pc.y - c.y)
+
+        host.layer.transform = CATransform3DMakeAffineTransform(
+            CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: tx, ty: ty))
+
+        Diag.shared.addThrottled(
+            String(format: "画面映射 %@ 播放区 %.0f×%.0f 画面 %.0f×%.0f@%.0f,%.0f → 目标 %.0f×%.0f 缩放 %.3f×%.3f 画布比 %.3f",
+                   mode.title, B.width, B.height,
+                   P.width, P.height, P.minX, P.minY,
+                   R.width, R.height, sx, sy, canvasAspect),
+            key: "map", seconds: 3)
+    }
 }

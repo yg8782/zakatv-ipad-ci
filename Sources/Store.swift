@@ -78,6 +78,30 @@ final class LiveStore: ObservableObject {
     @Published var newScanTip: String = ""
     @Published var newScanning: Bool = false
 
+    /// **170：观看历史**（最新在前）。存 id，按 id 回清单里取条目。
+    @Published var historyIDs: [String] = Prefs.watchHistory
+
+    /// 记一条观看历史（点开就算，换台/重开都还在）
+    func noteWatched(_ ch: ChannelDTO) {
+        guard !ch.id.hasPrefix("__") else { return }
+        var list = historyIDs
+        list.removeAll { $0 == ch.id }
+        list.insert(ch.id, at: 0)
+        if list.count > 80 { list = Array(list.prefix(80)) }
+        if list != historyIDs {
+            historyIDs = list
+            Prefs.watchHistory = list
+        }
+    }
+
+    /// 下载专区：已经存到本机的片（按 Offline 的账本 + 文件真在）
+    var downloadedChannels: [ChannelDTO] {
+        let off = Offline.shared
+        let ids = off.entries.keys.filter { off.localFile($0) != nil }
+        guard !ids.isEmpty else { return [] }
+        return ids.compactMap { id in channels.first { $0.id == id } }
+    }
+
     /// **点播片区的排序（1.10.64 / 115）**
     ///
     /// 用户原话：missav 那个区要「最近更新 / 发行日期」两个排序，手点就能切。
@@ -470,6 +494,7 @@ final class LiveStore: ObservableObject {
 
     var visibleChannels: [ChannelDTO] {
         let key = "\(playlist.version)|\(groupId)|\(sectionScope ?? "")|\(favorites.count)"
+            + "|\(historyIDs.count)|\(Offline.shared.entries.count)"
             + "|\(autoNew[groupId]?.count ?? 0)|\(search)|\(channelSort.rawValue)"
             + "|\(Prefs.showEmptyChannels)"
         if let c = visCache, c.key == key { return c.list }
@@ -482,6 +507,11 @@ final class LiveStore: ObservableObject {
         var base: [ChannelDTO]
         if groupId == "__fav" {
             base = channels.filter { favorites.contains($0.id) }
+        } else if groupId == "__hist" {
+            // 观看历史：按看过的时间倒序，清单里已经没有的条目自动跳过
+            base = historyIDs.compactMap { id in channels.first { $0.id == id } }
+        } else if groupId == "__off" {
+            base = downloadedChannels
         } else {
             base = currentGroup?.channels ?? []
             // **本机新片（115 各区，1.10.70 / 121）**：自动扫到 / 按钮扫到的先摆最前。
@@ -966,6 +996,7 @@ final class LiveStore: ObservableObject {
         // 第一行就记：这条日志在，说明点击真的进来了；不在，就是界面被卡住了没收到点击
         Diag.shared.add("点开 \(ch.name)")
         Diag.shared.mark("起播 \(ch.name)")
+        noteWatched(ch)
 
         // 用户点开了，预热立刻收手：把源站的连接配额整条让给这一条。
         // 成人区那两台源站一台挂 7 个台、只给 1~2 路；预热还在后台探同一台的话，

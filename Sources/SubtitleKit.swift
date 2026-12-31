@@ -520,8 +520,27 @@ enum SubtitleKit {
                         }
                     }
                     if hits.isEmpty { finish(.empty); return }
+                    // **170：先按片长筛一遍。**
+                    //
+                    // 同一个番号在字幕站上常有好几条：正片、合集、无码剪辑、不同発売版本，
+                    // 片长差几十分钟。以前只在排序里比片长，`targetSec` 为 0 时那一项直接失效，
+                    // 于是随便挑一条 —— 挂上去时间轴整条对不上（用户：「字幕全是错的」）。
+                    // 现在：有片长的只留 ±8%（至少 ±60 秒）以内的；
+                    // 一条都对得上号却又全都差很远时，宁可不挂，也不挂一条错的糊弄。
+                    var pool = hits
+                    if targetSec > 0 {
+                        let tol = max(60.0, targetSec * 0.08)
+                        let near = hits.filter { $0.durationSec > 0
+                            && abs($0.durationSec - targetSec) <= tol }
+                        if !near.isEmpty {
+                            pool = near
+                        } else if hits.contains(where: { $0.durationSec > 0 }) {
+                            finish(.empty)
+                            return
+                        }
+                    }
                     // 同一番号常有多条（不同片长）：片长最接近的排最前，中文/简体优先
-                    hits.sort { a, b in
+                    pool.sort { a, b in
                         let da = targetSec > 0 ? abs(a.durationSec - targetSec) : 0
                         let db = targetSec > 0 ? abs(b.durationSec - targetSec) : 0
                         if abs(da - db) > 20 { return da < db }
@@ -529,7 +548,7 @@ enum SubtitleKit {
                         let cb = b.languages.contains { $0.contains("简") || $0.contains("中") } ? 0 : 1
                         return ca < cb
                     }
-                    finish(.hits(hits))
+                    finish(.hits(pool))
                     return
                 }
                 if (status == 403 || status == 429), retries > 0 {
@@ -577,7 +596,11 @@ enum SubtitleKit {
                                         : "下载失败（HTTP \(status)）")
                 return
             }
-            let name = safeName("\(channel)_\(hit.name).\(hit.ext)")
+            // 170：`hit.name` 本身常带着 `.srt`，再拼一次就成了 `xxx_JUR-753.srt.srt`（旧日志里就有）
+            let base = hit.name.hasSuffix("." + hit.ext)
+                ? String(hit.name.dropLast(hit.ext.count + 1))
+                : hit.name
+            let name = safeName("\(channel)_\(base).\(hit.ext)")
             adopt(data: data, name: name, channel: channel, source: "online", done: done)
         }
     }

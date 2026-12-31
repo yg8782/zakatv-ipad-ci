@@ -444,6 +444,13 @@ enum Prefs {
         set { d.set(Array(newValue), forKey: "fav.ids") }
     }
 
+    /// **170：观看历史**（最近看过的片，最新的在前面，最多 80 条）。
+    /// 用户原话：「收藏和历史观看专区我根本也没看见」——历史以前压根没存过。
+    static var watchHistory: [String] {
+        get { d.stringArray(forKey: "hist.ids") ?? [] }
+        set { d.set(Array(newValue.prefix(80)), forKey: "hist.ids") }
+    }
+
     static var adultPass: String {
         get { d.string(forKey: "adult.pass") ?? "" }
         set { d.set(newValue, forKey: "adult.pass") }

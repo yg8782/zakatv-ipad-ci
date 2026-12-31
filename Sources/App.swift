@@ -440,24 +440,14 @@ struct Sidebar: View {
                         sectionBlock(sec)
                     }
 
-                    if !store.favorites.isEmpty {
-                        Button {
-                            store.selectGroup("__fav")
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text("★").font(.system(size: 14)).foregroundColor(.yellow)
-                                Text("收藏").font(.system(size: 13))
-                                Spacer(minLength: 0)
-                                Text("\(store.favorites.count)").font(.system(size: 9)).foregroundColor(.gray)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 10)
-                            .background(store.groupId == "__fav" ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
-                            .cornerRadius(8)
-                            .foregroundColor(store.groupId == "__fav" ? .white : .init(white: 0.82))
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    // **170：收藏 / 观看历史 / 下载专区三格常驻。**
+                    // 以前只有「收藏」一格，而且收藏为空时整格都不出现 ——
+                    // 用户看到的就是「收藏和历史观看专区我根本也没看见」「最爱的片子找不到」。
+                    // 现在三格永远在：空的时候写「还没有」，至少知道东西在哪一栏。
+                    pinnedEntry("__fav", "★", Color.yellow, "收藏", store.favorites.count)
+                    pinnedEntry("__hist", "🕘", Color(white: 0.75), "观看历史", store.historyIDs.count)
+                    pinnedEntry("__off", "⬇︎", Color(red: 0.36, green: 0.78, blue: 0.62),
+                                "下载专区", store.downloadedChannels.count)
                 }
                 .padding(.horizontal, 6)
             }
@@ -489,8 +479,30 @@ struct Sidebar: View {
         .onChange(of: openSections) { _ in syncActorWallWidth() }
     }
 
+    /// 收藏 / 观看历史 / 下载专区共用的那一行（170：三格常驻，空着也显示）
+    private func pinnedEntry(_ id: String, _ icon: String, _ color: Color,
+                             _ title: String, _ count: Int) -> some View {
+        Button {
+            store.selectGroup(id)
+        } label: {
+            HStack(spacing: 6) {
+                Text(icon).font(.system(size: 14)).foregroundColor(color)
+                Text(title).font(.system(size: 13))
+                Spacer(minLength: 0)
+                Text(count > 0 ? "\(count)" : "—")
+                    .font(.system(size: 9))
+                    .foregroundColor(count > 0 ? .gray : Color(white: 0.32))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .background(store.groupId == id ? Color(red: 0.22, green: 0.09, blue: 0.14) : Color.clear)
+            .cornerRadius(8)
+            .foregroundColor(store.groupId == id ? .white : .init(white: 0.82))
+        }
+        .buttonStyle(.plain)
+    }
+
     /// 136：女优专区一展开就把左栏让宽。
-    /// 海报墙要「最大尺寸」，而 220 宽里两列每格只有 96pt —— 那就是它一直显小的真正原因。
     private func syncActorWallWidth() {
         let open = sections.contains { sec in
             openSections.contains(sec.name) && sec.groups.contains { $0.id.hasPrefix("vmg_a_") }
@@ -567,6 +579,19 @@ struct ChannelList: View {
         .padding(10)
     }
 
+    /// 空列表时的说明（170：三个常驻专区各说各的）
+    private var emptyText: String {
+        switch store.groupId {
+        case "__fav": return "还没有收藏。点封面右上角的星标就收进这里"
+        case "__hist": return "还没有观看记录。看过一部之后就会出现在这里"
+        case "__off": return "下载专区还是空的。片卡右上角的 ⬇ 点一下就把整片存到本机"
+        default:
+            return store.hiddenEmptyCount > 0
+                ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
+                : "这个分组是空的"
+        }
+    }
+
     private var channelScroll: some View {
         ScrollView {
             if store.isPosterZone {
@@ -588,11 +613,7 @@ struct ChannelList: View {
                         .onAppear { store.sawRow(ch) }
                     }
                     if store.visibleChannels.isEmpty {
-                        Text(store.groupId == "__fav"
-                             ? "还没有收藏的台"
-                             : (store.hiddenEmptyCount > 0
-                                ? "这个区暂时没有可播的台（\(store.hiddenEmptyCount) 台暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看台名"
-                                : "这个分组是空的"))
+                        Text(emptyText)
                             .multilineTextAlignment(.center)
                             .font(.system(size: 12))
                             .foregroundColor(.gray)
@@ -1075,18 +1096,14 @@ struct PosterCover: View {
     /// 于是 `covers_a` 里那批 499×281 的横版官方图被塞进 3:4 竖框，`fill` 把左右各裁掉一大块。
     /// 用户截图里 Melissa Stratton 那个区「张张都显示成这样」就是这么来的。
     /// 现在：图一进内存就量它自己的宽高，横图用横框、竖图用竖框，不再猜、也不用等清单补字段。
-    private var ratio: CGFloat {
-        if let img = healed, img.size.height > 0 {
-            return clampRatio(img.size.width / img.size.height)
-        }
-        if let img = local, img.size.height > 0 {
-            return clampRatio(img.size.width / img.size.height)
-        }
-        return portrait ? 0.75 : 1.62
-    }
-
-    /// 极端长条（超宽横幅 / 细长条）夹一下，别把一行撑得太高或压得太扁
-    private func clampRatio(_ r: CGFloat) -> CGFloat { min(max(r, 0.62), 2.2) }
+    /// **170：一格卡片固定一个比例，整块区一律一样。**
+    ///
+    /// 154 起这里是「按封面图自己的宽高算比例」，本意是不把横图塞进竖框，
+    /// 结果同一个区里横图、竖图、方图各占一个高度 —— 列表一会儿高一会儿矮，
+    /// 用户看到的正是「封面大小不一」。现在比例只由**这个区**决定：
+    /// 竖版区一律 0.70（≈ A4 竖海报），横版区一律 1.62。图各不一样就用 `.fill` 裁，
+    /// 卡片格子永远整齐。
+    private var ratio: CGFloat { portrait ? 0.70 : 1.62 }
 
 
     var body: some View {
@@ -1823,21 +1840,17 @@ struct PlayerPane: View {
                 .frame(width: geo.size.width, height: geo.size.height)
                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
         } else {
-            let disp = displaySize(in: geo.size)
-            // **166：画面层再套一层固定尺寸 + 裁切。**
-            // 铺满时画面层是故意比播放区大的（等比溢出），必须由这里把它裁回播放区。
-            // 只靠外层 ZStack 的 clipped() 的话，任何一层布局变化（控制条、列表抽屉、
-            // 转屏）都可能让溢出的画面重新露出来，看起来就是"铺不干净"。
-            ZStack {
-                MPVSurface(engine: engine)
-                    .frame(width: disp.width, height: disp.height)
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                    .allowsHitTesting(false)
-            }
-            .frame(width: geo.size.width, height: geo.size.height)
-            .clipped()
-            .onAppear { logGeom(box: geo.size, disp: disp) }
-            .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+            // **170：画面层永远是整块播放区，一像素都不外扩。**
+            //
+            // 以前铺满靠"把这一层放大到比屏幕还大、再裁掉溢出"，只要中间任何一环
+            // （外层裁切 / 渲染分辨率封顶 / 内核对画布的理解）差一点，屏幕上就留一条黑，
+            // 而且三档怎么点都不动。现在这一层就是播放区本身，
+            // 「还原 / 铺满 / 拉伸」由里面按实测的画面矩形精确缩放平移（见 ZKStageView）。
+            MPVSurface(engine: engine, mode: fitMode)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+                .onAppear { logGeom(box: geo.size) }
+                .onChange(of: fitMode) { _ in logGeom(box: geo.size) }
         }
     }
 
@@ -2176,16 +2189,18 @@ struct PlayerPane: View {
 
     /// 真·画面自检：把播放区、视频、实际显示矩形、四条黑边的像素数全记进自检页。
     /// 以前的「自检」只记能不能出画，压根没量过画面摆在哪儿 —— 所以屏幕上一大片黑它照样显示正常。
-    private func logGeom(box: CGSize, disp: CGSize) {
-        guard box.width > 2, box.height > 2, engine.videoWidth > 2, engine.videoHeight > 2 else { return }
-        let vBar = max(0, (box.height - disp.height) / 2)
-        let hBar = max(0, (box.width - disp.width) / 2)
-        let cover = disp.width > box.width + 1 || disp.height > box.height + 1
+    private func logGeom(box: CGSize) {
+        guard box.width > 2, box.height > 2 else { return }
+        let f = engine.picFrac
+        let pic = f.width > 0.02
+            ? String(format: "画面 %.0f×%.0f 位于 %.0f,%.0f",
+                     f.width * box.width, f.height * box.height,
+                     f.minX * box.width, f.minY * box.height)
+            : "画面 还没量到"
         Diag.shared.addThrottled(
-            String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld 显示 %.0f×%.0f 黑边 上下%.0f 左右%.0f %@%@",
+            String(format: "画面自检 播放区 %.0f×%.0f 视频 %ld×%ld · %@ · %@ · 画布比 %.3f",
                    box.width, box.height, engine.videoWidth, engine.videoHeight,
-                   disp.width, disp.height, vBar, hBar,
-                   fitMode.title, cover ? "（裁切溢出）" : ""),
+                   pic, fitMode.title, engine.canvasAspect),
             key: "geom", seconds: 2)
     }
 
