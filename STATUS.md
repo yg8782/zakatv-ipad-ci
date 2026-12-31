@@ -2619,3 +2619,11 @@ Brazzers / Passion XXX / Vivid Red / Babes TV / Dusk）—— 这些还有 kstv.
 | v222 | 5670 | 清 8 个无源台 |
 | v223 | 5626 | 清 44 个 115 单源坏台 |
 - 线上 `https://zakatv-src.web.zaka1.live/sources.json` = v223（App 启动自动热更新，不用重装）
+
+### 八、172 出包与自检（2026-12-31 10:31）
+- CI run 52945789339 **success**（含 gomobile 重新 bind TorrentKit，`NewClientProxied` 编译通过 → Swift 侧 `TorrentkitNewClientProxied` 存在）
+- 产物 `ZakaTV-iPad-1.10.121_172.ipa`：607,662,269 字节；`unzip -t` 无错；md5 `bc5ffaca73ca57ffd4bf51d34559b6a7`
+- 包内：`1.10.121 / 172 / minOS 16.0 / com.zakatv.ipad`，`sources.json` = v222（5670 台）
+- 线上清单已是 **v223（5626 台）** → 装 172 后 App 启动自动热更新到 v223（版本更高就覆盖），不用重装
+- 二进制里逐个核到本轮字符串：`这部片指定 4K 档` / `自动下载开始` / `离线下载按 4K 档存` / `下载专区的手动删除` / `切隧道出口重建引擎` / `磁力引擎已切到节点` / `解钉，换下一个节点` / `画面 %.0f×%.0f 位于` / `3840×2160` / `清单读到底（HLS 由内核自己重读，不打断）` / `全部删除`
+- 没做的验证：真机跑一遍（沙箱没有 iOS 设备/模拟器），4K 连播时长与磁力切隧道只能靠真机日志定案
