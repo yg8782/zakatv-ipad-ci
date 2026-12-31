@@ -2270,7 +2270,18 @@ final class LiveStore: ObservableObject {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if gen != playGen || Task.isCancelled { return .alive }
             // 用户按了暂停：播放位置本来就不动，不能当成卡死
-            if engine.paused { blank = 0; bufferedWait = 0; continue }
+            // 用户按了暂停 / 锁屏 / 切后台：播放位置本来就不动，不能当成卡死。
+            // **171**：这里必须 `continue` 而不是 `return` —— monitor 是个 while 循环，
+            // 一 `return` 就把整个监控退掉了，恢复播放后再也没人管这条流。
+            // 顺带把两个时钟一起推到当下：以前暂停十分钟再回来，`lastProgress`
+            // 还停在十分钟前，一恢复就立刻被判一次死（重连 → 位置退回）。
+            if engine.paused || engine.corePaused {
+                blank = 0
+                bufferedWait = 0
+                engine.lastProgress = Date()
+                engine.lastFrameAt = Date()
+                continue
+            }
             if !engine.failed.isEmpty { return .dropped }
             if engine.videoWidth == 0 {
                 blank += 0.5
@@ -2377,7 +2388,19 @@ final class LiveStore: ObservableObject {
                 // 才判断流 —— 用户白卡 20 秒。
                 // 现在：上游 8 秒没出新片 / 8 秒没收到字节，而播放位置也停住 → 8 秒就收。
                 // 两个条件都成立才加速，单单内核慢不算。
-                let stuck = Date().timeIntervalSince(engine.lastProgress)
+                // **171：判卡死必须看两个信号，只看 pos 会把正在播的片掐死。**
+                // 169 真机日志（115 云盘点播 · PenthouseGold 25 11 20 Melissa Stratton）：
+                //   14:13:33 出画面 ✔
+                //   14:15:55 播放位置 8 秒没动 → 判定断流
+                //             （云盘点播（不看中继统计）· 内核缓冲到 313 秒 · 帧率 30.0 · 没缓冲）
+                //   14:15:58 重新出画面 ✔（位置退回）
+                // 缓冲 313 秒、帧率 30、没在缓冲 —— 这片明明在正常播。
+                // `time-pos` 是时间戳，不是「画面在动」的证据：点播流切档、接缝、补数据那几秒
+                // 它本来就不推进，而解码器一直在按点吐帧。取两个信号里**先动起来的那个**：
+                // 帧号在涨就算活，两个都停才算死。
+                let posStuck = Date().timeIntervalSince(engine.lastProgress)
+                let frameStuck = Date().timeIntervalSince(engine.lastFrameAt)
+                let stuck = engine.frameKnown ? min(posStuck, frameStuck) : posStuck
                 let rl = PlaylistRelay.shared
                 // **磁力点播流不走直播那套判死（1.10.47 / 98 的真因）**
                 // 磁力流的「上游」是 iPad 自己那个 /bt/<infohash>，PlaylistRelay 的上游统计对它
@@ -2445,7 +2468,12 @@ final class LiveStore: ObservableObject {
                 // 8 秒：观众早就觉得卡了；换成下一条源 3~5 秒能出画面，
                 // 整体比「死等 20 秒才动」快一半以上。
                 // 内核自己还有 reconnect，短断流（一两秒）走不到这里，不会把好台误切。
-                let dropAt: TimeInterval = upstreamGone ? 5 : 8
+                // **171：点播（115 云盘 / MissAV）不能再套直播的 8 秒。**
+                // 直播流画面停 8 秒基本就是源废了；但点播是「整块 4MB 分片落盘」的，
+                // 一块没到手那几秒 pos 本来就不动，8 秒就等于每半分钟自己掐一次
+                // （169 日志里 14:15:55 和 14:22:20 两次都死在 8 秒上）。
+                // 有帧号判据以后 8 秒也安全，但点播多给一倍余量，宁可笑纳几秒也不误杀。
+                let dropAt: TimeInterval = upstreamGone ? 5 : (cloudVod ? 18 : 8)
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {
                         // 等这一针接缝过去

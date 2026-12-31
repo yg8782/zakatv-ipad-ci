@@ -207,6 +207,25 @@ final class MPVEngine: ObservableObject {
     /// 上一次画面真的在推进的时刻（monitor 靠它判「卡死」，不靠尺寸清零）
     var lastProgress = Date()
     private var lastPos: Double = -1
+    /// **171：画面帧号（`estimated-frame-number`）最后一次变化的时刻。**
+    ///
+    /// 为什么非要有它：`time-pos` 是**时间戳**，不是「画面在不在动」的证据。
+    /// 169 真机日志（115 云盘点播 · PenthouseGold / Melissa Stratton 那部）：
+    ///   14:13:33 出画面 ✔
+    ///   14:15:55 播放位置 8 秒没动 → 判定断流
+    ///             （云盘点播（不看中继统计）· 内核缓冲到 313 秒 · 帧率 30.0 · 没缓冲）
+    ///   14:15:58 重新出画面 ✔（位置退回）
+    /// 缓冲 313 秒、帧率 30、没在缓冲 —— 这条片明明在正常播，
+    /// 却被「pos 停了 8 秒」掐掉重开；重开又退回几秒，再掐一次，永远好不了。
+    /// 帧号才是「解码器还在按点吐帧」的直接证据：帧号在涨，画面就没死。
+    var lastFrameAt = Date()
+    private var lastFrameNo: Int = -1
+    /// 这台源到底报不报帧号（老内核 / 个别解复用器不报，就一直当「不知道」，
+    /// 判死退回只看 pos，不能因为读不到帧号就永远判活）。
+    var frameKnown = false
+    /// **171：内核自己是否处于暂停态**（用户按暂停、锁屏、切后台都算）。
+    /// 暂停时 `time-pos` 本来就不走，这不是「流死了」，以前会被 8 秒判死掐掉重开。
+    var corePaused = false
     /// **本代 loadfile 之后内核是否真的重建过视频输出。**
     ///
     /// 这是「点开显示已出画面、其实黑屏几秒后才换台」的根：
@@ -505,6 +524,11 @@ final class MPVEngine: ObservableObject {
             // 直播流的播放位置一直在往前走；它停住 = 真卡死。
             // 以前靠「画面尺寸清零」判卡死，可尺寸一清界面就黑一下，闪得厉害。
             let pos = self.getDouble(h, "time-pos")
+            // **171：这条流的「活证据」—— 解码器已经吐出多少帧。**
+            // pos 停住但帧号在涨 = 时基没走而已，画面是活的（169 日志里被误杀的就是这种）。
+            let frameNo = self.getInt(h, "estimated-frame-number")
+            // 内核自己的暂停态（用户暂停 / 锁屏 / 切后台）。暂停时 pos 不走是正常的。
+            let pausedNow = self.getInt(h, "pause") != 0
             // 点播进度条要的三个数（磁力片/8大系列与女优专区）：
             // duration 直播流通常是 0 或 inf，进度条就不出现；demuxer-cache-time 是内核手里
             // 还压着多少秒，拿它算「已缓冲到哪儿」，拖动时能直接告诉用户这一下要不要等。
@@ -552,6 +576,16 @@ final class MPVEngine: ObservableObject {
                 let now = Date()
                 let dt = max(0, min(1.0, now.timeIntervalSince(self.lastPollAt)))
                 self.lastPollAt = now
+                // **171：帧号在涨 = 解码器还在按点吐帧 = 这条流活着。**
+                // 判死那边拿 lastFrameAt 跟 lastProgress 取小的那个（任一在推进就算活）。
+                if frameNo > 0 {
+                    if !self.frameKnown { self.frameKnown = true }
+                    if frameNo != self.lastFrameNo {
+                        self.lastFrameNo = frameNo
+                        self.lastFrameAt = now
+                    }
+                }
+                self.corePaused = pausedNow
                 if waiting {
                     self.cacheWaitSec += dt
                     if !self.wasBuffering { self.cacheStalls += 1 }

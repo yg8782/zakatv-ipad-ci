@@ -484,6 +484,13 @@ final class CoverProbe {
     }
 
     private func loadPage(_ u: URL) async -> [PageImg] {
+        // **171：先直取 HTML（能挂隧道）—— 拿到图就不用再养 WKWebView 那 7.2 秒。**
+        // 直取这条路顺带解决了「被 CF 挡的站永远等不到图」：WKWebView 挂不了代理，
+        // 换隧道出口才能过，而隧道只能给 URLSession 用。
+        if let html = await fetchHTML(u) {
+            let quick = Self.imgsInHTML(html)
+            if !quick.isEmpty { return quick }
+        }
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
@@ -572,6 +579,92 @@ final class CoverProbe {
         return best?.0
     }
 
+    // MARK: - 直取（171）
+
+    /// **171：一个请求打两遍 —— 直连不行就挂隧道。**
+    ///
+    /// 169 真机日志里封面自愈 12 张全灭，一条条全是「页面里没有大图（可能要人机验证）」；
+    /// 一部分图床和厂牌官网页连 CF 都过不去，换隧道出口反而容易过。
+    /// 顺序：直连（快，家宽/本地 IP 更像真人）→ 隧道（被墙、被风控时兜底）。
+    private static func get(_ req: URLRequest, viaTunnel: Bool) async -> Data? {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 15
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        if viaTunnel {
+            let p = Tunnel.shared.port
+            guard p != 0 else { return nil }
+            cfg.connectionProxyDictionary = [
+                "SOCKSEnable": 1,
+                "SOCKSProxy": "127.0.0.1",
+                "SOCKSPort": Int(p),
+            ] as [AnyHashable: Any]
+        }
+        let session = URLSession(configuration: cfg)
+        guard let (data, resp) = try? await session.data(for: req) else { return nil }
+        if let h = resp as? HTTPURLResponse, h.statusCode != 200 { return nil }
+        return data.isEmpty ? nil : data
+    }
+
+    /// 直接抓 HTML。比挂 WKWebView 快得多（那边一轮 0.9 秒 × 最多 8 轮 = 7.2 秒才肯放弃，
+    /// 12 张就是一分半钟白等），而且**能挂隧道** —— WKWebView 挂不了代理，
+    /// 被 CF 挡的站以前只能干等到超时。
+    private func fetchHTML(_ u: URL) async -> String? {
+        var req = URLRequest(url: u)
+        req.setValue(MavResolve.ua, forHTTPHeaderField: "User-Agent")
+        req.setValue(MavResolve.acceptLanguage, forHTTPHeaderField: "Accept-Language")
+        if let ck = await cookieHeader(), !ck.isEmpty { req.setValue(ck, forHTTPHeaderField: "Cookie") }
+        for tunnel in [false, true] {
+            guard let d = await Self.get(req, viaTunnel: tunnel) else { continue }
+            guard let s = String(data: d, encoding: .utf8)
+                    ?? String(data: d, encoding: .isoLatin1) else { continue }
+            // 太短的多半是 CF 那张 "Just a moment…" 的壳，不能当页面用
+            if s.count > 1200 { return s }
+        }
+        return nil
+    }
+
+    private static func matches(_ s: String, _ pattern: String) -> [String] {
+        guard let re = try? NSRegularExpression(
+            pattern: pattern,
+            options: [.caseInsensitive, .dotMatchesLineSeparators]) else { return [] }
+        let ns = s as NSString
+        return re.matches(in: s, range: NSRange(location: 0, length: ns.length)).compactMap {
+            $0.numberOfRanges > 1 ? ns.substring(with: $0.range(at: 1)) : nil
+        }
+    }
+
+    /// 从 HTML 里捞图：og:image 优先，其次所有像封面的 img。
+    static func imgsInHTML(_ html: String) -> [PageImg] {
+        var out: [PageImg] = []
+        var seen = Set<String>()
+        func add(_ raw: String, og: Bool) {
+            var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            s = s.replacingOccurrences(of: "&amp;", with: "&")
+            if s.hasPrefix("//") { s = "https:" + s }
+            guard s.hasPrefix("http") else { return }
+            guard seen.insert(s).inserted else { return }
+            out.append(PageImg(url: s, alt: og ? "OG" : "", isOG: og))
+        }
+        // og:image —— 两种属性顺序都认（各站写法不一样，只认一种会漏一半）
+        for m in matches(html, #"<meta[^>]+?property=["']og:image["'][^>]*?content=["']([^"']+)"#) {
+            add(m, og: true)
+        }
+        for m in matches(html, #"<meta[^>]+?content=["']([^"']+)["'][^>]*?property=["']og:image["']"#) {
+            add(m, og: true)
+        }
+        // JSON-LD / itemprop 里的图（不少厂牌站页面只有这一份）
+        for m in matches(html, #""(?:contentUrl|thumbnailUrl|image)"\s*:\s*"([^"]+)""#) {
+            add(m, og: false)
+        }
+        // img 标签：src 与懒加载的 data-src / data-original 都要
+        for attr in ["src", "data-src", "data-original"] {
+            for m in matches(html, "<img[^>]+?" + attr + "=[\"']([^\"']+)") {
+                add(m, og: false)
+            }
+        }
+        return out
+    }
+
     // MARK: 取图
 
     private func download(_ urlStr: String, referer: String) async -> Data? {
@@ -582,12 +675,10 @@ final class CoverProbe {
         req.setValue(referer, forHTTPHeaderField: "Referer")
         req.setValue(MavResolve.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         if let ck = await cookieHeader(), !ck.isEmpty { req.setValue(ck, forHTTPHeaderField: "Cookie") }
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 20
-        let session = URLSession(configuration: cfg)
-        guard let (data, resp) = try? await session.data(for: req) else { return nil }
-        if let h = resp as? HTTPURLResponse, h.statusCode != 200 { return nil }
-        guard let out = Self.normalize(data) else {
+        var raw = await Self.get(req, viaTunnel: false)
+        if raw == nil { raw = await Self.get(req, viaTunnel: true) }
+        guard let raw else { return nil }
+        guard let out = Self.normalize(raw) else {
             lastWhy = "取回来的不是一张能用的图"
             return nil
         }

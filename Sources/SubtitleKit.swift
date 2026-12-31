@@ -291,6 +291,66 @@ enum SubtitleKit {
 
     static var needsVerify: Bool { budget <= 0 }
 
+    // MARK: - 出口（171）
+
+    /// 字幕请求专用的隧道会话。
+    ///
+    /// 169 真机日志：
+    ///   14:13:46 在线字幕自动加载没成（连不上字幕站（检查网络））· vmgv_94c658a4dcdf1efb
+    ///   14:15:55 在线字幕自动加载没成（这部今天已经自动找过，不重复打源站）
+    /// 这条「连不上」不是源站挂了 —— 字幕站和 YouTube 是同一类站，
+    /// 直连 TCP 根本建不起来。隧道本来就在为 googlevideo 跑，顺手拿它当出口。
+    /// 超时给 18/30 秒（Tunnel 里那个现成会话是 8/10 秒，对搜索接口太紧）。
+    private static var tunnelSession: URLSession?
+    private static var tunnelPort: UInt16 = 0
+
+    static func tunneled() -> URLSession? {
+        let p = Tunnel.shared.port
+        guard p != 0 else { return nil }
+        if let s = tunnelSession, tunnelPort == p { return s }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 18
+        cfg.timeoutIntervalForResource = 30
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.urlCache = nil
+        cfg.connectionProxyDictionary = [
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": Int(p),
+        ] as [AnyHashable: Any]
+        let s = URLSession(configuration: cfg)
+        tunnelSession = s
+        tunnelPort = p
+        return s
+    }
+
+    /// 取数据：隧道优先 → 直连兜底。
+    ///
+    /// 顺序是有讲究的：字幕站按出口 IP 记罚（`blockedUntil` 那套），
+    /// 直连去撞等于把用户家宽 IP 直接喂给封禁名单，所以能走隧道就先走隧道；
+    /// 有的站反而认家宽、把机房 IP 判成爬虫，所以隧道空了再直连补一次，两边都不放弃。
+    static func fetch(_ r: URLRequest,
+                      done: @escaping (Data?, URLResponse?, Error?) -> Void) {
+        guard let t = tunneled() else {
+            URLSession.shared.dataTask(with: r) { d, resp, err in done(d, resp, err) }.resume()
+            return
+        }
+        t.dataTask(with: r) { d, resp, err in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+            if let d, !d.isEmpty, (200..<400).contains(code) {
+                done(d, resp, err)
+                return
+            }
+            URLSession.shared.dataTask(with: r) { d2, resp2, err2 in
+                if let d2, !d2.isEmpty {
+                    done(d2, resp2, err2)
+                } else {
+                    done(d, resp, err ?? err2)
+                }
+            }.resume()
+        }.resume()
+    }
+
     private static func req(_ path: String, method: String = "GET", json: [String: Any]? = nil,
                             done: @escaping (Int, Data) -> Void) {
         guard let u = URL(string: base + path) else { done(-1, Data()); return }
@@ -305,7 +365,7 @@ enum SubtitleKit {
             r.httpBody = try? JSONSerialization.data(withJSONObject: json)
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        URLSession.shared.dataTask(with: r) { d, resp, _ in
+        fetch(r) { d, resp, _ in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
             let data = d ?? Data()
             if code == 429 {
@@ -619,7 +679,7 @@ enum SubtitleKit {
         r.setValue("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
                    + "(KHTML, like Gecko) Version/17.0 Safari/605.1.15",
                    forHTTPHeaderField: "User-Agent")
-        URLSession.shared.dataTask(with: r) { d, resp, err in
+        fetch(r) { d, resp, err in
             guard let d, !d.isEmpty else {
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 done(nil, code > 0 ? "取不到（HTTP \(code)）"
