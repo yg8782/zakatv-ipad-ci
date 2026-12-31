@@ -406,6 +406,9 @@ final class Tunnel {
     /// 同一节点「TCP 通了、握手成功、目标一个字节都不给」的连续次数（1.10.109 / 160）。
     /// 连续 3 次就认定是节点坏了，拉黑 2 小时（见 bridge 里那段说明）。
     private var deadHits: [String: Int] = [:]
+    /// googlevideo 专用：同一节点连续「一个字节都没给」的片数（成功一片就清零）。
+    /// 170：硬钉出口是为了不换 IP，但节点真死了必须能出来 —— 连丢 3 片就解除钉住。
+    private var gvStalls: [String: Int] = [:]
     /// 各节点实测握手延迟（秒，取两次里小的）。开机扫一轮，之后每 5 分钟重扫。
     private var nodeLatency: [String: Double] = [:]
     private var sweepAt: Date = .distantPast
@@ -1324,8 +1327,23 @@ final class Tunnel {
                 // 让上层按同一个出口重试这一片才是对的（见 stickyFirst 的 hardPin）。
                 // 连败到 6 次才算节点真死，那时 hardPin 会自动解除。
                 if gv {
-                    Diag.shared.addThrottled("隧道 · \(up.label) 这片没给字节（YouTube 出口已钉住，不换节点，第 \(hits) 次）",
-                                             key: "tunnel-gv-stall", seconds: 20)
+                    // **170：钉住归钉住，节点死了必须能出来。**
+                    //
+                    // 169 的真机日志里，同一台「美国-Basic-02」每 20 秒报一次「这片没给字节，
+                    // 第 1 次」——因为连败计数会被别处的成功清零，永远攒不到 6 次，
+                    // 于是死节点被钉了一整场，画面就一直停在那儿。
+                    // 现在单独记一个只认「整片一个字节都没给」的连败：连丢 3 片就解除钉住换节点。
+                    me.lock.lock()
+                    let n = (me.gvStalls[up.label] ?? 0) + 1
+                    me.gvStalls[up.label] = n
+                    if n >= 3 { me.stickyLabel = nil; me.gvStalls[up.label] = 0 }
+                    me.lock.unlock()
+                    if n >= 3 {
+                        Diag.shared.add("YouTube 出口 \(up.label) 连丢 \(n) 片 → 解除钉住，换下一个节点")
+                    } else {
+                        Diag.shared.addThrottled("隧道 · \(up.label) 这片没给字节（YouTube 出口已钉住，重试同一出口，第 \(n) 次）",
+                                                 key: "tunnel-gv-stall", seconds: 8)
+                    }
                     return
                 }
                 me.lock.lock()
@@ -1347,6 +1365,7 @@ final class Tunnel {
                 // 这条节点是好的：把它的连败记录清掉，别让历史旧账把它拉黑。
                 me.lock.lock()
                 me.deadHits.removeValue(forKey: up.label)
+                me.gvStalls.removeValue(forKey: up.label)
                 me.lock.unlock()
             }
         }
