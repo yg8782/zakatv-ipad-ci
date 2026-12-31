@@ -525,6 +525,8 @@ struct Sidebar: View {
 
 struct ChannelList: View {
     @ObservedObject var store: LiveStore
+    /// 下载专区列表里点了垃圾桶：先问一句再删（173）
+    @State private var pendingDeleteRow: ChannelDTO? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -554,6 +556,21 @@ struct ChannelList: View {
             }
         }
         .background(Color(red: 0.10, green: 0.10, blue: 0.12))
+        .alert("删掉这部已下载的片？", isPresented: Binding(
+            get: { pendingDeleteRow != nil },
+            set: { if !$0 { pendingDeleteRow = nil } }
+        )) {
+            Button("删除", role: .destructive) {
+                if let c = pendingDeleteRow {
+                    Offline.shared.remove(c.id)
+                    Diag.shared.add("下载专区的手动删除 · \(c.name)")
+                }
+                pendingDeleteRow = nil
+            }
+            Button("取消", role: .cancel) { pendingDeleteRow = nil }
+        } message: {
+            Text("只删本机这份文件（\(pendingDeleteRow.map { Offline.shared.sizeText($0.id) } ?? "")），清单和收藏都不动；想再看要重新下。")
+        }
     }
 
     private var searchBar: some View {
@@ -604,7 +621,9 @@ struct ChannelList: View {
                             active: store.current?.id == ch.id,
                             fav: store.favorites.contains(ch.id),
                             onTap: { store.play(ch) },
-                            onFav: { store.toggleFav(ch) }
+                            onFav: { store.toggleFav(ch) },
+                            // 下载专区里才给删除（173）：别的区不给，免得手滑删掉已下好的片
+                            onDelete: store.groupId == "__off" ? { pendingDeleteRow = ch } : nil
                         )
                         // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
                         // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
@@ -806,6 +825,7 @@ struct PosterWall: View {
                         // 同一面墙混着摆，比例得按每一部的封面来源定。
                         portrait: ch.id.hasPrefix("mav_") ? false : store.postersArePortrait,
                         offline: offline.state(ch.id),
+                        offlineBytes: offline.entries[ch.id]?.bytes ?? 0,
                         canOffline: offline.canDownload(ch),
                         onTap: { store.play(ch) },
                         onFav: { store.toggleFav(ch) },
@@ -881,6 +901,11 @@ struct PosterCard: View {
     let portrait: Bool
     /// 离线下载状态（1.10.101 / 152）
     var offline: Offline.State = .none
+    /// 已下到本机的实际字节数（173）：下载专区里直接标在卡片上。
+    ///
+    /// 用户拿着 3.8GB 的原档信息来问「怎么只下了 1.43GB」——
+    /// 卡片上把真实占用写出来，一眼就能对上，不用再猜。
+    var offlineBytes: Int = 0
     var canOffline: Bool = false
     let onTap: () -> Void
     let onFav: () -> Void
@@ -968,7 +993,8 @@ struct PosterCard: View {
                     }
                     .buttonStyle(.plain)
                     // **删除这颗只在下载专区出现（2026-12-31）**：点一下弹确认，删的是本机文件
-                    if let onDelete = onDelete, offline.isDone {
+                    // 173：正在下载的也给这颗 —— 不然那部自动下载的片下到一半想删也删不了
+                    if let onDelete = onDelete, offline.isDone || offline.isWorking {
                         Button(action: onDelete) {
                             Image(systemName: "trash.fill")
                                 .font(.system(size: 14))
@@ -978,6 +1004,16 @@ struct PosterCard: View {
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
+                    }
+                    // 173：已完成时把「实际占了多少」直接写在卡片上
+                    if offline.isDone, offlineBytes > 0 {
+                        Text(Offline.sizeText(offlineBytes))
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.black.opacity(0.62))
+                            .cornerRadius(3)
                     }
                     // 离线下载（1.10.101 / 152）：喜欢的片点一下存到本机，以后没网也能看
                     if canOffline || offline.isDone || offline.isWorking {
@@ -1543,6 +1579,11 @@ struct ChannelRow: View {
     let fav: Bool
     let onTap: () -> Void
     let onFav: () -> Void
+    /// **下载专区里那一颗删除（1.10.122 / 173）**
+    ///
+    /// 172 只给封面卡做了删除，可下载专区当时按普通列表摆，这一条路根本没有入口。
+    /// 现在两条路都通：封面墙有卡片上的红垃圾桶，列表行有这一颗。
+    var onDelete: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 6) {
@@ -1603,6 +1644,16 @@ struct ChannelRow: View {
                     .frame(width: 40, height: 40)
             }
             .buttonStyle(.plain)
+
+            if let onDelete = onDelete {
+                Button(action: onDelete) {
+                    Image(systemName: "trash.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(red: 0.90, green: 0.35, blue: 0.35))
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.leading, 10)
         .padding(.vertical, channel.cover == nil ? 8 : 7)

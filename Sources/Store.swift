@@ -119,6 +119,14 @@ final class LiveStore: ObservableObject {
     /// 判据：成人A片区下的分区、或者八成以上条目带封面的区（点播片）。
     /// 直播台没封面，照旧一行一台 —— 台名 + 收藏星标那套翻起来更快。
     var isPosterZone: Bool {
+        // **下载专区也必须按封面墙摆（1.10.122 / 173）**
+        //
+        // 172 把「删除」那颗红垃圾桶挂在封面卡的 `PosterCard` 上，可下载专区
+        // (`__off`) 在 `groups` 里没有对应分组、`currentGroup` 是 nil —— 走到这里
+        // 就 `return false`，于是它一直按普通列表摆，那颗按钮**从来没被渲染过**。
+        // 用户点了半天「怎么删不了」，真正原因就在这一行。
+        // 下载专区里全是已存到本机的点播片，每一部都有封面，本来就该按封面墙摆。
+        if groupId == "__off" { return true }
         guard let g = currentGroup else { return false }
         if groupId == "__fav" {
             return g.channels.filter { $0.cover != nil }.count * 10 >= max(g.channels.count, 1) * 8
@@ -253,8 +261,9 @@ final class LiveStore: ObservableObject {
         favorites = Prefs.favorites
         let f = Fast.shared.counts
         Diag.shared.add("清单 v\(playlist.version) · \(playlist.groups.count) 个分组 · \(channels.count) 个台")
-        // **清单里标了 autodl 的片，装好就自己下到「下载专区」（2026-12-31 用户要的）**
-        autoDownloadFlagged()
+        // **自动下载已按用户要求删掉（2026-12-31 晚）**
+        // 用户原话：「自动下载功能删掉 我不用」。
+        // 清单里就算还带着 `autodl: true` 也不会再动 —— 下载一律手点卡片上的 ⬇。
         Diag.shared.add("源记忆：能播 \(f.ok) 台 / 不通 \(f.bad) 条")
         autoNew = AutoUpdate.loadAll()
         let autoN = autoNew.values.reduce(0) { $0 + $1.count }
@@ -2800,40 +2809,6 @@ final class LiveStore: ObservableObject {
         }
         if let gw = ch.gw, !gw.isEmpty, seen.insert(gw).inserted { out.append(gw) }
         return out
-    }
-
-    /// **自动下载：清单里标了 `autodl` 的片，起来就自己下到「下载专区」（2026-12-31）**
-    ///
-    /// 用户原话：「把这部片自动下到下载专区里去」。
-    /// 三条约束，别让它变成后台偷跑流量的东西：
-    /// - 等 12 秒再动手：先把起播、预热、封面那几件事跑完，别和「点开就看」抢带宽；
-    /// - 一进程只排一次；已经下好的、正在下的都跳过；
-    /// - 失败不无限重试：同一部 6 小时内只自动试一次（手点卡片上的 ⬇ 不受这个限制）。
-    private var autoDlStarted = false
-
-    private func autoDownloadFlagged() {
-        guard !autoDlStarted else { return }
-        autoDlStarted = true
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
-            guard let self else { return }
-            let off = Offline.shared
-            for g in self.playlist.groups {
-                for c in g.channels where c.wantsAutoDownload {
-                    if off.isDone(c.id) || off.state(c.id).isWorking { continue }
-                    let key = "autodl.try.\(c.id)"
-                    let last = UserDefaults.standard.double(forKey: key)
-                    if last > 0, Date().timeIntervalSince1970 - last < 6 * 3600 {
-                        Diag.shared.add("自动下载跳过 · \(c.name) · 6 小时内已经试过一次（要再下就点卡片上的 ⬇）")
-                        continue
-                    }
-                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
-                    Diag.shared.add("自动下载开始 · \(c.name) · 清单指定，装好自己下到下载专区")
-                    off.start(c)
-                    return
-                }
-            }
-        }
     }
 
     private func candidates(_ ch: ChannelDTO, cloudFetch: Bool = true) async -> [String] {
