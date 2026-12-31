@@ -780,6 +780,28 @@ struct SortBar: View {
                 }
             }
             Spacer(minLength: 0)
+            // **一行 / 两列切换（176）**：默认一行一部（官方原图看得清），
+            // 想一次多扫几部点一下切成两列，选过的会记住。
+            Button {
+                Prefs.posterColumns = Prefs.posterColumns == 1 ? 2 : 1
+                store.visCacheDrop()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: Prefs.posterColumns == 1
+                          ? "rectangle.grid.1x2" : "square.grid.2x2")
+                        .font(.system(size: 13))
+                    Text(Prefs.posterColumns == 1 ? "一行" : "两列")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color(white: 0.16))
+                .foregroundColor(Color(white: 0.78))
+                .cornerRadius(7)
+                .overlay(RoundedRectangle(cornerRadius: 7)
+                    .stroke(Color(white: 0.24), lineWidth: 0.6))
+            }
+            .buttonStyle(.plain)
             if !store.newScanTip.isEmpty {
                 Text(store.newScanTip)
                     .font(.system(size: 10))
@@ -826,13 +848,17 @@ struct PosterWall: View {
     @State private var showImporter = false
 
     private var cols: [GridItem] {
-        // **216：一行一部 → 中等尺寸两列（用户要的「尺寸中等」）。**
+        // **1.10.125 / 176：默认一行一部（用户原话「一个片对应一张官方原图是一行」）。**
         //
-        // 150 那版是一行一张，卡片宽度跟着频道列走（540 左右）：620×1060 的海报
-        // 被撑到 540×923，一屏看不下两张，用户原话「太大也看得不方便」。
-        // 现在自适应成两列，每格 230~300：海报约 260×340、横图约 260×160，
-        // 一屏能看五六张，片名一行两行都读得清。窗口再窄也只掉到一列，不会挤成一条缝。
-        [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 14, alignment: .top)]
+        // 216 那版是两列（当时说的是「尺寸中等」）：每格 230~300，官方竖版海报
+        // 缩到 260 宽左右，海报上的厂牌/片名/演员那几行字全靠猜。
+        // 官方原图要看清就得占满一行 —— 单列最大 620 宽（原图就是 620×840，不放大不糊）。
+        // 想一次多扫几部：排序栏右边那颗按钮切成两列，选过的会记住。
+        if Prefs.posterColumns == 1 {
+            return [GridItem(.flexible(minimum: 280, maximum: 620),
+                             spacing: 14, alignment: .top)]
+        }
+        return [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 14, alignment: .top)]
     }
 
     var body: some View {
@@ -1282,7 +1308,9 @@ struct PosterCover: View {
     /// 用户看到的正是「封面大小不一」。现在比例只由**这个区**决定：
     /// 竖版区一律 0.70（≈ A4 竖海报），横版区一律 1.62。图各不一样就用 `.fill` 裁，
     /// 卡片格子永远整齐。
-    private var ratio: CGFloat { portrait ? 0.70 : 1.62 }
+    // 176：竖版这档从 0.70 调到 0.738 —— 官方竖版海报原图就是 620×840（=0.738），
+    // 用 0.70 会在 `.fill` 下把左右各裁掉一点（厂牌那行字常常顶在最边上）。
+    private var ratio: CGFloat { portrait ? 0.738 : 1.62 }
 
 
     var body: some View {

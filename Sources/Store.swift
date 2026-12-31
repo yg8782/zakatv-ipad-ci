@@ -533,6 +533,12 @@ final class LiveStore: ObservableObject {
     /// 本地影片库变了（导入/移除）→ 清可见列表缓存、通知视图重绘（174）
     private var vaultSub: AnyCancellable?
 
+    /// 展示类偏好变了（比如封面墙一行/两列，176）——清缓存并让视图重算
+    func visCacheDrop() {
+        visCache = nil
+        listRev &+= 1
+    }
+
     var visibleChannels: [ChannelDTO] {
         let key = "\(playlist.version)|\(groupId)|\(sectionScope ?? "")|\(favorites.count)"
             + "|\(historyIDs.count)|\(Offline.shared.entries.count)"

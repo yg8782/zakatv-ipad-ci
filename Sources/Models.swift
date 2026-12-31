@@ -498,6 +498,20 @@ enum Prefs {
         set { d.set(newValue, forKey: "list.showEmpty") }
     }
 
+    /// 封面墙一行几部（1.10.125 / 176）。
+    ///
+    /// 用户原话：「一个片对应一张官方原图是一行」—— 官方竖版海报要看清就得占满一行。
+    /// 216 那版改成了两列（当时说的是「尺寸中等」），两列下海报被压到 230~300 宽，
+    /// 官方海报上的厂牌、片名、演员那几行字基本看不清了。
+    /// 现在默认一行一部；想一次多看几部可在排序栏那颗按钮切成两列，选了会记住。
+    static var posterColumns: Int {
+        get {
+            let v = d.integer(forKey: "poster.cols")
+            return v == 2 ? 2 : 1
+        }
+        set { d.set(newValue == 2 ? 2 : 1, forKey: "poster.cols") }
+    }
+
     /// 进到「封面有错」的区时，后台自动按番号去源站取官方图（1.10.98 / 149）。
     /// 默认开：不打开的话用户得自己去设置里点，等于没修。
     static var coverHealAuto: Bool {
