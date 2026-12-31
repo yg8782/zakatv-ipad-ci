@@ -16,7 +16,7 @@
   所以这 1020 张能拿到的「真图」只有它们自己的场景画面。
 
 这里做的事：把裸截图升级成和 `ag_` 同一个样式的成品卡 ——
-  · 620×930 竖版（A 区统一规格）
+  · 620×1060 竖版（跟 A 区现有卡同规格）
   · 原图完整放进画面中央，不裁内容
   · 同图放大模糊 + 压暗铺底，补满上下
   · 顶部厂牌小标、底部片名两行白字 + 日期
@@ -36,7 +36,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COVERS = os.path.join(ROOT, "Resources", "covers_a")
 SOURCES = os.path.join(ROOT, "Resources", "sources.json")
 
-W, H = 620, 930
+W, H = 620, 1060   # 跟 A 区现有 ag_ 卡同规格（真机里主流就是 620×1060，不能一区两种高矮）
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
@@ -108,7 +108,15 @@ def wrap(draw, text, font, max_w, max_lines=2):
     return lines
 
 
-def build(src: Image.Image, title: str, is4k: bool) -> Image.Image:
+def size_for(gid: str):
+    """A 区按现有 ag_ 卡的 620×1060；8 大系列区按 normalize_covers.py 给 vmg_b 定的 720×814。
+    尺寸跟该区目标不一致的话，构建期那张统一脚本会拿「模糊补边」硬塞，卡片会被糊一圈。"""
+    if gid.startswith("vmg_b"):
+        return 720, 814
+    return 620, 1060
+
+
+def build(src: Image.Image, title: str, is4k: bool, W: int = W, H: int = H) -> Image.Image:
     src = src.convert("RGB")
     canvas = Image.new("RGB", (W, H), (12, 12, 14))
 
@@ -125,19 +133,19 @@ def build(src: Image.Image, title: str, is4k: bool) -> Image.Image:
     # ② 主图：完整放进画面，不裁内容（宽 620，居中偏上）
     scale = W / src.width
     fw, fh = W, max(1, int(src.height * scale))
-    if fh > int(H * 0.66):                      # 太高的图按高度收
-        scale = int(H * 0.66) / src.height
-        fw, fh = max(1, int(src.width * scale)), int(H * 0.66)
+    if fh > int(H * 0.58):                      # 太高的图按高度收
+        scale = int(H * 0.58) / src.height
+        fw, fh = max(1, int(src.width * scale)), int(H * 0.58)
     fg = src.resize((fw, fh), Image.LANCZOS)
     fx = (W - fw) // 2
-    fy = int((H * 0.62) - fh / 2)
+    fy = int((H * 0.40) - fh / 2)
     fy = max(0, min(fy, H - fh))
     canvas.paste(fg, (fx, fy))
 
     # ③ 底部渐变（让白字压得住）
     grad = Image.new("L", (1, H), 0)
     for y in range(H):
-        t = max(0.0, (y - H * 0.52) / (H * 0.48))
+        t = max(0.0, (y - H * 0.40) / (H * 0.60))
         grad.putpixel((0, y), int(min(1.0, t * 1.25) * 235))
     grad = grad.resize((W, H))
     canvas.paste(Image.new("RGB", (W, H), (0, 0, 0)), (0, 0), grad)
@@ -147,18 +155,20 @@ def build(src: Image.Image, title: str, is4k: bool) -> Image.Image:
 
     # ④ 顶部厂牌条
     if brand:
-        bf = ImageFont.truetype(FONT_BOLD, 26)
+        bf = ImageFont.truetype(FONT_BOLD, max(24, int(H * 0.031)))
         label = BRAND_FIX.get(brand.lower(), brand.upper())
-        draw.rectangle([0, 0, W, 46], fill=(0, 0, 0))
-        draw.rectangle([0, 46, W, 49], fill=(214, 172, 74))
-        draw.text((20, 10), label, font=bf, fill=(238, 205, 120))
+        bar = max(44, int(H * 0.052))
+        draw.rectangle([0, 0, W, bar], fill=(0, 0, 0))
+        draw.rectangle([0, bar, W, bar + 3], fill=(214, 172, 74))
+        draw.text((20, int(bar * 0.22)), label, font=bf, fill=(238, 205, 120))
 
     # ⑤ 4K 标
     if is4k:
         kf = ImageFont.truetype(FONT_BOLD, 22)
         tw = draw.textlength("4K", font=kf)
-        draw.rounded_rectangle([W - tw - 34, 62, W - 14, 100], radius=6, fill=(196, 30, 42))
-        draw.text((W - tw - 24, 68), "4K", font=kf, fill=(255, 255, 255))
+        kb = max(58, int(H * 0.062))
+        draw.rounded_rectangle([W - tw - 34, kb, W - 14, kb + 38], radius=6, fill=(196, 30, 42))
+        draw.text((W - tw - 24, kb + 6), "4K", font=kf, fill=(255, 255, 255))
 
     # ⑥ 片名 + 日期
     tf = ImageFont.truetype(FONT_BOLD, 34)
@@ -192,13 +202,13 @@ def main():
                 continue
             if not os.path.exists(os.path.join(COVERS, fn)):
                 continue
-            jobs.append((ch, fn))
+            jobs.append((ch, fn, g.get("id", "")))
     if limit:
         jobs = jobs[:limit]
     print(f"要做卡：{len(jobs)} 张")
 
     done = skip = fail = 0
-    for i, (ch, fn) in enumerate(jobs, 1):
+    for i, (ch, fn, gid) in enumerate(jobs, 1):
         src_path = os.path.join(COVERS, fn)
         h = hashlib.md5((ch.get("id", "") + fn).encode()).hexdigest()[:16]
         out_name = f"card_{h}.jpg"
@@ -208,9 +218,10 @@ def main():
                 skip += 1
             else:
                 im = Image.open(src_path)
+                cw, chh = size_for(gid)
                 card = build(im, ch.get("name", ""), ch.get("k4") is True
                              or "4K" in (ch.get("name") or "").upper()
-                             or "4K" in (ch.get("note") or ""))
+                             or "4K" in (ch.get("note") or ""), W=cw, H=chh)
                 card.save(out_path, "JPEG", quality=84, optimize=True)
                 done += 1
         except Exception as e:
