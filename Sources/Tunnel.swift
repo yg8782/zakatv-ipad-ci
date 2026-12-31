@@ -580,7 +580,8 @@ final class Tunnel {
         }
     }
 
-    private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {        lock.lock()
+    private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {
+        lock.lock()
         let want = sessionEgress
         let map = egressByNode
         lock.unlock()
