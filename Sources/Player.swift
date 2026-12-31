@@ -682,6 +682,8 @@ final class MPVEngine: ObservableObject {
         uiURL = url
         loadedChannelID = channelID
         staleStream = false
+        // 216：换台开新的一轮，渲染后端重建次数归零（不然一天里攒够 3 次就一直被判成源坏）
+        voRestarts = 0
         // **磁力点播单独给内核更长的等字节时间（1.10.47 / 98）**。
         // 本地 /bt/ 流是边下边读：某一块还没下到时中继会原地重试（不再断连接），
         // 这段时间 socket 上可能十几秒没有新字节。直播用的 20 秒超时会把它判成死连接，
@@ -1274,6 +1276,16 @@ final class MPVEngine: ObservableObject {
                                         || s.contains("vt decoder cb") {
                                 DispatchQueue.main.async { self.noteHardwareFail(false) }
                             }
+                            // **216：渲染后端掉线**（真机 2026-12-31 13:12 日志抓到的那条）。
+                            // `VK_ERROR_DEVICE_LOST` 之后每一帧都 `Failed presenting frame`，
+                            // 内核还在往前走、声音照放，但**画面永久定住**，换源/重连/等缓冲都没用。
+                            // 只有把整个播放内核重建（重新建 Vulkan 实例）才能救回来。
+                            if s.contains("VK_ERROR_DEVICE_LOST")
+                                || s.contains("Failed presenting frame")
+                                || s.contains("Failed acquiring swapchain image")
+                                || s.contains("Failed holding swapchain image") {
+                                DispatchQueue.main.async { self.noteVOLost() }
+                            }
                             // 花屏计数：只算解码层的坏帧，别把网络重连也算进去
                             if s.contains("corrupt") || s.contains("decode_slice_header")
                                 || s.contains("error while decoding") || s.contains("concealing")
@@ -1441,6 +1453,67 @@ final class MPVEngine: ObservableObject {
             _ = self.commandAsync(["set", "pause", "no"])
         }
         Diag.shared.add("硬解被这台源的坏 GOP 撞崩了，改软解重载（不整台重开）· \(uiURL)")
+    }
+
+    /// 渲染后端掉线（216）
+    ///
+    /// 真机日志（2026-12-31 13:12 东森综合台）抓到的原样：
+    /// ```
+    /// h264: hardware accelerator failed to decode picture
+    /// vo/gpu-next/libplacebo: vkQueueSubmit2: VK_ERROR_DEVICE_LOST
+    /// vo/gpu-next/libplacebo: Failed acquiring swapchain image: VK_ERROR_DEVICE_LOST
+    /// vo/gpu-next: Failed presenting frame!
+    /// ```
+    /// 这是整条产品线里最像「卡死」的一种故障：**内核还在解、声音还在走、画面永久定住**，
+    /// 而且它不挑源、不挑区 —— MoltenVK 这个实例一旦掉了，后面每一帧都提交失败。
+    /// 换源、重连、加大缓冲都治不了，唯一有效的动作是**把播放内核整个重建**。
+    /// 以前这一条完全没接：日志里刷满 `Failed presenting frame` 也没人管，用户只能杀进程重开。
+    private var voLostAt = Date.distantPast
+    private var voRestarts = 0
+    private var restartingVO = false
+
+    private func noteVOLost() {
+        guard mpv != nil, !restartingVO else { return }
+        // 设备一掉，日志会一秒刷几十条失败；重建过 8 秒内不再重复触发
+        guard Date().timeIntervalSince(voLostAt) > 8 else { return }
+        voLostAt = Date()
+        voRestarts += 1
+        // 连续重建三次还是掉：这台机器的 GPU 就是被这条流（编码/分辨率）打崩的，
+        // 再怎么重建也撑不住 —— 交给外层换下一条源，别让用户在原地反复黑屏。
+        if voRestarts > 3 {
+            Diag.shared.add("渲染后端连续掉线 \(voRestarts) 次 → 换下一条源 · \(uiURL)")
+            badQuality = true
+            return
+        }
+        Diag.shared.add("渲染后端掉线（VK_ERROR_DEVICE_LOST）· 画面定住但声音还在走 → 重建播放内核（第 \(voRestarts) 次）")
+        recoverRenderer()
+    }
+
+    /// 把 mpv 实例整个重建，然后用同一个地址接着播
+    private func recoverRenderer() {
+        guard !restartingVO, let old = mpv else { return }
+        restartingVO = true
+        let keepURL = uiURL
+        let keepID = channelID
+        // 先把引用摘掉：poll() 下一拍就 guard 不过，不会有新命令进内核
+        mpv = nil
+        tick?.invalidate()
+        frameReady = false
+        hadPicture = false
+        ready = false
+        core.async { [weak self] in
+            // 销毁放后台队列：设备丢失时这一步可能卡住几秒，绝不能占着主线程
+            mpv_terminate_destroy(old)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.mpv = nil
+                self.starting = false
+                self.pendingURL = keepURL.isEmpty ? nil : keepURL
+                self.channelID = keepID
+                self.restartingVO = false
+                self.beginSetup()
+            }
+        }
     }
 
     /// 清单过期 / 跳片 / 音频时间戳被重置时调这里。
