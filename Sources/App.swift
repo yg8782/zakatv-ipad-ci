@@ -1064,20 +1064,10 @@ struct PosterCover: View {
         return nil
     }
 
-    /// **216：`ag_` 那批海报底下 22% 是发行方直接烧进图里的黑色标题带。**
+    /// **216：`ag_` 那批竖版海报底部「发行方烧进去的标题带」已经在打包前物理裁掉了**
+    /// （Resources/covers_a/ag_*.jpg 从 620×1060 裁成 620×840，黑底白字那一带整个去掉）。
+    /// 所以这里不用再在显示层裁一次 —— 再裁就是把照片本身切掉一截。
     ///
-    /// 用户截图里那句「这封面怎么这样 文字像被叠加上去的」，就是它：
-    /// 图本身底部印着粗白字的「演员名 + 片名 + 厂牌·日期」，卡片下面我们又写了片名，
-    /// 于是一张封面上下两层字，看着像谁把字幕贴了上去；文字带本身还被卡片边缘切掉半行。
-    /// 这批是 620×1060 的竖版写真，实测照片只到 78~80%，再往下全是黑底白字。
-    /// 所以：**认出来就只显示上面 78%**，标题带整个裁掉，片名交给卡片自己写的那行。
-    private var hasTitleBand: Bool {
-        // 只认这本图床/内置文件名里的 `ag_` 前缀（/cv/ag_xxx.jpg、bundle:ag_xxx.jpg），
-        // 不用裸 contains("ag_")—— 免得哪天某个片名里带 ag_ 就被连带裁掉一截。
-        let s = (raw ?? "") + "|" + (remote ?? "")
-        return s.contains("/ag_") || s.contains(":ag_") || s.hasPrefix("ag_")
-    }
-
     /// 卡片比例：**以封面图自己的真实宽高为准**（1.10.89 / 140）
     ///
     /// 之前是「清单给了 poster 字段就听它，没给就按分区猜：非 missav 一律竖版」。
@@ -1086,15 +1076,12 @@ struct PosterCover: View {
     /// 用户截图里 Melissa Stratton 那个区「张张都显示成这样」就是这么来的。
     /// 现在：图一进内存就量它自己的宽高，横图用横框、竖图用竖框，不再猜、也不用等清单补字段。
     private var ratio: CGFloat {
-        // 带标题带的：高度按留下的 78% 算，比例自然变宽（620×1060 → 620×827 ≈ 0.75）
-        let keep: CGFloat = hasTitleBand ? 0.78 : 1.0
         if let img = healed, img.size.height > 0 {
-            return clampRatio(img.size.width / (img.size.height * keep))
+            return clampRatio(img.size.width / img.size.height)
         }
         if let img = local, img.size.height > 0 {
-            return clampRatio(img.size.width / (img.size.height * keep))
+            return clampRatio(img.size.width / img.size.height)
         }
-        if hasTitleBand { return 0.75 }
         return portrait ? 0.75 : 1.62
     }
 
@@ -1125,16 +1112,20 @@ struct PosterCover: View {
     @ViewBuilder
     private var content: some View {
         if let img = healed {
-            fitted(Image(uiImage: img), natural: img.size.height / max(img.size.width, 1))
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
         } else if let img = local {
-            fitted(Image(uiImage: img), natural: img.size.height / max(img.size.width, 1))
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
         } else if let u = (mirrorURL ?? posterURL) {
             AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                 switch phase {
                 case .success(let img):
                     // 远程图这里拿到的是 SwiftUI.Image（不是 UIImage），量不到像素尺寸，
                     // 所以就按 `portrait` 那个保守比例显示；能精确量的是内置图那条路（见 ratio）。
-                    fitted(img, natural: hasTitleBand ? 1060.0 / 620.0 : nil)
+                    img.resizable().aspectRatio(contentMode: .fill)
                 case .failure:
                     if mirrorURL == nil, let alt = CoverMirror.alt(u) {
                         Color.clear.onAppear { mirrorURL = alt }
@@ -1157,24 +1148,6 @@ struct PosterCover: View {
         }
     }
 
-    /// 把一张图铺进卡片：**带标题带的那批只取上面 78%，从顶上对齐**（不是居中裁）。
-    ///
-    /// 用「先按图片自己的高宽比撑到超出卡片，再从顶部对齐、把多出来的底部裁掉」这一招，
-    /// 不动图片本身、也不拉伸 —— 远程图和内置图走同一套。
-    /// `natural` = 高 / 宽；给 nil 表示这张图不带标题带，按原来的等比填满即可。
-    @ViewBuilder
-    private func fitted(_ img: Image, natural: CGFloat?) -> some View {
-        if hasTitleBand {
-            GeometryReader { g in
-                img.resizable()
-                    .frame(width: g.size.width, height: g.size.width * (natural ?? 1060.0 / 620.0))
-                    .frame(width: g.size.width, height: g.size.height, alignment: .top)
-                    .clipped()
-            }
-        } else {
-            img.resizable().aspectRatio(contentMode: .fill)
-        }
-    }
 }
 
 
