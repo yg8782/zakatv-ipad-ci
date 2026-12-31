@@ -176,7 +176,14 @@ final class LocalVault: ObservableObject {
 
     private enum Absorb { case added, duplicate, failed(String) }
 
-    private func absorb(_ url: URL) async -> Absorb {
+    private func absorb(_ url rawURL: URL) async -> Absorb {
+        // **复制模式（`asCopy: true`）的副本要搬走（1.10.129 / 181）。**
+        //
+        // 系统选择器在 asCopy 模式下给我们的是一份放在 App `tmp/` 里的副本。
+        // tmp 由系统随时清理（内存紧张、重启、几天后），直接登记这个路径的结果就是
+        // 「今天导进来能播，明天点开是空的」。搬进 Documents 才留得住，
+        // 而且放在 Documents/Videos 下，用户在「文件」App → 我的 iPad → ZakaTV 里还能自己管理。
+        let url = adoptCopy(rawURL)
         let ext = url.pathExtension.lowercased()
         guard Self.exts.contains(ext) else { return .failed("不是视频格式") }
         let inBox = isInsideDocuments(url)
@@ -210,6 +217,36 @@ final class LocalVault: ObservableObject {
         if let img { e.thumb = saveThumb(img, id: e.id) }
         entries.append(e)
         return .added
+    }
+
+    /// 复制模式交来的临时副本 → 搬进 Documents/Videos（见 `absorb` 开头那段）。
+    /// 搬不动就原样返回：能播一次也比直接拒了好。
+    private func adoptCopy(_ url: URL) -> URL {
+        // 已经在 Documents 里的（用户自己拷进「文件」App 的那种）不用搬
+        if isInsideDocuments(url) { return url }
+        // 只搬系统临时目录里的副本；别的外部路径（iCloud / 网盘原地打开）留给书签那条路
+        guard url.path.contains("/tmp/") else { return url }
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return url }
+        let dir = docs.appendingPathComponent("Videos", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var dst = dir.appendingPathComponent(url.lastPathComponent)
+        // 重名不覆盖：加 (2)、(3)…
+        let base = url.deletingPathExtension().lastPathComponent
+        let ext = url.pathExtension
+        var i = 2
+        while fm.fileExists(atPath: dst.path) {
+            let name = ext.isEmpty ? "\(base) (\(i))" : "\(base) (\(i)).\(ext)"
+            dst = dir.appendingPathComponent(name)
+            i += 1
+        }
+        do {
+            try fm.moveItem(at: url, to: dst)
+            Diag.shared.add("本地影片 · 副本已存进 App 目录 · \(dst.lastPathComponent)")
+            return dst
+        } catch {
+            Diag.shared.add("本地影片 · 副本没能搬进 App 目录（\(error.localizedDescription)）· 先按临时路径收")
+            return url
+        }
     }
 
     private func tips(ok: Int, failed: [String]) {

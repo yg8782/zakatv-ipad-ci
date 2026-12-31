@@ -156,6 +156,21 @@ final class Fast {
     func isBad(_ url: String) -> Bool {
         // 网关动态入口永远不算死：它每次 302 到当前有效 key，上一次没接上不代表这台没了
         if Net.isDynamic(url) { return false }
+        // **115 云盘永远不算死（1.10.129 / 181）**
+        //
+        // 真机 00:00 这份日志抓到的死循环：
+        // ```
+        // 23:38  115 4K 那部「源一直回空数据」→ 断流 → markBad
+        // 00:01  新启动 · 源记忆：不通 2 条
+        // 00:01  115 云盘片源待播 · bdu379b2 · 1 条候选
+        // 00:01  清单里真没有源（这台本来就没配），不空转   ← 明明有源
+        // ```
+        // 115 的地址是**带 Cookie 现取**的（`C115.playURLs` 每次问 files/video），
+        // 它这会儿不通的原因九成是转码没完 / 一次网络抖动 / 115 侧限频，
+        // 跟「这条源永久死了」不是一回事。把它写进 25 分钟黑名单，
+        // 用户看到的就是「点开直接说这台没配源」，而且越点越黑（每次失败再加 25 分钟）。
+        // 和探活那条 115 豁免是同一个理由：这条链路该验的是「带 Cookie 能不能取到档位」。
+        if C115.isCloudHost(url) { return false }
         prune()
         return bad[url] != nil
     }
@@ -199,6 +214,9 @@ final class Fast {
 
     func markBad(_ channelId: String, _ url: String, kind: String = "dead") {        // 同上：动态入口不进黑名单，否则整台被封（成人区每台只有一个入口）
         if Net.isDynamic(url) { return }
+        // 115 云盘不记死：地址每次现取（转码中/限频/抖一下都算「这会儿不给」，
+        // 不是「这条源没了」）。见 isBad 里那段真机日志。
+        if C115.isCloudHost(url) { return }
         prune()
         bad[url] = Bad(at: Date().timeIntervalSince1970, ch: channelId, kind: kind)
         if ok[channelId]?.url == url { ok[channelId] = nil }

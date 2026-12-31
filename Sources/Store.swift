@@ -1633,6 +1633,10 @@ final class LiveStore: ObservableObject {
             if let gw = ch.gw {
                 status = "这轮没解析到地址（网络没通）· 再点一次试试"
                 Diag.shared.add("\(ch.name)：解析两次都没取到地址（\(gw)）· 不是清单里没源，是这轮网络没通")
+            } else if ch.sources.contains(where: { ($0.url ?? "").hasPrefix("c115:") }) {
+                // 115 台这么说才对：它的地址是带 Cookie 现取的，这一下没给 ≠ 这台没配源
+                status = "云盘这会儿没给地址 · 再点一次"
+                Diag.shared.add("\(ch.name)：115 云盘这轮没取到地址（不是清单里没源）· 再点一次")
             } else {
                 status = "这台暂无可用源 · 换一个台"
                 Diag.shared.add("\(ch.name)：清单里真没有源（这台本来就没配），不空转")
@@ -3141,8 +3145,15 @@ final class LiveStore: ObservableObject {
 
         // 全被黑名单过滤光了（同一台反复失败）→ 忽略黑名单重铺一遍，绝不返回空
         if out.isEmpty {
+            // **115 云盘必须先铺现取回来的地址（1.10.129 / 181）。**
+            // 原来这里直接 `push(raw)`，而 raw 是 `c115:<pickcode>` 这种**不是媒体地址**的字符串，
+            // 一进去就被 `u.hasPrefix("http")` 那道 guard 丢掉 —— 于是 115 台在
+            // 「候选被黑名单过滤光」这一刻必然返回空，界面上就是
+            // 「清单里真没有源（这台本来就没配），不空转」，可它明明有源。
+            for c in cloudList { await push(c, force: true) }
             for src in ch.sources {
-                if let raw = src.url { await push(raw, force: true) }
+                guard let raw = src.url, !raw.hasPrefix("c115:") else { continue }
+                await push(raw, force: true)
             }
             if let gw = ch.gw, !GwResolver.isYouTube(gw), let line = GwResolver.shared.longLine(gw) {
                 await push(line, force: true)

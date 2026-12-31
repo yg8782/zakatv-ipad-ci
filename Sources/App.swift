@@ -55,6 +55,15 @@ struct ZakaTVApp: App {
         WindowGroup {
             RootView()
                 .preferredColorScheme(.dark)
+                // **从外面打开影片（1.10.129 / 181）。**
+                // 这是本地导入的第二条路，不依赖文件选择器：
+                // 在「文件」App 里长按一部片 → 共享 → ZakaTV，直接收进本地影片区。
+                // 选择器那条哪天再被系统拦，用户也还有这一条能走。
+                .onOpenURL { url in
+                    guard url.isFileURL else { return }
+                    Diag.shared.add("本地影片 · 从外部打开 · \(url.lastPathComponent)")
+                    Task { await LocalVault.shared.add(urls: [url]) }
+                }
         }
     }
 }
