@@ -844,8 +844,11 @@ struct PosterWall: View {
     @ObservedObject private var vault = LocalVault.shared
     /// 下载专区里点了垃圾桶：先问一句再删（删掉的是本机文件，删了要重下）
     @State private var pendingDelete: ChannelDTO? = nil
-    /// 本地影片：从「文件」选片子
-    @State private var showImporter = false
+    /// 本地影片：从「文件」选片子。
+    /// 178 起不再用 SwiftUI 的 `.fileImporter`（174~177 真机上是「选完点打开没反应」），
+    /// 改成 `FileImport` 直接 present 系统选择器，回调走 delegate，全程写日志。
+    /// 这个 flag 只用来给按钮做防连点，不再驱动任何 importer。
+    @State private var importerBusy = false
 
     private var cols: [GridItem] {
         // **1.10.125 / 176：默认一行一部（用户原话「一个片对应一张官方原图是一行」）。**
@@ -914,16 +917,6 @@ struct PosterWall: View {
             }
         }
         .padding(.bottom, 20)
-        .fileImporter(isPresented: $showImporter,
-                      allowedContentTypes: [.movie, .mpeg4Movie, .quickTimeMovie, .video],
-                      allowsMultipleSelection: true) { result in
-            switch result {
-            case .success(let urls):
-                Task { @MainActor in await LocalVault.shared.add(urls: urls) }
-            case .failure(let e):
-                Diag.shared.add("本地影片 · 选择文件失败 · \(e.localizedDescription)")
-            }
-        }
         .onAppear {
             // 进本地区顺手看一眼「文件」里有没有新放进去的片子（174）
             if store.groupId == LocalVault.groupId {
@@ -964,7 +957,13 @@ struct PosterWall: View {
     private var localBar: some View {
         HStack(spacing: 10) {
             Button {
-                showImporter = true
+                guard !importerBusy else { return }
+                importerBusy = true
+                FileImport.present { urls in
+                    importerBusy = false
+                    guard !urls.isEmpty else { return }
+                    Task { @MainActor in await LocalVault.shared.add(urls: urls) }
+                }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "plus.circle.fill").font(.system(size: 15))
