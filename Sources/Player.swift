@@ -65,14 +65,17 @@ final class MPVHostView: UIView {
         // 现在渲染分辨率跟视图尺寸绑死：多大视图就画多大，改尺寸时同步换交换链。
         let scale = UIScreen.main.nativeScale
         metal.contentsScale = scale
-        // 「铺满」时这一层等比放大到比屏幕还大（多出来的边靠裁切），
-        // 渲染分辨率不能跟着涨到上亿像素，按屏幕像素封顶、长宽同比例缩，画面比例不变。
-        let screen = UIScreen.main.bounds.size
-        var k = scale
-        if screen.width > 1, screen.height > 1 {
-            k = min(k, screen.width * scale / size.width, screen.height * scale / size.height)
-        }
-        let want = CGSize(width: max(2, size.width * k), height: max(2, size.height * k))
+        // **170：这里以前有一道「按屏幕像素封顶」的削减 —— 那正是「画面只画进左下角、
+        // 右边和上边一片黑」的根。**
+        //
+        // 铺满那一档当年是「把这一层放大到比屏幕还大再裁」，怕交换链太大才封顶；
+        // 封顶之后 drawableSize 比 layer 的实际像素尺寸**小**，贴到 layer 上时
+        // 只会按它自己的大小占住一角（不是拉伸填满），于是不管点哪一档、
+        // 屏幕上都是一块小画面 + 大片黑。
+        // 现在画面层永远等于播放区（见 App.stage），层本来就不比屏幕大，封顶没有任何必要，
+        // 直接让「缓冲区 = 视图 × 缩放」一像素不差。
+        let want = CGSize(width: max(2, size.width * scale),
+                          height: max(2, size.height * scale))
         let now = metal.drawableSize
         if abs(now.width - want.width) > 0.5 || abs(now.height - want.height) > 0.5 {
             metal.drawableSize = want
@@ -469,15 +472,11 @@ final class MPVEngine: ObservableObject {
         // （这一段是纯 UIKit 属性，留在主线程没问题）
         if l.bounds.width >= 2, l.bounds.height >= 2 {
             let s = l.contentsScale > 0 ? l.contentsScale : UIScreen.main.nativeScale
-            // 「铺满」时这一层会比屏幕大（等比放大、四周溢出被裁掉），
-            // 渲染分辨率不能跟着一起涨到几千万像素（Metal 交换链受不了），
-            // 这里按屏幕像素数封顶：长宽同比例缩，画面比例不变，只是后端渲染得小一点。
-            let screen = UIScreen.main.bounds.size
-            var k = s
-            if screen.width > 0, screen.height > 0 {
-                k = min(k, screen.width * s / l.bounds.width, screen.height * s / l.bounds.height)
-            }
-            let want = CGSize(width: max(2, l.bounds.width * k), height: max(2, l.bounds.height * k))
+            // 170：不再按屏幕像素封顶 —— 封顶会让交换链比 layer 的实际像素小，
+            // 贴上去只占一角，整个屏幕就变成"一小块画面 + 大片黑"。
+            // 现在画面层永远等于播放区，缓冲区直接跟着视图尺寸走。
+            let want = CGSize(width: max(2, l.bounds.width * s),
+                              height: max(2, l.bounds.height * s))
             if abs(l.drawableSize.width - want.width) > 0.5
                 || abs(l.drawableSize.height - want.height) > 0.5 {
                 l.drawableSize = want
