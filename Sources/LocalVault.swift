@@ -176,7 +176,7 @@ final class LocalVault: ObservableObject {
 
     private enum Absorb { case added, duplicate, failed(String) }
 
-    private func absorb(_ url rawURL: URL) async -> Absorb {
+    private func absorb(_ rawURL: URL) async -> Absorb {
         // **复制模式（`asCopy: true`）的副本要搬走（1.10.129 / 181）。**
         //
         // 系统选择器在 asCopy 模式下给我们的是一份放在 App `tmp/` 里的副本。

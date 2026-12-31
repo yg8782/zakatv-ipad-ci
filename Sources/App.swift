@@ -62,7 +62,7 @@ struct ZakaTVApp: App {
                 .onOpenURL { url in
                     guard url.isFileURL else { return }
                     Diag.shared.add("本地影片 · 从外部打开 · \(url.lastPathComponent)")
-                    Task { await LocalVault.shared.add(urls: [url]) }
+                    Task { @MainActor in await LocalVault.shared.add(urls: [url]) }
                 }
         }
     }
