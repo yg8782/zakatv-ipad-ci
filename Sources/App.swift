@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import UIKit
 import ImageIO
+import UniformTypeIdentifiers
 
 @main
 struct ZakaTVApp: App {
@@ -263,7 +264,8 @@ struct Sidebar: View {
                             .font(.system(size: 15, weight: store.groupId == g.id ? .bold : .regular))
                             .lineLimit(1)
                     }
-                    Text(g.id.hasPrefix("vmg_") ? "\(g.channels.count) 部" : "\(g.channels.count) 台")
+                    Text(g.id.hasPrefix("vmg_") || g.id == LocalVault.groupId
+                         ? "\(g.channels.count) 部" : "\(g.channels.count) 台")
                         .font(.system(size: 10.5))
                         .foregroundColor(.gray)
                 }
@@ -511,6 +513,7 @@ struct Sidebar: View {
     }
 
     private func icon(_ id: String) -> String {
+        if id == LocalVault.groupId { return "📁" }
         switch id {
         case "taiwan": return "🇨🇳"
         case "liaoning": return "📺"
@@ -556,20 +559,32 @@ struct ChannelList: View {
             }
         }
         .background(Color(red: 0.10, green: 0.10, blue: 0.12))
-        .alert("删掉这部已下载的片？", isPresented: Binding(
-            get: { pendingDeleteRow != nil },
-            set: { if !$0 { pendingDeleteRow = nil } }
-        )) {
-            Button("删除", role: .destructive) {
+        .alert(pendingDeleteRow.map { $0.id.hasPrefix(LocalVault.idPrefix) } == true
+               ? "从列表里移除这部？" : "删掉这部已下载的片？",
+               isPresented: Binding(
+                get: { pendingDeleteRow != nil },
+                set: { if !$0 { pendingDeleteRow = nil } }
+               )) {
+            Button(pendingDeleteRow.map { $0.id.hasPrefix(LocalVault.idPrefix) } == true
+                   ? "移除" : "删除", role: .destructive) {
                 if let c = pendingDeleteRow {
-                    Offline.shared.remove(c.id)
-                    Diag.shared.add("下载专区的手动删除 · \(c.name)")
+                    if c.id.hasPrefix(LocalVault.idPrefix) {
+                        LocalVault.shared.remove(c.id)
+                        Diag.shared.add("本地影片 · 从列表移除 · \(c.name)")
+                    } else {
+                        Offline.shared.remove(c.id)
+                        Diag.shared.add("下载专区的手动删除 · \(c.name)")
+                    }
                 }
                 pendingDeleteRow = nil
             }
             Button("取消", role: .cancel) { pendingDeleteRow = nil }
         } message: {
-            Text("只删本机这份文件（\(pendingDeleteRow.map { Offline.shared.sizeText($0.id) } ?? "")），清单和收藏都不动；想再看要重新下。")
+            if pendingDeleteRow.map({ $0.id.hasPrefix(LocalVault.idPrefix) }) == true {
+                Text("只从这里的列表移除，视频文件本身不删；想再看重新导入一次。")
+            } else {
+                Text("只删本机这份文件（\(pendingDeleteRow.map { Offline.shared.sizeText($0.id) } ?? "")），清单和收藏都不动；想再看要重新下。")
+            }
         }
     }
 
@@ -598,6 +613,9 @@ struct ChannelList: View {
 
     /// 空列表时的说明（170：三个常驻专区各说各的）
     private var emptyText: String {
+        if store.groupId == LocalVault.groupId {
+            return "这里还没有本机影片\n点上面「从「文件」导入影片」，或在「文件」App 里把 mp4 放进 我的 iPad → ZakaTV"
+        }
         switch store.groupId {
         case "__fav": return "还没有收藏。点封面右上角的星标就收进这里"
         case "__hist": return "还没有观看记录。看过一部之后就会出现在这里"
@@ -623,7 +641,7 @@ struct ChannelList: View {
                             onTap: { store.play(ch) },
                             onFav: { store.toggleFav(ch) },
                             // 下载专区里才给删除（173）：别的区不给，免得手滑删掉已下好的片
-                            onDelete: store.groupId == "__off" ? { pendingDeleteRow = ch } : nil
+                            onDelete: (store.groupId == "__off" || store.groupId == LocalVault.groupId) ? { pendingDeleteRow = ch } : nil
                         )
                         // **滚到哪预热哪（1.10.48）**：以前只预热进区时的前 5 部，
                         // 用户滚到第 20 部再点开，照样要等元数据 5~30 秒。
@@ -800,8 +818,12 @@ struct PosterWall: View {
     @ObservedObject var store: LiveStore
     /// 离线下载账本（1.10.101 / 152）：卡片上的 ⬇ 按钮看它的状态
     @ObservedObject private var offline = Offline.shared
+    /// 本机影片库（1.10.123 / 174）
+    @ObservedObject private var vault = LocalVault.shared
     /// 下载专区里点了垃圾桶：先问一句再删（删掉的是本机文件，删了要重下）
     @State private var pendingDelete: ChannelDTO? = nil
+    /// 本地影片：从「文件」选片子
+    @State private var showImporter = false
 
     private var cols: [GridItem] {
         // **216：一行一部 → 中等尺寸两列（用户要的「尺寸中等」）。**
@@ -815,6 +837,8 @@ struct PosterWall: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // 本地影片区顶部那条导入栏（1.10.123 / 174）
+            if store.groupId == LocalVault.groupId { localBar }
             LazyVGrid(columns: cols, alignment: .leading, spacing: 14) {
                 ForEach(store.visibleChannels) { ch in
                     PosterCard(
@@ -832,7 +856,7 @@ struct PosterWall: View {
                         onOffline: { offline.toggle(ch) },
                         // **下载专区里才有删除（2026-12-31 用户要的）**：
                         // 原来只能靠列表左滑删，iPad 上没人发现，片子删不掉、空间一直占着。
-                        onDelete: store.groupId == "__off" ? { pendingDelete = ch } : nil
+                        onDelete: (store.groupId == "__off" || store.groupId == LocalVault.groupId) ? { pendingDelete = ch } : nil
                     )
                     // 滚到哪预热哪：封面一露出来就把这部排进预热队列
                     .onAppear { store.sawRow(ch) }
@@ -841,34 +865,108 @@ struct PosterWall: View {
             .padding(.horizontal, 10)
 
             if store.visibleChannels.isEmpty {
-                Text(store.groupId == "__fav"
-                     ? "还没有收藏的片"
-                     : (store.hiddenEmptyCount > 0
-                        ? "这个区暂时没有可播的片（\(store.hiddenEmptyCount) 部暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看片名"
-                        : "这个分组是空的"))
-                    .multilineTextAlignment(.center)
-                    .font(.system(size: 12))
-                    .foregroundColor(.gray)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 30)
+                if store.groupId == LocalVault.groupId {
+                    Text("这里还没有本机影片\n\n点上面「从「文件」导入影片」，选中你在 115 客户端下好的那个原档 mp4。\n也可以把文件放进「文件」App → 我的 iPad → ZakaTV，回到这里自动出现。\n\n播放走文件本身，不转码、不联网。")
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 13))
+                        .foregroundColor(.gray)
+                        .lineSpacing(4)
+                        .padding(.horizontal, 30)
+                        .padding(.top, 36)
+                } else {
+                    Text(store.groupId == "__fav"
+                         ? "还没有收藏的片"
+                         : (store.hiddenEmptyCount > 0
+                            ? "这个区暂时没有可播的片（\(store.hiddenEmptyCount) 部暂无源已隐藏）\n设置里可以打开「显示暂无源的台」看片名"
+                            : "这个分组是空的"))
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 12))
+                        .foregroundColor(.gray)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 30)
+                }
             }
         }
         .padding(.bottom, 20)
-        .alert("删掉这部已下载的片？", isPresented: Binding(
-            get: { pendingDelete != nil },
-            set: { if !$0 { pendingDelete = nil } }
-        )) {
-            Button("删除", role: .destructive) {
+        .fileImporter(isPresented: $showImporter,
+                      allowedContentTypes: [.movie, .mpeg4Movie, .quickTimeMovie, .video],
+                      allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                Task { @MainActor in await LocalVault.shared.add(urls: urls) }
+            case .failure(let e):
+                Diag.shared.add("本地影片 · 选择文件失败 · \(e.localizedDescription)")
+            }
+        }
+        .onAppear {
+            // 进本地区顺手看一眼「文件」里有没有新放进去的片子（174）
+            if store.groupId == LocalVault.groupId {
+                Task { @MainActor in await LocalVault.shared.rescanDocuments() }
+            }
+        }
+        .alert(pendingDelete.map { $0.id.hasPrefix(LocalVault.idPrefix) }
+               == true ? "从列表里移除这部？" : "删掉这部已下载的片？",
+               isPresented: Binding(
+                get: { pendingDelete != nil },
+                set: { if !$0 { pendingDelete = nil } }
+               )) {
+            Button(pendingDelete.map { $0.id.hasPrefix(LocalVault.idPrefix) } == true
+                   ? "移除" : "删除", role: .destructive) {
                 if let c = pendingDelete {
-                    offline.remove(c.id)
-                    Diag.shared.add("下载专区的手动删除 · \(c.name)")
+                    if c.id.hasPrefix(LocalVault.idPrefix) {
+                        // 只是从 App 的列表里拿掉，**用户自己的文件一个字节都不动**
+                        LocalVault.shared.remove(c.id)
+                        Diag.shared.add("本地影片 · 从列表移除 · \(c.name)")
+                    } else {
+                        offline.remove(c.id)
+                        Diag.shared.add("下载专区的手动删除 · \(c.name)")
+                    }
                 }
                 pendingDelete = nil
             }
             Button("取消", role: .cancel) { pendingDelete = nil }
         } message: {
-            Text("只删本机这份文件（\(pendingDelete.map { offline.sizeText($0.id) } ?? "")），清单和收藏都不动；想再看要重新下。")
+            if pendingDelete.map({ $0.id.hasPrefix(LocalVault.idPrefix) }) == true {
+                Text("只从这里的列表移除，你「文件」里那个视频本身不会删；想再看就重新导入一次。")
+            } else {
+                Text("只删本机这份文件（\(pendingDelete.map { offline.sizeText($0.id) } ?? "")），清单和收藏都不动；想再看要重新下。")
+            }
         }
+    }
+
+    /// 本地影片区顶上那条：导入按钮 + 读取进度（174）
+    private var localBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                showImporter = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill").font(.system(size: 15))
+                    Text("从「文件」导入影片").font(.system(size: 14, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color(red: 0.36, green: 0.78, blue: 0.62))
+                .cornerRadius(9)
+            }
+            .buttonStyle(.plain)
+
+            if vault.importing {
+                ProgressView().scaleEffect(0.7)
+                Text(vault.tip.isEmpty ? "正在读取…" : vault.tip)
+                    .font(.system(size: 12)).foregroundColor(.gray).lineLimit(1)
+            } else if !vault.tip.isEmpty {
+                Text(vault.tip)
+                    .font(.system(size: 12)).foregroundColor(.gray).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Text("原档直接播 · 不转码")
+                .font(.system(size: 11))
+                .foregroundColor(Color(white: 0.45))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
     }
 }
 
@@ -994,7 +1092,8 @@ struct PosterCard: View {
                     .buttonStyle(.plain)
                     // **删除这颗只在下载专区出现（2026-12-31）**：点一下弹确认，删的是本机文件
                     // 173：正在下载的也给这颗 —— 不然那部自动下载的片下到一半想删也删不了
-                    if let onDelete = onDelete, offline.isDone || offline.isWorking {
+                    if let onDelete = onDelete,
+                       offline.isDone || offline.isWorking || channel.id.hasPrefix(LocalVault.idPrefix) {
                         Button(action: onDelete) {
                             Image(systemName: "trash.fill")
                                 .font(.system(size: 14))
@@ -1117,7 +1216,13 @@ struct PosterCover: View {
     }
 
     static func loadBundled(_ raw: String?) -> UIImage? {
-        guard let raw, raw.hasPrefix("bundle:") else { return nil }
+        guard let raw else { return nil }
+        // 本地影片（1.10.123 / 174）：缩略图是导入时从片子本身抽的一帧，存在沙盒里
+        if raw.hasPrefix(LocalVaultConst.thumbPrefix) {
+            let fn = String(raw.dropFirst(LocalVaultConst.thumbPrefix.count))
+            return LocalVault.thumbImage(fn)
+        }
+        guard raw.hasPrefix("bundle:") else { return nil }
         let fn = String(raw.dropFirst("bundle:".count))
         let ns = fn as NSString
         let base = ns.deletingPathExtension
@@ -1153,7 +1258,8 @@ struct PosterCover: View {
 
     /// 远程兜底地址：`cover` 本身是 URL 就用它；是 `bundle:` 且包里没这张图，用 `remote`。
     private var posterURL: URL? {
-        if let raw, !raw.hasPrefix("bundle:"), let u = URL(string: raw) { return u }
+        if let raw, !raw.hasPrefix("bundle:"), !raw.hasPrefix(LocalVaultConst.thumbPrefix),
+           let u = URL(string: raw) { return u }
         if local == nil, let remote, let u = URL(string: remote) { return u }
         return nil
     }

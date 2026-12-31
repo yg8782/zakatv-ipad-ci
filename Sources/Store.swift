@@ -127,6 +127,8 @@ final class LiveStore: ObservableObject {
         // 用户点了半天「怎么删不了」，真正原因就在这一行。
         // 下载专区里全是已存到本机的点播片，每一部都有封面，本来就该按封面墙摆。
         if groupId == "__off" { return true }
+        // 本地影片（1.10.123 / 174）：导进来的片子都有缩略图，按封面墙摆最好找
+        if groupId == LocalVault.groupId { return true }
         guard let g = currentGroup else { return false }
         if groupId == "__fav" {
             return g.channels.filter { $0.cover != nil }.count * 10 >= max(g.channels.count, 1) * 8
@@ -149,6 +151,8 @@ final class LiveStore: ObservableObject {
     /// 122 起清单可以直接给每个区下发 poster（landscape / portrait），
     /// 新女优区的官方原图是 499×281 横版，写竖框会裁掉一多半，所以以清单为准。
     var postersArePortrait: Bool {
+        // 本地影片的缩略图是「从片子本身截的一帧」，16:9 横版
+        if groupId == LocalVault.groupId { return false }
         if let p = currentGroup?.poster?.lowercased() {
             if p == "landscape" || p == "wide" || p == "horizontal" { return false }
             if p == "portrait" || p == "tall" || p == "vertical" { return true }
@@ -282,6 +286,15 @@ final class LiveStore: ObservableObject {
             }
         AutoUpdate.revalidateCovers()
 
+        // 本地影片库变了（导入了新的 / 删了一条）→ 这一屏立刻跟着变（174）
+        vaultSub = LocalVault.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.visCache = nil
+                self.listRev &+= 1
+            }
+
         Task { @MainActor in
             AppConfig.refresh()
             _ = await syncPlaylist(force: true)
@@ -402,7 +415,16 @@ final class LiveStore: ObservableObject {
         return v
     }
 
-    var groups: [GroupDTO] { playlist.groups }
+    /// 清单里的分组 + 一个本地区（1.10.123 / 174）。
+    ///
+    /// 本地区不写进清单（清单是线的、所有设备共用），它只在**这台 iPad**上存在：
+    /// 用户在「文件」里选中的 mp4 都摆在这里，点开播的是本机文件本身，不经转码。
+    var groups: [GroupDTO] {
+        var gs = playlist.groups
+        // 放在最前面：用户导进来的片子是他自己的，比任何一个线上分区都优先
+        gs.insert(LocalVault.shared.group, at: 0)
+        return gs
+    }
 
     /// 全量台表（132 加缓存）。
     ///
@@ -508,13 +530,15 @@ final class LiveStore: ObservableObject {
 
     /// 封面判活完成的通知订阅（137）
     private var coverSub: AnyCancellable?
+    /// 本地影片库变了（导入/移除）→ 清可见列表缓存、通知视图重绘（174）
+    private var vaultSub: AnyCancellable?
 
     var visibleChannels: [ChannelDTO] {
         let key = "\(playlist.version)|\(groupId)|\(sectionScope ?? "")|\(favorites.count)"
             + "|\(historyIDs.count)|\(Offline.shared.entries.count)"
             + "|\(Offline.shared.downloadingIDs.joined(separator: ","))"
             + "|\(autoNew[groupId]?.count ?? 0)|\(search)|\(channelSort.rawValue)"
-            + "|\(Prefs.showEmptyChannels)"
+            + "|\(Prefs.showEmptyChannels)|\(LocalVault.shared.rev)"
         if let c = visCache, c.key == key { return c.list }
         let r = computeVisible()
         visCache = (key, r)
@@ -524,12 +548,18 @@ final class LiveStore: ObservableObject {
     private func computeVisible() -> [ChannelDTO] {
         var base: [ChannelDTO]
         if groupId == "__fav" {
-            base = channels.filter { favorites.contains($0.id) }
+            // 本地影片也能收藏（174）：收藏区里它跟线上片子并排
+            base = (channels + LocalVault.shared.channels).filter { favorites.contains($0.id) }
         } else if groupId == "__hist" {
             // 观看历史：按看过的时间倒序，清单里已经没有的条目自动跳过
-            base = historyIDs.compactMap { id in channels.first { $0.id == id } }
+            base = historyIDs.compactMap { id in
+                channels.first { $0.id == id } ?? LocalVault.shared.channels.first { $0.id == id }
+            }
         } else if groupId == "__off" {
             base = downloadedChannels
+        } else if groupId == LocalVault.groupId {
+            // 本机影片（174）：直接就是这一台 iPad 上导进来的那几部
+            base = LocalVault.shared.channels
         } else {
             base = currentGroup?.channels ?? []
             // **本机新片（115 各区，1.10.70 / 121）**：自动扫到 / 按钮扫到的先摆最前。
@@ -1016,6 +1046,32 @@ final class LiveStore: ObservableObject {
         Diag.shared.mark("起播 \(ch.name)")
         noteWatched(ch)
 
+        // **本地影片（1.10.123 / 174）**
+        //
+        // 用户自己的 3.8GB 4K 原档从「文件」导进来的：直接播本机文件，
+        // 不探活、不连源站、不经中继、不算任何线路，也没网照样看。
+        // 这条分支必须走在这儿 —— 下面的磁力/网关/隧道全是为线上片源准备的，
+        // 一条本机路径混进去只会被那些逻辑当成「源不通」。
+        if LocalVault.shared.has(ch.id) {
+            heatTask?.cancel()
+            heatTask = nil
+            stopMagnetWatch()
+            MagnetEngine.shared.stopAll()
+            Tunnel.shared.unlockAllEgress()
+            switching = false
+            gwDropped = false
+            retryRound = 0
+            skipSources = 0
+            current = ch
+            Prefs.lastChannel = ch.id
+            playGen += 1
+            let gen = playGen
+            playTask?.cancel()
+            stopWebPlay()
+            playTask = Task { await runLocalVault(ch, gen) }
+            return
+        }
+
         // 用户点开了，预热立刻收手：把源站的连接配额整条让给这一条。
         // 成人区那两台源站一台挂 7 个台、只给 1~2 路；预热还在后台探同一台的话，
         // 中继去拉清单就会被挤成 502 / 分片被掐，用户看到的就是「点开黑等一轮」。
@@ -1152,6 +1208,45 @@ final class LiveStore: ObservableObject {
         // 本地文件播到头 / 断了：这不是源站的问题，不重连、不换源
         status = "本机播放 · 播放结束"
         Diag.shared.add("\(ch.name)：本地文件播到结尾")
+    }
+
+    /// 播「本地影片」区里导进来的那部（1.10.123 / 174）
+    ///
+    /// 跟 `runLocal`（下载专区）走同一条内核路，区别只在地址来源：
+    /// 这里从 LocalVault 拿 —— 外部文件要拿安全作用域，播放全程不能松手。
+    private func runLocalVault(_ ch: ChannelDTO, _ gen: Int) async {
+        guard let u = LocalVault.shared.playURL(ch.id) else {
+            // 文件被移走 / 删掉 / iCloud 上撤下来了：别装能播
+            status = "这部在本机找不到了"
+            Diag.shared.add("\(ch.name)：本机影片找不到了（文件被移位或删除）→ 需要重新导入")
+            return
+        }
+        defer { LocalVault.shared.endAccess(ch.id) }
+
+        engine.setSubtitle(nil)
+        engine.setChannelID(ch.id)
+        engine.setAutoCode(nil)
+        sourceIndex = 0
+        sourceCount = 1
+        switching = false
+        let sizeText = LocalVault.shared.entry(ch.id).map { LocalVault.size($0.bytes) } ?? ""
+        status = "本机播放 · \(sizeText)"
+        Diag.shared.add("\(ch.name)：本机影片，直接播文件（原档、不经转码、不联网）")
+
+        engine.load(url: u.path)
+        let r = await waitFirstFrame(gen, url: u.path, timeout: 12.0, quickProbe: false)
+        if gen != playGen { return }
+        if !r.got {
+            status = "这个文件打不开（\(engine.failed)）"
+            Diag.shared.add("\(ch.name)：本机文件打不开 · \(engine.failed)")
+            return
+        }
+        playingURL = u.path
+        let st = await monitor(gen)
+        if gen != playGen { return }
+        if st == .alive { return }
+        status = "本机播放 · 播放结束"
+        Diag.shared.add("\(ch.name)：本机影片播到结尾")
     }
 
     /// 进网页内嵌播放：引擎先收声/收画，页面接管

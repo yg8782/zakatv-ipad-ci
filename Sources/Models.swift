@@ -86,6 +86,8 @@ struct ChannelDTO: Codable, Identifiable, Hashable {
     var isVod: Bool {
         if released != nil || added != nil { return true }
         if id.hasPrefix("mav_") { return true }
+        // 本地影片（1.10.123 / 174）：用户自己导进来的片子，按点播片的样式摆
+        if id.hasPrefix("localv_") { return true }
         return sources.contains { s in
             let u = s.url ?? ""
             return u.hasPrefix("c115:") || u.hasPrefix("vmg:")
