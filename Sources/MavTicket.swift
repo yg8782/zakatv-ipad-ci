@@ -677,19 +677,20 @@ final class MavTicketEngine {
     }
 
     func grabSegment(_ url: String, slug: String) async -> String? {
+        let name = URL(string: url)?.lastPathComponent ?? "seg"
         var page: WKWebView? = nil
         if let k = kept, k.slug == slug, Date().timeIntervalSince(k.at) < 15 * 60 { page = k.web }
         if page == nil { page = web }
         guard let w = page,
               let u = url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-            Diag.shared.addThrottled("MissAV 页面代取分片 · 手上没有可用页面（票太老或页面被回收）· \(url.lastPathComponent)",
+            Diag.shared.addThrottled("MissAV 页面代取分片 · 手上没有可用页面（票太老或页面被回收）· \(name)",
                                      key: "mav.seg.nopage", seconds: 30)
             return nil
         }
         let js = Self.segJS + "('\(u)');"
         guard let raw = await eval(js, in: w), !raw.isEmpty else {
-            Diag.shared.addThrottled("MissAV 页面代取分片 · 没拿到字节（这片超过 12MB / 页面已经离线）· \(url.lastPathComponent)",
-                                     key: "mav.seg.empty.\(url.lastPathComponent)", seconds: 30)
+            Diag.shared.addThrottled("MissAV 页面代取分片 · 没拿到字节（这片超过 12MB / 页面已经离线）· \(name)",
+                                     key: "mav.seg.empty.\(name)", seconds: 30)
             return nil
         }
         return raw
