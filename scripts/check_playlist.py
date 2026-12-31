@@ -84,5 +84,39 @@ if not any("YouTube" in str(n) for n in names):
 if n < 8 or c < 160:
     die(f"分区/台数不足（{n} 区 / {c} 台）")
 
+# **216：这一组是「补进去的台又没进包」的防呆。**
+# 起因：上一轮明明说欧美成人区从 20 台补到 39 台，实际改的是一份临时清单，
+# daily/sources.json 里一条都没有 —— 用户装上新包，问「新加的台我怎么没看见」。
+# 光看总数（5665）看不出来，必须按区对最低台数。
+min_count = {
+    "adult": 7,        # 台湾成人台（面板只放行这 7 条，其余 403）
+    "adult_eu": 30,    # 欧美成人台：20 原有 + 19 实测能秒开的（216）
+    "cctv": 25,
+    "taiwan": 30,
+}
+by_id = {g["id"]: g for g in groups}
+for gid, need_n in min_count.items():
+    g = by_id.get(gid)
+    if g is None:
+        die(f"缺分区 {gid}")
+    have = len(g.get("channels") or [])
+    if have < need_n:
+        die(f"分区 {gid}（{g.get('name')}）只有 {have} 台，低于底线 {need_n} —— 补的台没真进清单")
+
+# 直播台：每条源必须是能用的绝对地址（漏一个字段就会静默变成「暂无源」被隐藏）
+bad = []
+for gid in ("cctv", "adult", "adult_eu", "taiwan", "taiwan_news", "liaoning", "unicom"):
+    for ch in (by_id.get(gid) or {}).get("channels") or []:
+        urls = [s.get("url") or "" for s in ch.get("sources") or []]
+        if not urls:
+            bad.append(f"{ch.get('name')}（无源）")
+            continue
+        for u in urls:
+            if not (u.startswith("http://") or u.startswith("https://")):
+                bad.append(f"{ch.get('name')}（源不是 http：{u[:30]}）")
+if bad:
+    die("直播台源不合法：" + "、".join(bad[:8]))
+
 print("Swift 解码等价校验通过（每区每台字段齐全）")
+print("分区底线校验通过：" + "、".join(f"{k}≥{v}" for k, v in min_count.items()))
 print("清单完整，放行")

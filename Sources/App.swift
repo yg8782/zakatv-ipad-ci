@@ -29,7 +29,7 @@ struct ZakaTVApp: App {
         // **151 启动要先清旧铺法键**：147 及以前那个全局 `video.fitmode` 会把
         // 「铺满/拉伸」永久带到每一个没单独设过的台（见 Prefs.legacyFramingKeys）。
         let clearedFraming = Prefs.migrateFramingOnce()
-        Diag.shared.add("启动 · \(Diag.shared.versionLine) · MissAV 整条链改由页面身份接管（165）：①取票那个网页真的挂进窗口（2×2 透明）—— 以前没挂窗口，页面一直是 document.hidden，Cloudflare 的挑战跑不完，表现就是「一直验证 / 取票超时」；②分片本机缓存 + 起播先抢 6 片、播放中每片再抢后面 5 片，命中直接给内核，不再每片等一圈；③某台主机原生取片被挡一次，这台之后全部直接走页面身份，不再每片白等 2.5 秒；④页面代取上限 3.5MB → 12MB（1080p 一片 2~4MB，以前一半的片直接超上限被判 502）；⑤取票成功顺手跑一遍「清单→首片」整链自检，日志里一行看清哪层通、哪层断")
+        Diag.shared.add("启动 · \(Diag.shared.versionLine) · 216 直播缓冲 45 秒 / 起播点 3 片 / 缓冲回填等待 1.2 秒（卡顿三处根因）· 封面标题带裁切 + 中等两列 · MissAV 整条链改由页面身份接管（165）：①取票那个网页真的挂进窗口（2×2 透明）—— 以前没挂窗口，页面一直是 document.hidden，Cloudflare 的挑战跑不完，表现就是「一直验证 / 取票超时」；②分片本机缓存 + 起播先抢 6 片、播放中每片再抢后面 5 片，命中直接给内核，不再每片等一圈；③某台主机原生取片被挡一次，这台之后全部直接走页面身份，不再每片白等 2.5 秒；④页面代取上限 3.5MB → 12MB（1080p 一片 2~4MB，以前一半的片直接超上限被判 502）；⑤取票成功顺手跑一遍「清单→首片」整链自检，日志里一行看清哪层通、哪层断")
         MainThreadWatchdog.shared.start()
         let s = AVAudioSession.sharedInstance()
         // 先按播放模式要；个别系统上 moviePlayback + AirPlay 会被拒，
@@ -762,15 +762,13 @@ struct PosterWall: View {
     @ObservedObject private var offline = Offline.shared
 
     private var cols: [GridItem] {
-        // **150：一部片一行（用户要求）。**
-        // 用户原话：「一部片一个封面，我不喜欢你弄的那种两个片就占一行，一般都是一部片占一行；
-        // 女优区也应是这样一个女优海报占一行；LTX 也应该这样。」
+        // **216：一行一部 → 中等尺寸两列（用户要的「尺寸中等」）。**
         //
-        // 136 起这里一直是 `adaptive(minimum: 236, maximum: 340)` —— 频道列让宽到 540 时
-        // 一屏塞两列，每张封面只有 250pt 左右。现在固定单列：卡片宽度 = 频道列宽（540 减边距），
-        // 封面按自己比例出图（横图 1.62 → 约 520×321），一张一行，看片名不用挤。
-        // 点播区（成人A片区 / MissAV / LTX / 各女优区）全部走这里，一起变成一行一张。
-        [GridItem(.flexible(minimum: 200), spacing: 0, alignment: .top)]
+        // 150 那版是一行一张，卡片宽度跟着频道列走（540 左右）：620×1060 的海报
+        // 被撑到 540×923，一屏看不下两张，用户原话「太大也看得不方便」。
+        // 现在自适应成两列，每格 230~300：海报约 260×340、横图约 260×160，
+        // 一屏能看五六张，片名一行两行都读得清。窗口再窄也只掉到一列，不会挤成一条缝。
+        [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 14, alignment: .top)]
     }
 
     var body: some View {
@@ -873,7 +871,7 @@ struct PosterCard: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Button(action: onTap) {
                     PosterCover(raw: channel.cover, remote: channel.coverRemote,
                                 portrait: portrait, active: active, healID: channel.id)
@@ -1066,6 +1064,20 @@ struct PosterCover: View {
         return nil
     }
 
+    /// **216：`ag_` 那批海报底下 22% 是发行方直接烧进图里的黑色标题带。**
+    ///
+    /// 用户截图里那句「这封面怎么这样 文字像被叠加上去的」，就是它：
+    /// 图本身底部印着粗白字的「演员名 + 片名 + 厂牌·日期」，卡片下面我们又写了片名，
+    /// 于是一张封面上下两层字，看着像谁把字幕贴了上去；文字带本身还被卡片边缘切掉半行。
+    /// 这批是 620×1060 的竖版写真，实测照片只到 78~80%，再往下全是黑底白字。
+    /// 所以：**认出来就只显示上面 78%**，标题带整个裁掉，片名交给卡片自己写的那行。
+    private var hasTitleBand: Bool {
+        // 只认这本图床/内置文件名里的 `ag_` 前缀（/cv/ag_xxx.jpg、bundle:ag_xxx.jpg），
+        // 不用裸 contains("ag_")—— 免得哪天某个片名里带 ag_ 就被连带裁掉一截。
+        let s = (raw ?? "") + "|" + (remote ?? "")
+        return s.contains("/ag_") || s.contains(":ag_") || s.hasPrefix("ag_")
+    }
+
     /// 卡片比例：**以封面图自己的真实宽高为准**（1.10.89 / 140）
     ///
     /// 之前是「清单给了 poster 字段就听它，没给就按分区猜：非 missav 一律竖版」。
@@ -1074,12 +1086,15 @@ struct PosterCover: View {
     /// 用户截图里 Melissa Stratton 那个区「张张都显示成这样」就是这么来的。
     /// 现在：图一进内存就量它自己的宽高，横图用横框、竖图用竖框，不再猜、也不用等清单补字段。
     private var ratio: CGFloat {
+        // 带标题带的：高度按留下的 78% 算，比例自然变宽（620×1060 → 620×827 ≈ 0.75）
+        let keep: CGFloat = hasTitleBand ? 0.78 : 1.0
         if let img = healed, img.size.height > 0 {
-            return clampRatio(img.size.width / img.size.height)
+            return clampRatio(img.size.width / (img.size.height * keep))
         }
         if let img = local, img.size.height > 0 {
-            return clampRatio(img.size.width / img.size.height)
+            return clampRatio(img.size.width / (img.size.height * keep))
         }
+        if hasTitleBand { return 0.75 }
         return portrait ? 0.75 : 1.62
     }
 
@@ -1110,20 +1125,16 @@ struct PosterCover: View {
     @ViewBuilder
     private var content: some View {
         if let img = healed {
-            Image(uiImage: img)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+            fitted(Image(uiImage: img), natural: img.size.height / max(img.size.width, 1))
         } else if let img = local {
-            Image(uiImage: img)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+            fitted(Image(uiImage: img), natural: img.size.height / max(img.size.width, 1))
         } else if let u = (mirrorURL ?? posterURL) {
             AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                 switch phase {
                 case .success(let img):
                     // 远程图这里拿到的是 SwiftUI.Image（不是 UIImage），量不到像素尺寸，
                     // 所以就按 `portrait` 那个保守比例显示；能精确量的是内置图那条路（见 ratio）。
-                    img.resizable().aspectRatio(contentMode: .fill)
+                    fitted(img, natural: hasTitleBand ? 1060.0 / 620.0 : nil)
                 case .failure:
                     if mirrorURL == nil, let alt = CoverMirror.alt(u) {
                         Color.clear.onAppear { mirrorURL = alt }
@@ -1143,6 +1154,25 @@ struct PosterCover: View {
                 Text("暂无封面").font(.system(size: 9))
                     .foregroundColor(Color(white: 0.45))
             }
+        }
+    }
+
+    /// 把一张图铺进卡片：**带标题带的那批只取上面 78%，从顶上对齐**（不是居中裁）。
+    ///
+    /// 用「先按图片自己的高宽比撑到超出卡片，再从顶部对齐、把多出来的底部裁掉」这一招，
+    /// 不动图片本身、也不拉伸 —— 远程图和内置图走同一套。
+    /// `natural` = 高 / 宽；给 nil 表示这张图不带标题带，按原来的等比填满即可。
+    @ViewBuilder
+    private func fitted(_ img: Image, natural: CGFloat?) -> some View {
+        if hasTitleBand {
+            GeometryReader { g in
+                img.resizable()
+                    .frame(width: g.size.width, height: g.size.width * (natural ?? 1060.0 / 620.0))
+                    .frame(width: g.size.width, height: g.size.height, alignment: .top)
+                    .clipped()
+            }
+        } else {
+            img.resizable().aspectRatio(contentMode: .fill)
         }
     }
 }

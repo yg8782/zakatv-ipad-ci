@@ -2296,11 +2296,24 @@ final class LiveStore: ObservableObject {
                 // **165：窗口 20 秒 → 12 秒，门槛 3 次/4 秒 → 2 次/2.5 秒。**
                 // 20 秒窗口太钝：一条源每 7 秒停一次，20 秒里才攒够 3 次，
                 // 可观众的体感是「一直在卡」。12 秒里停 2 次就已经很明显了。
+                // **216：门径重写 —— 这一条以前会把「好台」自己判成抖。**
+                //
+                // 215 定的是「12 秒里进缓冲 2 次、或缓冲累计 2.5 秒就换源」。
+                // 对 10 秒一片的央视/台湾成人，播一片就到片边界，进一次缓冲是**正常节拍**，
+                // 12 秒里凑两次太容易了 → 换源 → 重连 3~5 秒 → 新源再被判抖 → 再换，
+                // 用户看到的就是「所有区所有台播一播就卡」，而每次卡的其实是**换源**本身。
+                //
+                // 现在三条一起卡住：
+                // ① 刚起播/刚换源 12 秒内不判（新源还在填缓存，见下面 loadAt）；
+                // ② 门径抬到「12 秒里 3 次」或「累计 4 秒」，正常片边界凑不满；
+                // ③ 内核缓存还有九成满（cache-buffering-state ≥ 90）= 根本没欠载，不算抖。
+                let warm = Date().timeIntervalSince(engine.loadAt) < 12
                 if Date().timeIntervalSince(choppyFrom) >= 12 {
                     let ds = engine.cacheStalls - stallBase
                     let dw = engine.cacheWaitSec - waitBase
-                    if ds >= 2 || dw >= 2.5 {
-                        Diag.shared.add("这条线路在抖：12 秒内停了 \(ds) 次、共 \(String(format: "%.1f", dw)) 秒 → 换下一条")
+                    let starved = engine.bufferPercent < 90
+                    if !warm, starved, ds >= 3 || dw >= 4.0 {
+                        Diag.shared.add("这条线路在抖：12 秒内停了 \(ds) 次、共 \(String(format: "%.1f", dw)) 秒（缓存 \(engine.bufferPercent)%）→ 换下一条")
                         return .choppy
                     }
                     choppyFrom = Date(); stallBase = engine.cacheStalls; waitBase = engine.cacheWaitSec

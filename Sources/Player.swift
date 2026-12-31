@@ -176,7 +176,8 @@ final class MPVEngine: ObservableObject {
     /// 这一部的番号（在线字幕自动加载用；认不出就是 nil，不瞎搜）
     private var autoCode: String?
     /// 上一次 loadfile 的时刻。用来识别「上一条流的收尾事件」——它是异步投递的，到得比 load 还晚
-    private var loadAt = Date.distantPast
+    /// （216：判定层要读它做「刚换源 12 秒内不判抖」，所以 getter 放开到 internal）
+    private(set) var loadAt = Date.distantPast
     private var lastEnd = Date.distantPast
     private var endedSeq = 0
     /// 直播流自己结束（EOF）时的原地续播：Xtream 面板的 `/live/u/p/123.ts` 一次只给一段
@@ -345,23 +346,25 @@ final class MPVEngine: ObservableObject {
         // 看着就是「播十秒卡一下」。现在给 15 秒（两到三片），
         // 并且起播先攒够 2 秒再开声，而不是边下边播。
         mpv_set_option_string(h, "cache", "yes")
-        // 15 → 30 秒（**2026-12-24**）：台湾/欧美那两片区分片 10 秒、2~3MB，
-        // 15 秒只等于一片半，跨境单流一抖就欠载 → `paused-for-cache` → 用户说的
-        // 「播一播卡住、过会儿又自己好」。给到 30 秒（三片）才有抗抖的余量。
-        mpv_set_option_string(h, "cache-secs", "30")
+        // **216：30 → 45 秒。** 用户反复报的「所有区所有台播一播就卡」，
+        // 有一条是纯缓冲算术：央视那批（CCTV-1/12 最明显）**一片 10 秒、4~5MB**，
+        // 30 秒缓存只等于 3 片，扣掉起播滞后（live-edge）手里就剩两片 ——
+        // 片边界那一下下一片还在路上，缓存见底 → `paused-for-cache` → 画面定住。
+        // 45 秒 = 4 片多，播一片、手里还有三片，片边界不再见底。
+        mpv_set_option_string(h, "cache-secs", "45")
         // 缓冲掉下去之后**恢复的门槛**要低，否则攒回 15 秒才继续播 = 一停十几秒。
         // 4 秒：抖完立刻接着走，观感是「顿一下」，不是「卡住半天」。
         mpv_set_option_string(h, "min-cache-secs", "4")
-        mpv_set_option_string(h, "demuxer-max-bytes", "192MiB")
+        mpv_set_option_string(h, "demuxer-max-bytes", "256MiB")
         mpv_set_option_string(h, "demuxer-max-back-bytes", "24MiB")
-        mpv_set_option_string(h, "demuxer-readahead-secs", "30")
+        mpv_set_option_string(h, "demuxer-readahead-secs", "45")
         mpv_set_option_string(h, "demuxer-seekable-cache", "yes")
         mpv_set_option_string(h, "cache-pause-initial", "yes")
-        // 缓冲掉下去时内核会先停一下等数据。**等多久很要命**：以前给 2 秒，
-        // 网络抖一下它就停 2 秒再走 —— 用户体感就是「播着卡顿一下、然后自己好了」，
-        // 而且所有区所有台都一样（这是播放器通用路径，跟源无关）。
-        // 压到 0.5 秒：够它攒回一点缓冲，又不会明显停顿。
-        mpv_set_option_string(h, "cache-pause-wait", "0.3")
+        // 缓冲掉下去时内核会先停一下等数据。**这里 0.3 秒是 215 之前留下的坑**：
+        // 0.3 秒只够内核收回一丁点数据就往下走，走两步又立刻见底 ——
+        // 表现就是「画面一直在小幅一停一顿」，所有区所有台都一样（这是播放器通用路径）。
+        // 1.2 秒：够攒回一两秒、又不至于让用户看出停顿。
+        mpv_set_option_string(h, "cache-pause-wait", "1.2")
 
         // **这条是「播十秒重播同一段」的根治**。
         // ffmpeg 的 hls 解复用默认从「清单倒数第 3 片」起播（live_start_index=-3）。
@@ -372,8 +375,12 @@ final class MPVEngine: ObservableObject {
         // 播完这一片就只能干等源站生成下一片。实测（同一条台湾源、中继挂上去连播 120 秒）：
         //   live-edge=1 → 播放速度 0.973~1.03 倍，贴着 1.0 卡边，抖动一下就积压 → 卡顿
         //   live-edge=2 → 1.03~1.08 倍，稳定有余量
-        // 取 2：手里始终握着「下一片」，不会在片边界空等，也不像 3 那样退回到 15 秒前重播。
-        mpv_set_option_string(h, "hls-live-edge", "2")
+        // **216：2 → 3。** 2 片对 1~5 秒一片的源够用，对**10 秒一片**的央视/台湾成人
+        // 就等于手里只有 10 秒、播到 8 秒时下一片还在路上 —— 每片边界顿一下，
+        // 正是用户说的「CCTV-1 / CCTV-12 播一播就卡，最严重」。
+        // 3 片：10 秒片的源手里握着 20 秒余量，片边界不再卡。
+        // 中继给的窗口是 90 秒（9 片 10 秒片），够它整段预读，不会退到窗口外。
+        mpv_set_option_string(h, "hls-live-edge", "3")
 
         mpv_set_option_string(h, "framedrop", "decoder+vo")
         // 直播流的音频时间戳本来就抖（尤其组播转单播）。video-sync=audio 会不停等音频、追音频，
