@@ -95,6 +95,9 @@ final class MPVEngine: ObservableObject {
     /// 上一次确认下来的好比例（宽/高）。换台/重连时 videoWidth 会归零，
     /// 这个值**故意不清**：画面框照着它摆，就不会在重连那一瞬间跳成 16:9 再跳回来。
     @Published var lastGoodAspect: Double = 0
+    /// 内核报的显示宽高比（`video-params/aspect`，含像素比与旋转）。
+    /// 铺满的放大倍数就按它算——这是"这块画面该显示成多宽"的权威值。
+    @Published var reportedAspect: Double = 0
     /// 比例连续判定用的暂存（见 applyResolution）
     private var pendingW = 0
     private var pendingH = 0
@@ -496,6 +499,10 @@ final class MPVEngine: ObservableObject {
             // 实际解码帧率：直播正常 25/30。残流（8 秒只 10~16 帧）会掉到 2 以下，
             // 画面看着就是冻住的。老内核没这个属性时读 0，上层按「不知道」处理。
             let fps = self.getDouble(h, "estimated-vf-fps")
+            // 内核算出来的**显示宽高比**（SAR / 旋转 / 变形像素都算进去了）。
+            // 铺满的放大倍数完全靠这个数：dwidth/dheight 个别解码路径给的还是码流尺寸，
+            // 带像素比的片（1440×1080 当成 16:9）就差着一截 —— 铺满时差多少就露多少黑。
+            let vAsp = self.getDouble(h, "video-params/aspect")
             // 内核自己报的「当前装载的文件」。`loadfile` 是异步的：下发之后到真正切流之间，
             // time-pos / dwidth 读到的**全是上一条流的**。不核对这一点，
             // 换台瞬间就会拿上一台的分辨率和进度当这一台用 ——
@@ -574,7 +581,7 @@ final class MPVEngine: ObservableObject {
                 }
                 // 尺寸照旧交给 applyResolution —— 它自己被 frameReady 挡着，
                 // 上一条流的尺寸进不来（frameReady 在这一代出画前一直是 false）。
-                self.applyResolution(w, hh)
+                self.applyResolution(w, hh, vAsp)
                 // 这一代真的出画了 → 把铺法重新推一次（新流可能把 keepaspect 覆盖掉，
                 // 覆盖成 no 的画面就是被拉扁的）。
                 if self.frameReady, !self.fitPushed {
@@ -589,7 +596,7 @@ final class MPVEngine: ObservableObject {
     }
 
     /// 把内核报的分辨率贴到 UI 上，顺便判花屏
-    private func applyResolution(_ w: Int, _ hh: Int) {
+    private func applyResolution(_ w: Int, _ hh: Int, _ aspect: Double = 0) {
         // 自动裁边已经彻底摘掉（见 autoCropOnce 的说明）：它对直播流根本判不准，
         // 会把画面顶部整段当黑边裁掉，用户看到的就是「只剩腿和脚、上半身没了」。
         //
@@ -632,6 +639,22 @@ final class MPVEngine: ObservableObject {
             }
         }
 
+        // **166：显示宽高比单独记一份。**
+        // dwidth/dheight 在带像素比的片（1440×1080 = 16:9）上会给出 4:3，
+        // 铺满时按 4:3 放大 → 画面只盖住中间一段，两边各露一条黑。
+        // 内核自己算好的 video-params/aspect 才是"这块画面该显示成多宽"。
+        if aspect > 0.2, aspect < 6 {
+            if abs(reportedAspect - aspect) > 0.005 {
+                reportedAspect = aspect
+                if !loadedChannelID.isEmpty {
+                    Prefs.setAspectFor(loadedChannelID, CGFloat(aspect))
+                }
+                Diag.shared.addThrottled(
+                    String(format: "显示比例 %.3f（含像素比）", aspect),
+                    key: "aspect2", seconds: 4)
+            }
+        }
+
         // 花屏判定：出画面起算 3.5 秒，坏帧 ≥6 条就是这条源的花屏。
         // 阈值定在 6：干净源（HLS/flv）实测 0 条，残源实测 3 秒 15~60 条，隔着一条街。
         if w > 0 {
@@ -670,6 +693,8 @@ final class MPVEngine: ObservableObject {
         pendingW = 0
         pendingH = 0
         pendingCount = 0
+        // 显示比例跟着这一代一起清（它是这条流的属性，不能留给下一条）。
+        reportedAspect = 0
         fitPushed = false
         loadAt = Date()
         endedSeq = 0
@@ -840,11 +865,11 @@ final class MPVEngine: ObservableObject {
                 // 远好过跳片后整段错位。
                 self.setProp("demuxer-lavf-o", "live_start_index=-1,seg_max_retry=3")
             }
-            // 画面「铺满 / 适应」现在由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做，
-            // 内核必须 1:1 等比出画（不留黑边也不拉伸）—— 见 PlayerPane 的 displaySize。
-            // 以前靠 panscan=1 让内核自己裁，在 MoltenVK 这条渲染路径上直接把画面横向拉宽，
-            // 用户看到的就是「铺满之后脸是扁的」。panscan 一律关掉，缩放交给我们。
-            self.setProp("keepaspect", "yes")
+            // 画面「铺满 / 适应」由 SwiftUI 这边按视频宽高比等比放大 + 裁切来做。
+            // **166：这里不能再写死 yes。** 换台时这一句会把上一档推好的设置覆盖掉，
+            // 用户正在铺满看，换一台/自动换源回来就变成「内核等比收紧、右边一条黑」。
+            // 铺满/拉伸时内核要填满外框（外框已经按比例放大过），只有还原比例才等比留黑。
+            self.setProp("keepaspect", self.fitMode == .fit ? "yes" : "no")
             self.setProp("panscan", "0")
             self.setProp("video-unscaled", "no")
             // 上一台如果裁过源自带的黑边，这台必须清掉，否则会拿上一台的裁切框切新台
@@ -1049,9 +1074,18 @@ final class MPVEngine: ObservableObject {
         guard mpv != nil else { return }
         let m = fitMode
         core.async { [weak self] in
-            self?.setProp("keepaspect", m == .stretch ? "no" : "yes")
-            self?.setProp("panscan", "0")
-            self?.setProp("video-unscaled", "no")
+            guard let self else { return }
+            // **166：铺满这一档必须让内核「填满它拿到的那块画布」，不能自己等比留黑。**
+            //
+            // 以前 cover 也设 keepaspect=yes，靠的是外框比例和内核算的比例**完全一致**，
+            // 内核才会正好填满。只要差一点（解码器中途报的中间尺寸、带像素比的片、
+            // 竖版片报错一拍），内核就在自己那块画布里等比居中 —— 用户看到的
+            // 就是「点了铺满，右边还留着一条纯黑」，而且怎么点都消不掉。
+            // 现在 cover 的内框本来就是按视频比例等比放大过的（displaySize），
+            // 内核填满它 = 等比放大 + 裁切，比例对时零变形，比例偏一丝也不会有黑边。
+            self.setProp("keepaspect", m == .fit ? "yes" : "no")
+            self.setProp("panscan", "0")
+            self.setProp("video-unscaled", "no")
         }
     }
 

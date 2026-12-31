@@ -1955,10 +1955,14 @@ final class LiveStore: ObservableObject {
                     return
                 }
                 if st == .choppy {
-                    // 链路在抖：有下一条就换，但每次点开这台只换这一次。
-                    // 全部源都抖时不折腾（换源要重连重等首帧，换来换去体感更差），留着继续播。
+                    // 链路在抖：有下一条就换。
+                    // **165：原来「每次点开只换这一次」，换完还抖就硬扛着播。**
+                    // 实测这就是「播一播就卡」最长的一条尾巴：第一条源抖 → 换第二条 →
+                    // 第二条也抖 → 从此画面在抖和不抖之间来回，程序再也不动了。
+                    // 现在允许把这台的候选都轮一遍（最多 3 次，换源要重连重等首帧，
+                    // 无限轮更难受），轮完还没好的台才留着播。
                     Fast.shared.markBad(ch.id, url, kind: "choppy")
-                    if i + 1 < urls.count, choppySwaps < 1 {
+                    if i + 1 < urls.count, choppySwaps < 3 {
                         choppySwaps += 1
                         status = "这条线路有顿挫 · 自动换下一条"
                         break
@@ -2064,6 +2068,15 @@ final class LiveStore: ObservableObject {
         // 「播放优先」跳过（日志里 Dusk 全不通之后还打「面板并发已被播放占满 · c」就是这个），
         // 拿到的永远是旧清单，切什么台都起不来，只能重启 App。
         engine.stop()
+        // **165：直播台全源不通，不再停死等用户自己点「换源」。**
+        // 这就是「播一播卡住就不回来了」的最后一环：源抖一下、候选全试遍、
+        // 台被停在这儿，之后没人动它就一直定着。现在按退避自动重连，
+        // 源站缓过来就自己接回去；退避用完（5 轮 ≈ 4 分钟）才真停下。
+        if !isMagnetItem, retryRound < 5 {
+            Diag.shared.add("\(ch.name)：所有候选都不通 → 排自动重连")
+            scheduleRetry(ch, gen)
+            return
+        }
         Diag.shared.add("\(ch.name)：所有候选都不通，停在这里等用户操作")
     }
 
@@ -2257,7 +2270,12 @@ final class LiveStore: ObservableObject {
                 // 现在给缓冲 25 秒的宽限，只有「明明没在缓冲、位置却 20 秒不动」才算真冻住。
                 if engine.buffering {
                     bufferedWait += 0.5
-                    if bufferedWait > 25 { return .dropped }   // 真下不动，换源
+                    // **165：25 秒 → 10 秒。**
+                    // 用户说的「播一播就卡住」，一半是这条：欠载进了缓冲，程序给 25 秒
+                    // 让它自己缓过来，可这条线路根本补不回码率，25 秒里画面就是定着的。
+                    // 观众体感 2 秒就算卡了，10 秒已经是「卡死」的容忍上限。
+                    // 换成下一条源要 3~5 秒出画面，比死等 25 秒划算得多。
+                    if bufferedWait > 10 { return .dropped }   // 真下不动，换源
                     continue
                 }
                 bufferedWait = 0
@@ -2275,11 +2293,14 @@ final class LiveStore: ObservableObject {
                     lowFps = 0
                 }
                 // 顿挫（画面在走、就是时不时停一下）
-                if Date().timeIntervalSince(choppyFrom) >= 20 {
+                // **165：窗口 20 秒 → 12 秒，门槛 3 次/4 秒 → 2 次/2.5 秒。**
+                // 20 秒窗口太钝：一条源每 7 秒停一次，20 秒里才攒够 3 次，
+                // 可观众的体感是「一直在卡」。12 秒里停 2 次就已经很明显了。
+                if Date().timeIntervalSince(choppyFrom) >= 12 {
                     let ds = engine.cacheStalls - stallBase
                     let dw = engine.cacheWaitSec - waitBase
-                    if ds >= 3 || dw >= 4 {
-                        Diag.shared.add("这条线路在抖：20 秒内停了 \(ds) 次、共 \(String(format: "%.1f", dw)) 秒 → 换下一条")
+                    if ds >= 2 || dw >= 2.5 {
+                        Diag.shared.add("这条线路在抖：12 秒内停了 \(ds) 次、共 \(String(format: "%.1f", dw)) 秒 → 换下一条")
                         return .choppy
                     }
                     choppyFrom = Date(); stallBase = engine.cacheStalls; waitBase = engine.cacheWaitSec
@@ -2369,7 +2390,13 @@ final class LiveStore: ObservableObject {
                 let idleGone = idleKnown && idleNow >= 10
                 let staleGone = stale.isFinite && stale >= 12 && !suppress
                 let upstreamGone = useRelayStats && (idleGone || staleGone)
-                let dropAt: TimeInterval = upstreamGone ? 12 : 20
+                // **165：卡死判据从 20 秒 / 12 秒压到 8 秒 / 5 秒。**
+                // 用户反复报的「播一播就卡住」最刺眼的就是这一条：画面明明定住了，
+                // 程序却要数满 20 秒（上游明明停了也要 12 秒）才判它死、才去换源。
+                // 8 秒：观众早就觉得卡了；换成下一条源 3~5 秒能出画面，
+                // 整体比「死等 20 秒才动」快一半以上。
+                // 内核自己还有 reconnect，短断流（一两秒）走不到这里，不会把好台误切。
+                let dropAt: TimeInterval = upstreamGone ? 5 : 8
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {
                         // 等这一针接缝过去
@@ -2406,15 +2433,23 @@ final class LiveStore: ObservableObject {
     }
 
     private func scheduleRetry(_ ch: ChannelDTO, _ gen: Int) {
-        guard retryRound < 2 else { return }
+        // **165：2 轮 × 12/24 秒 → 5 轮退避 8/16/30/60/120 秒。**
+        // 用户报的「播一播就卡住、得自己点换源才回来」，根子在这里：
+        // 源站断一下、所有候选都试遍之后，程序只排两轮重试就彻底停住，
+        // 之后画面就定在那儿，除非用户自己动手。
+        // 现在一直排到 2 分钟一节，源站恢复的绝大多数情况都能自己接回来；
+        // 用户换台 / 换源时 playGen 会变，这条循环自己就退出了，不会串台。
+        let backoff: [Double] = [8, 16, 30, 60, 120]
+        guard retryRound < backoff.count else { return }
+        let wait = backoff[retryRound]
         retryRound += 1
-        let wait = retryRound * 12
-        status = "这台这会儿源站没给数据 · \(wait) 秒后自动再看一次"
+        status = "这台这会儿没数据 · \(Int(wait)) 秒后自动重连（第 \(retryRound)/\(backoff.count) 次）"
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
             guard let self, gen == self.playGen else { return }
             // 重试前把这台的判死全清掉，否则还是撞黑名单
             Fast.shared.clearBads(for: ch.id)
+            Diag.shared.add("\(ch.name)：自动重连第 \(retryRound) 次（\(Int(wait)) 秒后）")
             await self.run(ch, gen)
         }
     }

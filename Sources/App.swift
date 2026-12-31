@@ -1819,12 +1819,20 @@ struct PlayerPane: View {
                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
         } else {
             let disp = displaySize(in: geo.size)
-            MPVSurface(engine: engine)
-                .frame(width: disp.width, height: disp.height)
-                .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                .allowsHitTesting(false)
-                .onAppear { logGeom(box: geo.size, disp: disp) }
-                .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
+            // **166：画面层再套一层固定尺寸 + 裁切。**
+            // 铺满时画面层是故意比播放区大的（等比溢出），必须由这里把它裁回播放区。
+            // 只靠外层 ZStack 的 clipped() 的话，任何一层布局变化（控制条、列表抽屉、
+            // 转屏）都可能让溢出的画面重新露出来，看起来就是"铺不干净"。
+            ZStack {
+                MPVSurface(engine: engine)
+                    .frame(width: disp.width, height: disp.height)
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .onAppear { logGeom(box: geo.size, disp: disp) }
+            .onChange(of: disp) { d in logGeom(box: geo.size, disp: d) }
         }
     }
 
@@ -2146,10 +2154,13 @@ struct PlayerPane: View {
             // 所以这里必须给出「整块」的尺寸，否则会被裁成等比。
             return box
         case .cover:
-            // 铺满：等比放大到盖住整个播放区，多出来的边裁掉（绝不拉伸）
-            return boxA > a
-                ? CGSize(width: box.width, height: box.width / a)
-                : CGSize(width: box.height * a, height: box.height)
+            // 铺满：等比放大到盖住整个播放区，多出来的边裁掉（绝不拉伸）。
+            // **166：这里必须硬保证两个方向都不小于播放区。**
+            // 比例再怎么偏，也不许让播放区露黑底 —— 以前这里靠"算得准"，
+            // 只要比例差一点（带像素比的片、换源那一拍的中间值），
+            // 画面就缩在中间、右边留一条黑，用户看到的就是"点了铺满没反应"。
+            return CGSize(width: max(box.width, box.height * a),
+                          height: max(box.height, box.width / a))
         case .fit:
             // 还原比例：整幅画面全放进来，多出来的地方留黑边（上下 / 左右对称）
             return boxA > a
@@ -2181,6 +2192,12 @@ struct PlayerPane: View {
     /// 现在按这个顺序取：内核这一代的实测尺寸 → 这个台上次量到的比例 →
     /// 播放器上一次的好比例 → 16:9（真的一次都没量到过才用）。
     private var videoAspect: CGFloat {
+        // **166：内核自己算的显示宽高比排第一。**
+        // 它是把像素比（SAR）、旋转、变形像素全算完的"这块画面该显示成多宽"。
+        // 以前从 dwidth/dheight 现算，1440×1080 这种带像素比的片会被当成 4:3，
+        // 铺满照 4:3 放大 → 画面只盖住中间，两侧各留一条黑，怎么点都不消失。
+        let rep = CGFloat(engine.reportedAspect)
+        if rep > 0.2, rep < 6 { return rep }
         let vw = CGFloat(max(engine.videoWidth, 0))
         let vh = CGFloat(max(engine.videoHeight, 0))
         if vw > 2, vh > 2 {
