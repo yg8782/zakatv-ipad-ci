@@ -1482,7 +1482,7 @@ final class MPVEngine: ObservableObject {
             return
         }
 
-        if now.timeIntervalSince(lastEnd) > 2.5 { endedSeq = 0 }
+        if now.timeIntervalSince(lastEnd) > 2.5, videoWidth > 0 { endedSeq = 0 }
         lastEnd = now
         endedSeq += 1
 

@@ -39,13 +39,19 @@ LIMIT = int(os.environ.get("FRAME_LIMIT", "0"))      # 0 = 全部
 POS = float(os.environ.get("FRAME_POS", "0.25"))     # 取片子百分之几处那一帧
 
 
-def http(url, timeout=20, referer=None):
+def http(url, timeout=20, referer=None, max_bytes=None):
     h = dict(HDRS)
     if referer:
         h["Referer"] = referer
+    # **174：分片只取前 max_bytes 字节。**
+    # 一个 4K 分片整段 2~4MB，而我们只要分片开头几十帧里的一帧；
+    # 整段下完是纯浪费 —— 实测全量重抽 1000 部，整段下载要三个小时。
+    if max_bytes:
+        h["Range"] = "bytes=0-%d" % (max_bytes - 1)
     req = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+        data = r.read(max_bytes) if max_bytes else r.read()
+        return data
 
 
 def pickcode(ch):
@@ -102,7 +108,8 @@ def grab(ch):
         if j >= len(segs):
             continue
         try:
-            data = http(segs[j], referer="https://115.com/", timeout=25)
+            data = http(segs[j], referer="https://115.com/", timeout=25,
+                        max_bytes=int(os.environ.get("FRAME_SEG_BYTES", "1600000")))
         except Exception:
             continue
         if len(data) < 8000:
@@ -126,19 +133,16 @@ def grab(ch):
 
 def main():
     d = json.load(open(SRC))
-    todo = []
-    for g in d["groups"]:
-        for ch in g["channels"]:
-            cov = ch.get("cover") or ""
-            # 156b：`fill_*.jpg` 是「一部片的图充当整组封面」的占位图，用户看到的「张张一样」
-            # 就是它。按「没有封面」处理，同样去抽这一部自己的画面。
-            if cov and "fill_" not in cov:
-                continue
-            if pickcode(ch):
-                todo.append((g["id"], ch))
-    # 156b：先把「多部共用同一张图」的那批排前面 —— 用户看到的就是这种重复。
+    # **174：先算「坏封面」= 同一张图被 >= DUP_MIN 部片共用。**
+    #
+    # 用户报「女优区 90% 的封面全变成女优海报、索菲娅区 154 部一模一样」。
+    # 实测：Resources/covers_a 里 1039 个 ag_*.jpg 只有 **15 种内容**，
+    # 最大一张被 205 部共用（Lexi Luna 区整区）、140 部（Melissa）、130 部（Sophia）——
+    # 磁盘上是 1000 多个文件，看着"每部都有自己的封面"，其实全是同一张演员写真。
+    # 这里按内容分组，超过阈值的整组当「没有封面」处理，重新从 115 抽这部自己的画面。
+    # 阈值设 5：同一部片的 4K/无码/60fps 几个版本共用一张官方海报（2~3 次）是正常的，不能动。
     import hashlib, collections
-    dupNames = set()
+    DUP_MIN = int(os.environ.get("FRAME_DUP_MIN", "5"))
     byHash = collections.defaultdict(list)
     for g in d["groups"]:
         for ch in g["channels"]:
@@ -150,9 +154,21 @@ def main():
             if not os.path.exists(fp):
                 continue
             byHash[hashlib.md5(open(fp, "rb").read()).hexdigest()].append(fn)
+    dupNames = set()
     for v in byHash.values():
-        if len(v) > 1:
+        if len(v) >= DUP_MIN:
             dupNames.update(v)
+    print("坏封面文件（同一张被 >=%d 部共用）：%d 个" % (DUP_MIN, len(dupNames)), flush=True)
+    todo = []
+    for g in d["groups"]:
+        for ch in g["channels"]:
+            cov = ch.get("cover") or ""
+            fn = cov.split(":", 1)[1] if cov.startswith("bundle:") else ""
+            # 没封面 / fill_ 占位 / 落在坏封面组里 → 都要重抽
+            if cov and "fill_" not in cov and fn not in dupNames:
+                continue
+            if pickcode(ch):
+                todo.append((g["id"], ch))
     def rank(item):
         cov = (item[1].get("cover") or "")
         fn = cov.split(":", 1)[1] if cov.startswith("bundle:") else ""
@@ -162,8 +178,12 @@ def main():
         todo = todo[:LIMIT]
     print("待抽帧：%d 部" % len(todo), flush=True)
     fixed, fail = {}, []
+    done = 0
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         for (zid, ch), (name, why) in zip(todo, ex.map(lambda t: grab(t[1]), todo)):
+            done += 1
+            if done % 25 == 0:
+                print("进度 %d/%d · 成功 %d" % (done, len(todo), len(fixed)), flush=True)
             if name:
                 fixed[id(ch)] = name
             else:

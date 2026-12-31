@@ -409,6 +409,10 @@ final class Tunnel {
     /// googlevideo 专用：同一节点连续「一个字节都没给」的片数（成功一片就清零）。
     /// 170：硬钉出口是为了不换 IP，但节点真死了必须能出来 —— 连丢 3 片就解除钉住。
     private var gvStalls: [String: Int] = [:]
+    /// 「这一场该重签了」的时间戳（解钉时写，播放器取一次就清）。
+    /// googlevideo 的直链是按签发时的出口签的：换了出口就必须重新签一条，
+    /// 不重签的话新出口拿旧签名，分片照样不认。
+    private var gvResignAt: Date = .distantPast
     /// 各节点实测握手延迟（秒，取两次里小的）。开机扫一轮，之后每 5 分钟重扫。
     private var nodeLatency: [String: Double] = [:]
     private var sweepAt: Date = .distantPast
@@ -571,13 +575,27 @@ final class Tunnel {
         if let o = old {
             gvStalls[o] = 0
             deadHits[o] = 0
-            // 这个节点这次先排后面（60 秒），别解钉完又按延迟挑回同一个
-            badUntil[o] = Date().addingTimeInterval(60)
+            // 这个节点这次先排后面（2 分钟），别解钉完又按延迟挑回同一个。
+            // 173 日志里 60 秒太短：解钉后下一片又按延迟挑回同一个不给字节的节点。
+            badUntil[o] = Date().addingTimeInterval(120)
         }
+        // 通知播放器「这一场该重签了」——只换地址不换出口是原地打转，
+        // 只换出口不重签则签名和出口对不上，两件事必须一起做。
+        gvResignAt = Date()
         lock.unlock()
         if let o = old {
             Diag.shared.add("YouTube 出口 \(o) 这条没数据 → 解钉，换下一个节点（\(reason)）")
         }
+    }
+
+    /// 取一次「该重签了」的信号（取完就清）。播放器在卡顿判定里用它提前动作，
+    /// 不必等满 12 秒的断流门槛。
+    func takeGvResign() -> Bool {
+        lock.lock()
+        let fresh = Date().timeIntervalSince(gvResignAt) < 30
+        gvResignAt = .distantPast
+        lock.unlock()
+        return fresh
     }
 
     private func pinnedFirst(_ nodes: [SsNode]) -> [SsNode] {
@@ -1369,12 +1387,24 @@ final class Tunnel {
                     me.lock.lock()
                     let n = (me.gvStalls[up.label] ?? 0) + 1
                     me.gvStalls[up.label] = n
-                    if n >= 3 { me.stickyLabel = nil; me.gvStalls[up.label] = 0 }
                     me.lock.unlock()
-                    if n >= 3 {
-                        Diag.shared.add("YouTube 出口 \(up.label) 连丢 \(n) 片 → 解除钉住，换下一个节点")
+                    // **173：两片零字节就解钉，而且这次要真的换出去。**
+                    //
+                    // 173 真机日志（东森新闻，20:41 那一段）：
+                    // ```
+                    // 20:41:18  隧道 · 美国-Basic-03 这片没给字节（出口已钉住，重试同一出口，第 1 次）
+                    // 20:41:20  列表已补全绝对地址 · 542 字节        ← 清单取到了，计数被清零
+                    // 20:41:30  隧道 · 美国-Basic-03 这片没给字节（… 第 1 次）   ← 又是第 1 次
+                    // ```
+                    // 清单（几百字节）永远取得回来，而下面那个「成功就清零」的分支把它当成
+                    // 「这个出口在工作」，于是「连丢 N 片解钉」这道门一次都走不到，
+                    // 一个不给分片的节点被钉满一整场，画面就那么定着。
+                    // 现在：清单成功不清计数；分片连续两片零字节就解钉 + 把这台压到队尾。
+                    if n >= 2 {
+                        me.dropEgressPin(reason: "连丢 \(n) 片分片一个字节没给")
+                        Diag.shared.add("YouTube 出口 \(up.label) 连丢 \(n) 片 → 解钉换出口，并让播放器提前重签")
                     } else {
-                        Diag.shared.addThrottled("隧道 · \(up.label) 这片没给字节（YouTube 出口已钉住，重试同一出口，第 \(n) 次）",
+                        Diag.shared.addThrottled("隧道 · \(up.label) 这片没给字节（试同一出口，第 \(n) 次；再不行就换）",
                                                  key: "tunnel-gv-stall", seconds: 8)
                     }
                     return
@@ -1398,7 +1428,10 @@ final class Tunnel {
                 // 这条节点是好的：把它的连败记录清掉，别让历史旧账把它拉黑。
                 me.lock.lock()
                 me.deadHits.removeValue(forKey: up.label)
-                me.gvStalls.removeValue(forKey: up.label)
+                // **googlevideo：几百字节的清单不算「这个出口在工作」。**
+                // 分片一片 2~4MB，只有真送出一整片才把「零字节连败」清零。
+                // 否则就像 173 日志那样：清单一直取得到 → 计数一直归零 → 解钉的门永远走不到。
+                if !gv || got >= 128 * 1024 { me.gvStalls.removeValue(forKey: up.label) }
                 me.lock.unlock()
             }
         }

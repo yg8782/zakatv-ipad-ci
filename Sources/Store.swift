@@ -2645,6 +2645,14 @@ final class LiveStore: ObservableObject {
                 // 现在只在「内核自己也没在出帧」时才按秒数收：
                 // 上游确认断了 8 秒、直播 12 秒、点播 18 秒。
                 let dropAt: TimeInterval = upstreamGone ? 8 : (cloudVod ? 18 : 12)
+                // **173：出口刚被判死，就别再等满 12 秒。**
+                // 隧道那边已经确认「连丢两片分片一个字节没给」并解了钉，
+                // 这里提前把播放器推到重签那条路（换出口 + 换地址一起做）。
+                // 不然用户看到的就是「画面定在那儿十几秒」，然后才开始救。
+                if stuck > 3.5, playingURL.contains("googlevideo"), Tunnel.shared.takeGvResign() {
+                    Diag.shared.add("YouTube 出口连片没给字节 → 提前重签（不等满 12 秒）")
+                    return .dropped
+                }
                 if stuck > dropAt {
                     if rl.recentlySeamed(6), stuck <= 40 {
                         // 等这一针接缝过去
