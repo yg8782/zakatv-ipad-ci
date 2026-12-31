@@ -1344,7 +1344,21 @@ final class Tunnel {
             // 屏幕上是纯黑，日志里就是「隧道 · 美国1 · 2k.tstvs.com」之后一片安静。
             // 现在首字节 3 秒不来就算这个节点对这台主机不通，立刻让上层换下一个；
             // 一拿到数据就放宽，正常节点完全不受影响。
-            SsIO.setReadTimeout(up.fd, 3)
+            //
+            // **179：googlevideo 例外，首字节给 10 秒。**
+            //
+            // 2026-12-31 我在这台机器上把用户订阅的 61 个节点逐个打到 googlevideo
+            // （同一份 DVR 清单、同一片 3.1MB）：
+            //   61/61 全部 200、真给字节；清单首字节 0.7~0.9 秒，
+            //   **分片首字节 1.3~1.6 秒**、1MB/s 拿完整片。
+            // 也就是说节点一个都没被封（177 之前那个「出口 IP 被油管整批封」的结论是错的）。
+            // 病根是这条 3 秒闸门：分片本身就要 1.3~1.6 秒才吐第一个字节，再从国内经一跳节点
+            // 还要多 0.2~0.5 秒，网一抖就过 3 秒 → 判「没给字节」→ 解钉换出口 →
+            // 已签名的分片全部作废 → 之后每一片都是 403/502，画面就定在那儿。
+            // 分片不是清单：多等几秒只是慢一下，换出口是把整场带崩。
+            SsIO.setReadTimeout(up.fd, gv ? 10 : 3)
+            let t0 = Date()
+            var firstMs: Double = -1
             while let d = SsIO.readSome(up.fd) {
                 let plain = reader.feed(d)
                 if !plain.isEmpty {
@@ -1353,7 +1367,17 @@ final class Tunnel {
                     // 30 秒对分片是够的，但对 YouTube 那是「一片 2~4MB、隧道抖一下就三五秒没字节」，
                     // 一断就是 `Stream ends prematurely` → hls 重开清单 → PTS 退回一片。
                     // 用户看到的是「播五秒跳回原处」。多点耐心，让这一片自己下完。
-                    if got == 0 { SsIO.setReadTimeout(up.fd, gv ? 60 : 30) }
+                    if got == 0 {
+                        SsIO.setReadTimeout(up.fd, gv ? 60 : 30)
+                        firstMs = Date().timeIntervalSince(t0) * 1000
+                        // **179 留证据**：慢片（首字节 >2.5 秒）记一笔。下一轮用户再发日志，
+                        // 这一行能直接说明「10 秒闸门救回来了几片 / 还是根本没救回来」，不用再猜。
+                        if gv, firstMs > 2500 {
+                            Diag.shared.addThrottled(
+                                "YouTube 分片首字节 \(Int(firstMs))ms（10 秒闸门内拿到的）· \(up.label)",
+                                key: "gv.slowfirst.\(up.label)", seconds: 60)
+                        }
+                    }
                     got += plain.count
                     if !SsIO.writeAll(fd, plain) { break }
                 }
@@ -1400,11 +1424,14 @@ final class Tunnel {
                     // 「这个出口在工作」，于是「连丢 N 片解钉」这道门一次都走不到，
                     // 一个不给分片的节点被钉满一整场，画面就那么定着。
                     // 现在：清单成功不清计数；分片连续两片零字节就解钉 + 把这台压到队尾。
-                    if n >= 2 {
+                    // **179：阈值从「连丢 2 片」改成「连丢 3 片」，且每片已经给足 10 秒。**
+                    // 2 片 × 3 秒 = 6 秒就把一个能用的出口换掉，太急；现在 3 片 × 10 秒 = 30 秒，
+                    // 真死节点照样能出来，正常节点不会再被网速抖动误杀。
+                    if n >= 3 {
                         me.dropEgressPin(reason: "连丢 \(n) 片分片一个字节没给")
                         Diag.shared.add("YouTube 出口 \(up.label) 连丢 \(n) 片 → 解钉换出口，并让播放器提前重签")
                     } else {
-                        Diag.shared.addThrottled("隧道 · \(up.label) 这片没给字节（试同一出口，第 \(n) 次；再不行就换）",
+                        Diag.shared.addThrottled("隧道 · \(up.label) 10 秒没给字节（试同一出口，第 \(n)/3 次；第 3 次才换）",
                                                  key: "tunnel-gv-stall", seconds: 8)
                     }
                     return
