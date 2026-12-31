@@ -491,7 +491,18 @@ final class LiveStore: ObservableObject {
         }
         AutoUpdate.scan(zone: zone, existing: ex) { [weak self] n in
             guard let self else { done?(); return }
-            self.autoNew = AutoUpdate.loadAll()
+            // **179 真机 52.8 秒主线程卡死的真因（这条修掉）。**
+            //
+            // 以前这里**每个区都无条件** `self.autoNew = AutoUpdate.loadAll()`：
+            // autoNew 是 @Published，一换 → visibleChannels 的缓存 key 变 → computeVisible()
+            // 把 5600 多台整个重算一遍 + SwiftUI 重绘。34 个区 = 34 次全量重算，
+            // 每区间隔 1.2 秒 → 主线程连续 50 多秒没空闲，watchdog 直接记成
+            // 「主线程卡住 52.8 秒」。用户正好在这段时间点「本地导入 → 打开」，
+            // 选择器的点击事件全被排在后面，日志里连 didPick 都不刷 —— 就是"没反应"。
+            //
+            // 实际绝大多数学区的新片数是 0，本来什么都不用变。
+            // 只有真扫到新片（n > 0）才更新一次。
+            if n > 0 { self.autoNew = AutoUpdate.loadAll() }
             self.newScanning = false
             self.newScanTip = n > 0 ? "新片更新：\(n) 部新片已并入" : "115 盘里没有新片（已是最新）"
             Diag.shared.add("新片更新 · \(zone) · 新片 \(n) 部")
@@ -515,11 +526,15 @@ final class LiveStore: ObservableObject {
         d.set(Date(), forKey: AutoUpdate.lastRunKey)
         let zones = Array(AutoUpdate.zoneFolders.keys).sorted()
         Task { @MainActor in
+            // **179 真机：启动后 20 秒就开始扫 34 个区，正撞在用户第一次点「本地导入」上。**
+            // 先让 App 用起来（启动 + 拉清单 + 用户点几下），90 秒后再在后台慢慢扫。
+            try? await Task.sleep(nanoseconds: 90_000_000_000)
             for z in zones {
                 await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
                     self.scanNewPicks(zone: z) { c.resume() }
                 }
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                // 1.2 秒太密：34 个区连着跑，中间用户一操作就被抢主线程。放宽到 3 秒。
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
     }
@@ -742,7 +757,11 @@ final class LiveStore: ObservableObject {
         var titles: [String: String] = [:]
         for c in g.channels where todo.contains(c.id) { titles[c.id] = c.name }
         Diag.shared.add("封面自愈 · 进区 · \(g.name) · 这区还差 \(todo.count) 张")
-        CoverHeal.shared.runWhenFree(ids: todo, titles: titles, limit: 12)
+        // **179 真机：一轮 12 张太慢（用户原话「90% 全是女优海报，一点也没改」）。**
+        // 女优区现在整区都在名单里（v3 把兜底合成图条目全纳入了），
+        // 12 张/轮意味着一个 118 部的区要滚十几次才补完，用户看到的一直是兜底图。
+        // 40 张/轮：直取 HTML 那条路每张约 1~3 秒，一轮 1~2 分钟，后台跑不挡操作。
+        CoverHeal.shared.runWhenFree(ids: todo, titles: titles, limit: 40)
     }
 
     /// YouTube 那批：进区就一次性把 12 条直链签回来（服务端批量接口 0.8 秒）。

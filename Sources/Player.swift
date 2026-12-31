@@ -1391,8 +1391,20 @@ final class MPVEngine: ObservableObject {
                             // 现在分开判：退 ≤ 一片半（15 秒）= 重连回退，只记数；
                             // 时间戳**往前跳**（跳片，真错位）或退得离谱，才走真处理。
                             if let rew = Self.timestampRewind(s) {
-                                if rew > 0, rew <= 15 {
-                                    DispatchQueue.main.async { self.noteRewind(rew) }
+                                // **179 真机：往前跳也算硬错位 → 整台重开（这条修掉）。**
+                                //
+                                // 日志里反复出现的是这一对：
+                                //   Invalid video timestamp: 10.966667 -> 10.000000   (rew = +0.97 回退)
+                                //   Invalid audio PTS:       11.016911 -> 12.015367   (rew = -1.00 往前)
+                                // 第一条走 noteRewind（对），第二条掉进 else 被当成 hard jump（错）。
+                                // 音频比视频晚到、重连后第一帧音频超前 1 秒，是 HLS 拼接的常态，
+                                // 不是错位。攒够 3 次就「音画时间轴已错位，整台重开」——
+                                // 用户看到的就是播几秒黑一下、从头开始。
+                                //
+                                // 判据改成看**跳变幅度**：一片以内（±15 秒）都只记数，
+                                // 只有真的跳掉一片以上（跳片/时间轴乱）才走硬处理。
+                                if abs(rew) <= 15 {
+                                    DispatchQueue.main.async { self.noteRewind(abs(rew)) }
                                 } else {
                                     DispatchQueue.main.async { self.noteAvJump(hard: true) }
                                 }
