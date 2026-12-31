@@ -1,5 +1,6 @@
 import Foundation
 import WebKit
+import UIKit
 
 // MARK: - 票务桥（1.10.104 / 155）
 //
@@ -57,6 +58,9 @@ final class MavTicketStore {
 
     private var bySlug: [String: Ticket] = [:]
     private var byUUID: [String: Ticket] = [:]
+    /// uuid → slug 的轻量别名：走原生直连时还没有票，但已经知道这一部的地址，
+    /// 记下来之后分片被挡也能立刻找回它是哪一部、让页面去代取。
+    private var alias: [String: String] = [:]
     private let lock = NSLock()
 
     /// 从地址里提 uuid（`c.surrit.com/<uuid>/1080p/video.m3u8`）—— 同一部片换档位 uuid 不变
@@ -116,8 +120,14 @@ final class MavTicketStore {
     func slug(forUpstream s: String) -> String? {
         guard let u = Self.uuid(s) else { return nil }
         lock.lock(); defer { lock.unlock() }
-        guard let t = byUUID[u], t.fresh else { return nil }
-        return t.slug
+        if let t = byUUID[u], t.fresh { return t.slug }
+        return alias[u]
+    }
+
+    /// 记一条「这个 uuid 属于哪一部」（不需要票）
+    func noteSlug(_ slug: String, forUpstream s: String) {
+        guard let u = Self.uuid(s) else { return }
+        lock.lock(); alias[u] = slug; lock.unlock()
     }
 
     /// 这条地址对应的片源页（Referer 用）。查不到就返回 nil，交给上层用默认值。
@@ -131,6 +141,52 @@ final class MavTicketStore {
         lock.lock(); defer { lock.unlock() }
         bySlug.removeAll()
         byUUID.removeAll()
+    }
+
+    /// 这一部作废（清单里的 token 过期 / 源站换了 uuid 时用）。下次会重新取票。
+    func invalidate(slug: String) {
+        lock.lock(); defer { lock.unlock() }
+        if let t = bySlug.removeValue(forKey: slug), let u = Self.uuid(t.listURL) {
+            byUUID.removeValue(forKey: u)
+        }
+    }
+
+    // MARK: - 分片本机缓存（165）
+    //
+    // 页面代取下来的那几片直接存在本机，播放器来要的时候**零等待**给出去。
+    // 以前每片都要「中继线程 → 主线程 → JS 桥 → 回传」走一圈，一片几百毫秒到两秒，
+    // 播放器一快就跟不上（内核 20 秒判死就是这么来的）。
+    // 现在由页面提前抢 5 片，中继命中即回；没命中才去要。
+
+    private var segCache: [String: Data] = [:]
+    private var segOrder: [String] = []
+    private static let segCacheMaxBytes = 72 * 1024 * 1024
+
+    func cachedSeg(_ url: String) -> Data? {
+        lock.lock(); defer { lock.unlock() }
+        guard let d = segCache[url], !d.isEmpty else { return nil }
+        return d
+    }
+
+    func putSeg(_ url: String, _ d: Data) {
+        guard !d.isEmpty else { return }
+        lock.lock(); defer { lock.unlock() }
+        if segCache[url] == nil { segOrder.append(url) }
+        segCache[url] = d
+        var total = segCache.reduce(0) { $0 + $1.value.count }
+        while total > Self.segCacheMaxBytes, segOrder.count > 1 {
+            let k = segOrder.removeFirst()
+            if let b = segCache.removeValue(forKey: k) { total -= b.count }
+        }
+        if segOrder.count > 600 {
+            let alive = Set(segCache.keys)
+            segOrder = segOrder.filter { alive.contains($0) }
+        }
+    }
+
+    func dropSegCache() {
+        lock.lock(); defer { lock.unlock() }
+        segCache.removeAll(); segOrder.removeAll()
     }
 }
 
@@ -167,16 +223,120 @@ final class MavTicket {
     /// 走的是同一张票那套身份：页面 `fetch` → arrayBuffer → base64 → 交回原生。
     /// 一片约 200~400KB，桥上一次 100 毫秒上下，跟上 4 秒一片绰绰有余。
     func segment(_ url: String, slug: String) async -> Data? {
+        if let hit = MavTicketStore.shared.cachedSeg(url) { return hit }
         guard let eng = engine else { return nil }
-        if let b64 = await eng.grabSegment(url, slug: slug) {
-            return Data(base64Encoded: b64, options: .ignoreUnknownCharacters)
+        if let b64 = await eng.grabSegment(url, slug: slug),
+           let d = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), !d.isEmpty {
+            MavTicketStore.shared.putSeg(url, d)
+            return d
         }
-        // 手上那个页面已经被换掉 / 收掉了：重取一张票（会把页面重新挂上），再试一次
-        if await ensure(slug: slug, force: false) != nil,
-           let b64 = await eng.grabSegment(url, slug: slug) {
-            return Data(base64Encoded: b64, options: .ignoreUnknownCharacters)
+        // 手上那个页面已经被换掉 / 收掉了：重开一次页面（force 才会真的开浏览器），再试一次。
+        // **只在真的没有页面时才重开** —— 5 个预取并发时，每片都去开一次浏览器等于自杀。
+        if !eng.hasLivePage(slug),
+           await ensure(slug: slug, force: true) != nil,
+           let b64 = await eng.grabSegment(url, slug: slug),
+           let d = Data(base64Encoded: b64, options: .ignoreUnknownCharacters), !d.isEmpty {
+            MavTicketStore.shared.putSeg(url, d)
+            return d
         }
         return nil
+    }
+
+    /// 提前把后面几片抢到本机（页面身份去取，本机缓存住）。
+    ///
+    /// 这是「播得动」和「播不动」的分界线：内核要一片才去取一片，链路一慢就欠载。
+    /// 现在中继每送出一片，就让页面把后面 5 片先拉下来存着。
+    private var prefetching: Set<String> = []
+
+    func prefetch(_ urls: [String], slug: String) {
+        var todo: [String] = []
+        for u in urls {
+            if MavTicketStore.shared.cachedSeg(u) != nil { continue }
+            if prefetching.contains(u) { continue }
+            if todo.count >= 5 { break }
+            todo.append(u)
+        }
+        guard !todo.isEmpty else { return }
+        for u in todo { prefetching.insert(u) }
+        // 并发发出去：每片的 await 都在等 WebKit 的网络，这里不会互相堵。
+        // 串行的话 5 片要 5 秒，播放器早就把那一片放完了。
+        for u in todo {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if MavTicketStore.shared.cachedSeg(u) == nil {
+                    // 手上没页面（走原生直连起播的情形）→ 先把页面备好，再取片
+                    if self.engine?.hasLivePage(slug) != true {
+                        _ = await self.ensure(slug: slug)
+                    }
+                    if self.engine?.hasLivePage(slug) != true {
+                        _ = await self.ensure(slug: slug, force: true)
+                    }
+                    _ = await self.segment(u, slug: slug)
+                }
+                self.prefetching.remove(u)
+            }
+        }
+    }
+
+    /// 整链自证：清单 → 第一个分片。返回一句可直接贴日志的结论。
+    @discardableResult
+    func chainProbe(slug: String) async -> String {
+        let t0 = Date()
+        guard let t = MavTicketStore.shared.get(slug: slug) else { return "MissAV 链路自检 · 没有票" }
+        let manifest = (t.mediaText?.isEmpty == false ? t.mediaText! : t.text)
+        let base = t.mediaURL ?? t.listURL
+        guard let seg = Self.firstSegment(text: manifest, base: base) else {
+            let line = "MissAV 链路自检 · 清单 \(manifest.count) 字节，但表里没有分片地址"
+            Diag.shared.add(line)
+            return line
+        }
+        let bytes = await self.segment(seg, slug: slug)?.count ?? 0
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        let line = bytes > 0
+            ? "MissAV 链路自检 ✔ 清单 \(manifest.count) 字节 · 首片 \(bytes) 字节 · \(ms)ms（页面身份取片已通）"
+            : "MissAV 链路自检 ✘ 清单 \(manifest.count) 字节，首片取不到（页面身份这条也不通）· \(ms)ms"
+        Diag.shared.add(line)
+        return line
+    }
+
+    /// 清单里的第一条分片（补成绝对地址）
+    static func firstSegment(text: String, base: String) -> String? {
+        guard let b = URL(string: base) else { return nil }
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let l = raw.trimmingCharacters(in: .whitespaces)
+            if l.isEmpty || l.hasPrefix("#") { continue }
+            return URL(string: l, relativeTo: b)?.absoluteURL.absoluteString
+        }
+        return nil
+    }
+
+    /// 页面凭据 → 原生共享 cookie 罐（见 harvest 里的说明）
+    private func syncCookies(_ cookies: [String: String]) {
+        let jar = HTTPCookieStorage.shared
+        var n = 0
+        for (dom, blob) in cookies {
+            let d = dom.trimmingCharacters(in: .whitespaces)
+            guard !d.isEmpty else { continue }
+            for chunk in blob.split(separator: ";") {
+                let kv = chunk.trimmingCharacters(in: .whitespaces)
+                guard let eq = kv.firstIndex(of: "=") else { continue }
+                let name = String(kv[kv.startIndex..<eq])
+                let value = String(kv[kv.index(after: eq)...])
+                guard !name.isEmpty else { continue }
+                var props: [HTTPCookiePropertyKey: Any] = [
+                    .domain: d,
+                    .path: "/",
+                    .name: name,
+                    .value: value,
+                    .secure: "TRUE",
+                ]
+                if let exp = Calendar.current.date(byAdding: .hour, value: 12, to: Date()) {
+                    props[.expires] = exp
+                }
+                if let c = HTTPCookie(properties: props) { jar.setCookie(c); n += 1 }
+            }
+        }
+        if n > 0 { Diag.shared.add("MissAV 凭据同步到原生请求 · \(n) 条 cookie") }
     }
 
     private func harvest(slug: String) async -> MavTicketStore.Ticket? {
@@ -196,6 +356,17 @@ final class MavTicket {
                                       mediaURL: got.mediaURL,
                                       mediaText: got.mediaText)
         MavTicketStore.shared.put(t)
+        // 取到票就顺手把「清单 → 首片」整条链走一遍，日志里留一行结论。
+        // 这样以后出问题不用再猜是哪一层断的：清单字节数、首片字节数、耗时全在同一行。
+        let probeSlug = slug
+        Task { @MainActor in
+            _ = await self.chainProbe(slug: probeSlug)
+        }
+        // **165：把页面那张通行证同步给原生请求。**
+        // cf_clearance 是 HttpOnly 的，只有 WebKit 的 cookieStore 拿得到；
+        // 但它同样是标准 cookie，写进共享罐之后 URLSession 取清单/分片就带着它。
+        // 以前只存在票里、只给中继拼头用，原生那条路等于没凭据。
+        syncCookies(t.cookies)
         Diag.shared.add("MissAV 取票成功 · 清单 \(got.text.count) 字节"
                         + (got.mediaText.map { " · 子清单 \($0.count) 字节" } ?? "")
                         + " · 凭据 \(got.cookies.count) 个域 · \(slug)")
@@ -295,9 +466,11 @@ final class MavTicketEngine {
         if (!r.ok) { return ''; }
         var b = await r.arrayBuffer();
         var bytes = new Uint8Array(b);
-        // 太大的片不走桥：JS 桥上一次传几 MB 的字符串会把 WebKit 压得很难受，
-        // 宁可让这一片走 502（播放器会重试），也别把整条播放拖垮。
-        if (bytes.length > 3500000) { return ''; }
+        // **165：上限从 3.5MB 放到 12MB。**
+        // 3.5MB 是照「一片几百 KB」定的，可 1080p 一片 4~6 秒实测 2~4MB，
+        // 有一半的片直接超过上限 → 页面代取返回空 → 中继 502 → 播放器等不到片。
+        // 现象就是「能出第一下、然后卡住/超时」，跟 CDN 拦不拦根本没关系。
+        if (bytes.length > 12000000) { return ''; }
         var s = '';
         var CH = 0x8000;
         for (var i = 0; i < bytes.length; i += CH) {
@@ -348,11 +521,21 @@ final class MavTicketEngine {
         let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 720), configuration: cfg)
         w.customUserAgent = MavResolve.ua
         web = w
+        // **165：把它真的挂进窗口（2×2、几乎透明）。**
+        //
+        // 这一步是「人机验证能不能自己过」的关键：没挂进窗口的 WKWebView，
+        // 页面一直是 `document.hidden == true`，而 Cloudflare 的挑战脚本会读这个值 ——
+        // 它认为你没在看，就停在「Just a moment…」不往下跑。
+        // 真机上的表现就是「一直在验证」「取票超时」。
+        // 挂上去之后它跟用户眼前的 Safari 是同一类页面（可见、可渲染），
+        // 人机校验自己跑完，凭据就留在这个持久 cookie 罐里。
+        Self.attachToWindow(w)
         var keep = false
         defer {
             if !keep {
                 w.stopLoading()
                 w.loadHTMLString("", baseURL: nil)
+                w.removeFromSuperview()
                 if web === w { web = nil }
             }
         }
@@ -487,15 +670,42 @@ final class MavTicketEngine {
         return out
     }
 
+    /// 手上有没有还活着的页面（取票那个页面留着时，分片就由它代取）
+    func hasLivePage(_ slug: String) -> Bool {
+        if let k = kept, k.slug == slug, Date().timeIntervalSince(k.at) < 15 * 60 { return true }
+        return web != nil
+    }
+
     func grabSegment(_ url: String, slug: String) async -> String? {
         var page: WKWebView? = nil
         if let k = kept, k.slug == slug, Date().timeIntervalSince(k.at) < 15 * 60 { page = k.web }
         if page == nil { page = web }
         guard let w = page,
-              let u = url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+              let u = url.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+            Diag.shared.addThrottled("MissAV 页面代取分片 · 手上没有可用页面（票太老或页面被回收）· \(url.lastPathComponent)",
+                                     key: "mav.seg.nopage", seconds: 30)
+            return nil
+        }
         let js = Self.segJS + "('\(u)');"
-        guard let raw = await eval(js, in: w), !raw.isEmpty else { return nil }
+        guard let raw = await eval(js, in: w), !raw.isEmpty else {
+            Diag.shared.addThrottled("MissAV 页面代取分片 · 没拿到字节（这片超过 12MB / 页面已经离线）· \(url.lastPathComponent)",
+                                     key: "mav.seg.empty.\(url.lastPathComponent)", seconds: 30)
+            return nil
+        }
         return raw
+    }
+
+    /// 2×2 像素、几乎透明地挂进窗口：既让页面认为自己在屏幕上看，又不打扰用户。
+    private static func attachToWindow(_ w: WKWebView) {
+        guard w.superview == nil else { return }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let win = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })
+            ?? scenes.flatMap { $0.windows }.first
+        guard let win else { return }
+        w.frame = CGRect(x: -2, y: -2, width: 2, height: 2)
+        w.alpha = 0.02
+        w.isUserInteractionEnabled = false
+        win.addSubview(w)
     }
 
     private func eval(_ js: String, in w: WKWebView) async -> String? {

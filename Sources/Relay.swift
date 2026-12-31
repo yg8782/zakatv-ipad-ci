@@ -2116,6 +2116,7 @@ final class PlaylistRelay {
         if text.contains("#EXTINF") {
             Self.mavCacheSave(rootURL, listURL: base, text: text)
             _ = finishCloudPlaylist(fd, text: text, base: base, id: id)
+            warmMissavStart(id)
             return
         }
 
@@ -2165,6 +2166,7 @@ final class PlaylistRelay {
             // 抓到真清单就存本机一份（下次点开直接用，见 ⓿）
             Self.mavCacheSave(rootURL, listURL: base, text: text)
             _ = finishCloudPlaylist(fd, text: text, base: base, id: id)
+            warmMissavStart(id)
             return
         }
 
@@ -2184,7 +2186,7 @@ final class PlaylistRelay {
     private func serveMissavCache(_ fd: Int32, text: String, base: URL, id: String, root: URL) {
         if text.contains("#EXTINF") {
             let ok = finishCloudPlaylist(fd, text: text, base: base, id: id)
-            if !ok { Self.mavCacheDrop(root) }
+            if !ok { Self.mavCacheDrop(root) } else { warmMissavStart(id) }
             return
         }
         Self.mavCacheDrop(root)
@@ -2396,6 +2398,31 @@ final class PlaylistRelay {
     /// 结果整区被跳过三分钟，用户以为这部片没了。
     /// 所以：**刚成功过，就不允许一次超时把它判死**。
     private var mavHostOK: [String: Date] = [:]
+
+    /// **165：这台 CDN 的分片，原生这条路已经被证实过不去 → 之后一律走页面身份。**
+    ///
+    /// CF 是**按主机 + TLS 指纹**判的：同一台主机上原生取分片被挡过一次，
+    /// 后面每一片也都会挡。以前每片都要先白等 2.5 秒「原生头部超时」再走页面，
+    /// 一片片叠上去，播放器一快就跟不上 —— 这就是「清单拿到了、画面不出/卡死」的来源。
+    private var mavPageOnlyAt: [String: Date] = [:]
+
+    private func mavPageOnly(_ host: String?) -> Bool {
+        guard let h = host?.lowercased(), !h.isEmpty else { return false }
+        lock.lock(); defer { lock.unlock() }
+        guard let t = mavPageOnlyAt[h] else { return false }
+        return Date().timeIntervalSince(t) < 6 * 3600
+    }
+
+    private func noteMavPageOnly(_ host: String?) {
+        guard let h = host?.lowercased(), !h.isEmpty else { return }
+        lock.lock()
+        let first = mavPageOnlyAt[h] == nil
+        mavPageOnlyAt[h] = Date()
+        lock.unlock()
+        if first {
+            Diag.shared.add("MissAV 分片原生被 CDN 按指纹挡 · 这台之后全部走页面身份（不再每片白等）· \(h)")
+        }
+    }
 
     private func noteMavHostOKLocked(_ host: String) {
         mavHostOK[host] = Date()
@@ -2863,31 +2890,96 @@ final class PlaylistRelay {
     ///
     /// 161 日志里这条路是反的：先整片取 18 秒，页面代取排在它后面 —— 内核 20 秒早判死了。
     private func serveMissavSegment(_ fd: Int32, url: URL, id: String, seq: Int) {
+        let key = url.absoluteString
+        let slug = MavTicketStore.shared.slug(forUpstream: key)
+
+        // ⓪ 本机已经预取好这一片 → 零等待给出去。
+        // 播放器要一片我们才去取一片，链路再快也赶不上播放；预取是唯一能让它不欠载的办法。
+        if let hit = MavTicketStore.shared.cachedSeg(key), !hit.isEmpty {
+            reply(fd, 200, "video/mp2t", hit)
+            noteMavSegmentOK(url, bytes: hit.count)
+            prefetchMissav(id: id, after: seq)
+            return
+        }
+
+        // ① 这台已经被证实过「原生过不去」→ 直接问页面，不再白等 2.5 秒原生超时。
+        if mavPageOnly(url.host), let slug {
+            if let b = mavSegmentViaPage(key, slug: slug), !b.isEmpty {
+                MavTicketStore.shared.putSeg(key, b)
+                reply(fd, 200, "video/mp2t", b)
+                noteMavSegmentOK(url, bytes: b.count)
+                prefetchMissav(id: id, after: seq)
+                return
+            }
+            // 页面也拿不到：先退回原生整片取法（可能是这一片太大 / 页面刚好在换），
+            // 还不行才 502 让播放器重试。**不轻易作废票** —— 票里的清单是好的，
+            // 作废了等于把已经能用的清单也扔掉。
+            Diag.shared.addThrottled("MissAV 页面取不到这一片 → 退回原生整片取法 · \(url.lastPathComponent)",
+                                     key: "seg.mavpagefail.\(id).\(seq)", seconds: 20)
+            servePlainSegment(fd, url: url)
+            return
+        }
+
+        // ② 这一台还没被证实挡 → 先试原生边收边发（通了就是最快的路）
         let deadline = Date().addingTimeInterval(7)
         switch streamSegment(fd, u: url, id: "\(id)-\(seq)", deadline: deadline) {
         case .done(let pumped, _):
             if !pumped.isEmpty {
                 noteMavSegmentOK(url, bytes: pumped.count)
+                prefetchMissav(id: id, after: seq)
             } else {
-                // 头发出去了、上游一个字节都没来：只能让内核自己重来这一片
-                Diag.shared.addThrottled("MissAV 分片头已发但 0 字节 · \(url.lastPathComponent)",
+                // 头已经发出去了，这时不能再补第二个响应；只把这一台记成「原生不行」
+                noteMavPageOnly(url.host)
+                Diag.shared.addThrottled("MissAV 分片头已发但 0 字节（这一台改走页面身份）· \(url.lastPathComponent)",
                                          key: "seg.mav.head0", seconds: 20)
             }
             return
         case .notTaken:
             break
         }
-        // ② 页面代取：票里那个页面刚过完人机校验，分片由它去拿
-        if let slug = MavTicketStore.shared.slug(forUpstream: url.absoluteString),
-           let pageBytes = mavSegmentViaPage(url.absoluteString, slug: slug), !pageBytes.isEmpty {
-            Diag.shared.addThrottled("MissAV 分片原生 2.5 秒无字节 → 页面代取成功 · \(pageBytes.count) 字节 · \(url.lastPathComponent)",
+
+        // ③ 原生连头都没回来 → 记下这一台，改页面代取
+        noteMavPageOnly(url.host)
+        if let slug, let pageBytes = mavSegmentViaPage(key, slug: slug), !pageBytes.isEmpty {
+            MavTicketStore.shared.putSeg(key, pageBytes)
+            Diag.shared.addThrottled("MissAV 分片改页面身份取到 · \(pageBytes.count) 字节 · \(url.lastPathComponent)",
                                      key: "seg.mavpage2.\(url.lastPathComponent)", seconds: 30)
             reply(fd, 200, "video/mp2t", pageBytes)
+            noteMavSegmentOK(url, bytes: pageBytes.count)
+            prefetchMissav(id: id, after: seq)
             return
         }
         Diag.shared.addThrottled("MissAV 分片原生和页面都没拿到 → 退回整片取法 · \(url.lastPathComponent)",
                                  key: "seg.mavfallback.\(url.lastPathComponent)", seconds: 20)
         servePlainSegment(fd, url: url)
+    }
+
+    /// 把这一部的后面几片提前抢到本机（页面身份）。
+    /// 只抢 5 片：再多就是跟正在播的那一片抢带宽。
+    private func prefetchMissav(id: String, after seq: Int) {
+        lock.lock()
+        var urls: [String] = []
+        for n in 1...5 {
+            if let s = segURL[id]?[seq + n] { urls.append(s) }
+        }
+        lock.unlock()
+        guard !urls.isEmpty, let slug = MavTicketStore.shared.slug(forUpstream: urls[0]) else { return }
+        let list = urls
+        Task { @MainActor in
+            MavTicket.shared.prefetch(list, slug: slug)
+        }
+    }
+
+    /// 清单刚交给内核时，先把开头几片备好 —— 首帧那一下最怕等。
+    private func warmMissavStart(_ id: String) {
+        lock.lock()
+        let urls = (1...6).compactMap { segURL[id]?[$0] }
+        lock.unlock()
+        guard !urls.isEmpty, let slug = MavTicketStore.shared.slug(forUpstream: urls[0]) else { return }
+        let list = urls
+        Task { @MainActor in
+            MavTicket.shared.prefetch(list, slug: slug)
+        }
     }
 
     /// 起播前用**中继自己这一套**（跟起播同一身份、同一套请求头）实取一次清单（162）。
@@ -3276,7 +3368,9 @@ final class PlaylistRelay {
             box.data = await MavTicket.shared.segment(url, slug: slug)
             sem.signal()
         }
-        _ = sem.wait(timeout: .now() + 9)
+        // 165：从 9 秒放到 14 秒。一片 2~4MB 走 JS 桥实测 0.4~1.2 秒，
+        // 但页面刚重开（人机校验重跑）时第一片要等页面就绪，9 秒会把它掐掉。
+        _ = sem.wait(timeout: .now() + 14)
         return box.data
     }
 

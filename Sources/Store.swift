@@ -1330,6 +1330,13 @@ final class LiveStore: ObservableObject {
                 if let v = Fast.shared.verified(ch.id), v != d { Fast.shared.forget(ch.id) }
                 Fast.shared.clearBads(for: ch.id)
                 Fast.shared.remember(ch.id, d)
+                // **165：直连起播的同时，后台把「页面身份」也备好。**
+                // 分片一跳最容易在起播后被按指纹挡；等它挡了再去开页面（几秒到十几秒）
+                // 内核早就判死换线了。这里提前备着，挡下来的第一片就能立刻由页面代取。
+                MavTicketStore.shared.noteSlug(slug, forUpstream: d)
+                Task { @MainActor in
+                    _ = await MavTicket.shared.ensure(slug: slug)
+                }
             } else if MavTicketStore.shared.get(slug: slug) == nil {
                 status = "正在准备片源（借浏览器身份取清单，第一次几秒）…"
                 Diag.shared.add("\(ch.name)：MissAV 直连和缓存都没通 → 取票 · \(slug)")
@@ -1351,8 +1358,11 @@ final class LiveStore: ObservableObject {
                     Fast.shared.clearBads(for: ch.id)
                     Diag.shared.add("\(ch.name)：票就绪 · 清单 \(t.text.count) 字节 → 原生内核起播")
                 } else {
-                    status = "这部这会儿取不到片源（直连和浏览器都没拿到清单）· 换一部试试"
-                    Diag.shared.add("\(ch.name)：直连和取票都没通 → 不起播（不让你对着黑屏等）")
+                    // 165：把「卡在哪一层」直接写在状态栏上，不再一律「播不了」。
+                    // 人机校验没过去 / 页面没打开 / 网络不通 —— 这三种处理方式完全不同。
+                    let why = MavTicket.shared.lastWhy
+                    status = "这部没取到片源：\(why) · 再点一次会重走一遍"
+                    Diag.shared.add("\(ch.name)：直连和取票都没通（\(why)）→ 不起播（不让你对着黑屏等）")
                     return
                 }
             }
