@@ -1356,7 +1356,6 @@ struct PosterCover: View {
     /// 主地址取不到时换上的镜像地址（jsDelivr 整包超限就 403）
     @State private var mirrorURL: URL?
 
-    @ViewBuilder
     /// 封面图统一画法（182）
     ///
     /// 一个区里封面的来源本来就不止一种：官方竖版海报 620x1060（0.585）、
