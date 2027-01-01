@@ -23,16 +23,24 @@ COVER_DIRS = ["covers_a", "covers_cn", "covers_mav"]
 
 
 def target_for(gid):
-    """每个区一个规格（按上一轮量出来的中位比例定）"""
-    if gid.startswith("ltx"):     return 720, 484   # 日片 1.487
-    if gid.startswith("vmg_b"):   return 720, 814   # 8 大系列 竖 0.884
+    """每个区一个规格（按上一轮量出来的中位比例定）
+
+    **2027-01-01（185）：成人区一律 620×1060（竖 0.585），跟 App 里格子比例一字不差。**
+    以前这里是「每区按早晚不同定一档」（日片 720×484、8 大系列 720×814、4K 720×814），
+    而 App 里竖版格子写死 0.738 —— 两套规格谁也没对上谁，结果每张卡都被 `framed()`
+    拿模糊底补一圈：用户看到的就是「封面变小了 / 两边糊成一片 / 怎么改都不对」。
+    现在图与格子同一个比例，`.fit` 下去完全重合，一条模糊边都不该有。
+    """
+    if gid.startswith("ltx"):     return 620, 1060  # 日片：跟成人区同一规格
+    if gid.startswith("vmg_b"):   return 620, 1060  # 8 大系列 竖
     # **216：女优区不再统一成横版 720×405。**
     # 那批封面是 620×1060 的竖版官方写真海报，塞进 1.78 的横框只能走「模糊补边」那条路，
     # 结果就是用户截图里看到的样子：一张竖海报缩在横框中间、两边糊成一片，
     # 海报底下那行发行方烧进去的白色片名也被一起缩成一条看不清的字。
     # 竖版海报就该按竖版显示 —— 这里直接跳过，App 按每张图自己的比例摆。
     if gid.startswith("vmg_a"):   return None
-    if gid.startswith("cn_4k"):   return 720, 814
+    if gid.startswith("cn_4k"):   return 620, 1060  # 4K 区：跟成人区同一规格
+    if gid.startswith("missav"):  return 500, 336   # MissAV：横版，跟横格子 1.488 一致
     return None
 
 
