@@ -507,6 +507,15 @@ enum Prefs {
     /// 想看清切一行（上限 460，不再 620），想扫得快切三列。选过会记住。
     static var posterColumns: Int {
         get {
+            // **183：升级后强制回一次「两列」**。
+            // 176 那版把默认设成一行，用户点过、值就存在这台机器上了 —— 光改默认值没用，
+            // 装上新版还是「一行」：一张片占满整屏、下面一片空（用户截图问「怎么显示成这样」）。
+            // 所以迁移一次：这个标记没写过 = 老设置 → 直接重置成两列，之后用户自己切的照旧记住。
+            if !d.bool(forKey: "poster.cols.mig183") {
+                d.set(2, forKey: "poster.cols")
+                d.set(true, forKey: "poster.cols.mig183")
+                return 2
+            }
             let v = d.integer(forKey: "poster.cols")
             return (v >= 1 && v <= 3) ? v : 2
         }
