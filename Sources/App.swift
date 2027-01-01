@@ -1272,17 +1272,11 @@ struct PosterCover: View {
             return LocalVault.thumbImage(fn)
         }
         guard raw.hasPrefix("bundle:") else { return nil }
-        let fn = String(raw.dropFirst("bundle:".count))
-        let ns = fn as NSString
-        let base = ns.deletingPathExtension
-        let ext = ns.pathExtension
-        for dir in bundleDirs {
-            if let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
-               let img = UIImage(contentsOfFile: p.path) {
-                return img
-            }
-        }
-        return nil
+        // **186：统一走带上限的缓存，按格子需要的尺寸降采样。**
+        // 以前是 `UIImage(contentsOfFile:)`，每张 620×1060 解出来 2.6MB，
+        // 三千多张一路滚上去没人回收 → 内存爆、图开始重复和错位。
+        return CoverImage.bundled(String(raw.dropFirst("bundle:".count)),
+                                  maxPixel: CoverImage.wallPixel)
     }
 
     /// 只读图片头里的宽高，**不解码整张图**（1.10.103 / 154）
@@ -1378,15 +1372,41 @@ struct PosterCover: View {
     /// 结果：格子永远一样大，脸和片名一个字都不切。
     @ViewBuilder
     private func framed(_ img: Image) -> some View {
-        ZStack {
+        // **186：比例对得上就一张铺满，不再无脑叠一层高斯模糊。**
+        //
+        // 模糊底是给「图比格子胖/瘦」用的补边手段，可 184 起封面已经统一成 620×1060、
+        // 格子也是 620:1060 —— 两者完全重合，那层 `blur(radius: 18)` 一点都露不出来，
+        // 却让**每一格**都多渲染一遍全尺寸图再高斯模糊一次。三千多格的封面墙滚起来，
+        // 这就是掉帧和内存吃紧的大头（内存一紧系统就开始丢图、复用旧图，
+        // 用户看到的就是「封面重复 + 张冠李戴」）。
+        // 只有确实对不上（比如横版截图掉进竖格子）才保留模糊底。
+        if needsBackdrop {
+            ZStack {
+                img.resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .blur(radius: 18)
+                    .opacity(0.55)
+                img.resizable()
+                    .aspectRatio(contentMode: .fit)
+            }
+            .clipped()
+        } else {
             img.resizable()
                 .aspectRatio(contentMode: .fill)
-                .blur(radius: 18)
-                .opacity(0.55)
-            img.resizable()
-                .aspectRatio(contentMode: .fit)
+                .clipped()
         }
-        .clipped()
+    }
+
+    /// 这张图的宽高比和格子差得远不远（差 4% 以内就当同一比例，直接铺满）
+    private var needsBackdrop: Bool {
+        guard let r = imageAspect, r > 0 else { return false }
+        return abs(r - ratio) / ratio > 0.04
+    }
+
+    private var imageAspect: CGFloat? {
+        if let img = healed, img.size.height > 0 { return img.size.width / img.size.height }
+        if let img = local, img.size.height > 0 { return img.size.width / img.size.height }
+        return nil
     }
 
     @ViewBuilder
@@ -1872,15 +1892,10 @@ struct CoverThumb: View {
         let raw = url.absoluteString
         guard raw.hasPrefix("bundle:") else { return }
         let fn = String(raw.dropFirst("bundle:".count))
-        let ns = fn as NSString
-        let base = ns.deletingPathExtension
-        let ext = ns.pathExtension
-        for dir in ["covers_a", "covers_cn"] {
-            if let p = Bundle.main.url(forResource: base, withExtension: ext, subdirectory: dir),
-               let img = UIImage(contentsOfFile: p.path) {
-                _local = State(initialValue: img)
-                return
-            }
+        // **186：走带总字节上限的缓存 + 按列表尺寸降采样**，并且把 `covers_mav` 补上
+        // （以前只找 covers_a / covers_cn，MissAV 区在列表视图里一张图都读不到，全靠联网求）
+        if let img = CoverImage.bundled(fn, maxPixel: CoverImage.listPixel) {
+            _local = State(initialValue: img)
         }
     }
 
