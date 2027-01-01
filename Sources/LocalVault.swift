@@ -255,10 +255,17 @@ final class LocalVault: ObservableObject {
         let inBox = isInsideDocuments(url)
         let started = inBox ? false : url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
-        // iCloud 上「只在云端」的文件要等系统下下来，这一下读不到就先明说，
-        // 别收成一条点开是黑屏的空记录。
+        // iCloud 上「只在云端」的文件要等系统下下来，这一下读不到就先等等，
+        // 别急着报「读不到」——用户看到的会是「明明选了却没导进来」。
+        if !fm.isReadableFile(atPath: url.path) {
+            // 最多等 20 秒（网速慢的 4K 原档也就这量级），每 0.3 秒探一次
+            for _ in 0..<66 {
+                if fm.isReadableFile(atPath: url.path) { break }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
         guard fm.isReadableFile(atPath: url.path) else {
-            return .failed(started ? "还没下载到本机" : "没有读取权限")
+            return .failed(started ? "还在云端没下到本机（先在「文件」里点一下下载）" : "没有读取权限")
         }
         let path = url.path
         // 同一份文件又选了一次：不重复摆一张卡

@@ -71,9 +71,19 @@ enum FileImport {
         // 否则「present 一个已经在 present 的控制器」会被系统直接丢掉，又是没反应。
         while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
 
-        // **asCopy: true（181）**：见文件头 ②。原地打开对网盘类 Provider 不可靠，
-        // 用户点「打开」会被系统当成取消，日志里就是「选择器取消了」。
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
+        // **`asCopy: true` 是「文件夹选不了」的元凶（1.10.136 / 187）。**
+        //
+        // 186 已经把 `.folder` 放进类型列表了，用户仍然报「本地导入还是老毛病，
+        // 根本看不见文件里的视频文件」——因为这里还在用**复制模式**：
+        // 系统规定复制模式**不支持选择文件夹**，文件夹在选择器里直接是灰的、点不了。
+        // 也就是说 186 那句「支持文件夹」压根没机会生效。
+        //
+        // 现在改回**原位模式**：文件夹可选，视频也不用先复制一份（3.8GB 的 4K 原档
+        // 复制一份就是双倍占地）。181 当初改成复制模式是为了绕开「点打开没反应」，
+        // 那个真因是主线程被新片扫描占满 + 云端文件没下载到本机，两处都已单独处理：
+        //  · 主线程占用 → `Store.scanNewPicks` 只在真扫到新片时才刷新；
+        //  · 云端「只在云端」的文件 → `LocalVault.absorb` 会等它下载下来，等不到就明说。
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: false)
         picker.allowsMultipleSelection = true
         picker.shouldShowFileExtensions = true
         picker.modalPresentationStyle = .formSheet
@@ -83,7 +93,7 @@ enum FileImport {
         // delegate 是 weak，不 retain 的话回调还没来就被回收 —— 这正好也是「点了没反应」的一种。
         objc_setAssociatedObject(picker, pickerDelegateKey, del, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
-        Diag.shared.add("本地影片 · 打开文件选择器（复制模式）")
+        Diag.shared.add("本地影片 · 打开文件选择器（原位模式 · 可选文件夹）")
         top.present(picker, animated: true)
 
         // **看门狗**：present 之后如果这个控制器被系统收走了、而 delegate 一次都没回调，
