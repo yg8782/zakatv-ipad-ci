@@ -789,17 +789,20 @@ struct SortBar: View {
                 }
             }
             Spacer(minLength: 0)
-            // **一行 / 两列切换（176）**：默认一行一部（官方原图看得清），
-            // 想一次多扫几部点一下切成两列，选过的会记住。
+            // **一行 / 两列 / 三列 循环（176 起；182 改三档、默认两列 = 中等）**
+            // 176 默认一行、单格 620 —— 一张封面半屏，跟区顶 132pt 的头图差三倍，
+            // 用户看截图就一句「尺寸错误」。默认回到两列（约 240pt，中等），
+            // 点一下循环：两列 → 三列 → 一行 → 两列。选过的会记住。
             Button {
-                Prefs.posterColumns = Prefs.posterColumns == 1 ? 2 : 1
+                Prefs.posterColumns = Prefs.posterColumns == 2 ? 3 : (Prefs.posterColumns == 3 ? 1 : 2)
                 store.visCacheDrop()
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: Prefs.posterColumns == 1
-                          ? "rectangle.grid.1x2" : "square.grid.2x2")
+                          ? "rectangle.grid.1x2"
+                          : (Prefs.posterColumns == 3 ? "square.grid.3x2" : "square.grid.2x2"))
                         .font(.system(size: 13))
-                    Text(Prefs.posterColumns == 1 ? "一行" : "两列")
+                    Text(Prefs.posterColumns == 1 ? "一行" : (Prefs.posterColumns == 3 ? "三列" : "两列"))
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .padding(.horizontal, 10)
@@ -860,17 +863,24 @@ struct PosterWall: View {
     @State private var importerBusy = false
 
     private var cols: [GridItem] {
-        // **1.10.125 / 176：默认一行一部（用户原话「一个片对应一张官方原图是一行」）。**
+        // **182：封面墙固定「中等」尺寸，一格多宽只由档位定，不再跟着图自己变。**
         //
-        // 216 那版是两列（当时说的是「尺寸中等」）：每格 230~300，官方竖版海报
-        // 缩到 260 宽左右，海报上的厂牌/片名/演员那几行字全靠猜。
-        // 官方原图要看清就得占满一行 —— 单列最大 620 宽（原图就是 620×840，不放大不糊）。
-        // 想一次多扫几部：排序栏右边那颗按钮切成两列，选过的会记住。
-        if Prefs.posterColumns == 1 {
-            return [GridItem(.flexible(minimum: 280, maximum: 620),
+        // 176 是「一行一部、单格最大 620」：官方海报确实看清了，但一张就半屏，
+        // 跟区顶 132pt 的女优头图摆在一页里差三倍 —— 用户截图说的「尺寸封面错误」
+        // 指的就是这个（一张小海报 + 下面一张巨型横图混在一页）。
+        // 三档都落在「中等」区间：
+        //   两列（默认）单格 226~272 · 三列 150~190 · 一行 280~460（不再 620）。
+        switch Prefs.posterColumns {
+        case 1:
+            return [GridItem(.flexible(minimum: 280, maximum: 460),
                              spacing: 14, alignment: .top)]
+        case 3:
+            return [GridItem(.adaptive(minimum: 150, maximum: 190),
+                             spacing: 11, alignment: .top)]
+        default:
+            return [GridItem(.adaptive(minimum: 226, maximum: 272),
+                             spacing: 12, alignment: .top)]
         }
-        return [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 14, alignment: .top)]
     }
 
     var body: some View {
@@ -1347,22 +1357,43 @@ struct PosterCover: View {
     @State private var mirrorURL: URL?
 
     @ViewBuilder
+    /// 封面图统一画法（182）
+    ///
+    /// 一个区里封面的来源本来就不止一种：官方竖版海报 620x1060（0.585）、
+    /// 裁过的 620x840（0.738）、厂牌横版场景图 499x281（1.776）。
+    /// 以前一格只按「这个区多数是哪一种」定比例，少数派被 `.fill` 切掉半张 ——
+    /// 用户截图里那张「小海报 + 巨型横图」的错乱感，一半来自格子宽度，另一半就是这里：
+    /// 横图塞进竖框，人被裁成一条。
+    ///
+    /// 现在不裁：**同一张图先铺满一遍压暗模糊当底，再把完整的一张等比放中间**。
+    /// 图比例对得上格子时两者完全重合，看起来和以前一样；
+    /// 对不上就是把整张完整摆进来，四周用自己那张图的模糊版填。
+    /// 结果：格子永远一样大，脸和片名一个字都不切。
+    @ViewBuilder
+    private func framed(_ img: Image) -> some View {
+        ZStack {
+            img.resizable()
+                .aspectRatio(contentMode: .fill)
+                .blur(radius: 18)
+                .opacity(0.55)
+            img.resizable()
+                .aspectRatio(contentMode: .fit)
+        }
+        .clipped()
+    }
+
+    @ViewBuilder
     private var content: some View {
         if let img = healed {
-            Image(uiImage: img)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+            framed(Image(uiImage: img))
         } else if let img = local {
-            Image(uiImage: img)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
+            framed(Image(uiImage: img))
         } else if let u = (mirrorURL ?? posterURL) {
             AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.15))) { phase in
                 switch phase {
                 case .success(let img):
-                    // 远程图这里拿到的是 SwiftUI.Image（不是 UIImage），量不到像素尺寸，
-                    // 所以就按 `portrait` 那个保守比例显示；能精确量的是内置图那条路（见 ratio）。
-                    img.resizable().aspectRatio(contentMode: .fill)
+                    // 远程图拿到的是 SwiftUI.Image，量不到像素尺寸；走 framed() 就不吃尺寸。
+                    framed(img)
                 case .failure:
                     if mirrorURL == nil, let alt = CoverMirror.alt(u) {
                         Color.clear.onAppear { mirrorURL = alt }
@@ -1374,8 +1405,7 @@ struct PosterCover: View {
                 }
             }
         } else {
-            // 132：清单里没封面（新收进来的片子还没抓图）时别只丢一块黑，
-            // 明写「暂无封面」，用户一眼知道是缺图，不是加载失败、也不是片坏了。
+            // 132：清单里没封面时别只丢一块黑，明写「暂无封面」，用户一眼知道是缺图。
             VStack(spacing: 5) {
                 Image(systemName: "photo").font(.system(size: 20))
                     .foregroundColor(Color(white: 0.50))
