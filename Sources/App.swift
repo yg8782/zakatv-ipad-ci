@@ -914,7 +914,7 @@ struct PosterWall: View {
 
             if store.visibleChannels.isEmpty {
                 if store.groupId == LocalVault.groupId {
-                    Text("这里还没有本机影片\n\n点上面「从「文件」导入影片」，选中你在 115 客户端下好的那个原档 mp4。\n也可以把文件放进「文件」App → 我的 iPad → ZakaTV，回到这里自动出现。\n\n播放走文件本身，不转码、不联网。")
+                    Text("这里还没有本机影片\n\n点上面「从「文件」导入影片」，可以选单个视频，也可以直接选整个文件夹（里面的 mp4/mkv 会一起收进来）。\n也可以把文件或文件夹放进「文件」App → 我的 iPad → ZakaTV，回到这里自动出现。\n\n播放走文件本身，不转码、不联网。")
                         .multilineTextAlignment(.center)
                         .font(.system(size: 13))
                         .foregroundColor(.gray)

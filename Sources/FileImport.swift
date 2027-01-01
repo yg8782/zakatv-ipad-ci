@@ -41,7 +41,14 @@ enum FileImport {
     /// 免得 mkv / ts 这类在系统里没有统一 UTType 的文件在选择器里是灰的、点不动。
     /// 真正的把关在 `LocalVault.absorb`（按扩展名判，不认的会明说「不是视频格式」）。
     static var contentTypes: [UTType] {
-        var t: [UTType] = [.movie, .mpeg4Movie, .quickTimeMovie, .video, .mpeg2TransportStream]
+        // **`folder` 必须放最前面（1.10.135 / 186）。**
+        //
+        // 用户原话：「本地导入打开文件夹不显示视频」。
+        // 以前这里只有影片类型：系统选择器里**文件夹是灰的、点不了「打开」**，
+        // 他要整季整包地导，只能一部一部点；真把一个目录硬塞进来（外部 App 打开方式），
+        // 下游 `absorb` 又只认扩展名，目录第一步就被判「不是视频格式」——
+        // 两条路都断，看着就是「文件夹里明明有片，导进去一部都没有」。
+        var t: [UTType] = [.folder, .movie, .mpeg4Movie, .quickTimeMovie, .video, .mpeg2TransportStream]
         for ext in ["mkv", "webm", "flv", "wmv", "avi", "m2ts", "ts", "mpg", "mpeg"] {
             if let u = UTType(filenameExtension: ext) { t.append(u) }
         }

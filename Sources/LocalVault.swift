@@ -155,14 +155,54 @@ final class LocalVault: ObservableObject {
 
     // MARK: - 导入
 
-    /// 从文件选择器选的这一批收进库（可以多选）
+    /// 从文件选择器选的这一批收进库（可以多选，也可以直接选文件夹）
     func add(urls: [URL]) async {
         guard !urls.isEmpty else { return }
         importing = true
-        tip = "正在读取 \(urls.count) 个文件…"
+
+        // **选目录的先展开（1.10.135 / 186）。**
+        //
+        // 用户原话：「本地导入打开文件夹不显示视频」——他选的是整个文件夹。
+        // 以前这里拿到的每个 URL 都直接丢给 `absorb`，而 `absorb` 第一步按扩展名把关，
+        // 目录没有扩展名 → `.failed("不是视频格式")`，于是「导进来了、一部都没有」，
+        // 提示还只有一句「没导进来：xxx（不是视频格式）」。
+        // 现在：目录就地展开（含子文件夹），里面的视频逐个收；一个都没有时明说清楚。
+        var files: [URL] = []
+        var emptyFolders: [String] = []
+        // 目录的外部权限要**持到整批 absorb 跑完**才松：
+        // 展开完就 stop 的话，子文件再读会「没有读取权限」（iCloud / 网盘目录最容易中）。
+        var scopedDirs: [(URL, Bool)] = []
+        defer { for (d, s) in scopedDirs where s { d.stopAccessingSecurityScopedResource() } }
+
+        for u in urls {
+            let isDir = (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            if isDir {
+                scopedDirs.append((u, u.startAccessingSecurityScopedResource()))
+                let got = expandFolder(u)
+                Diag.shared.add("本地影片 · 文件夹「\(u.lastPathComponent)」里找到 \(got.count) 个视频")
+                if got.isEmpty { emptyFolders.append(u.lastPathComponent) }
+                files.append(contentsOf: got)
+            } else {
+                files.append(u)
+            }
+        }
+
+        guard !files.isEmpty else {
+            importing = false
+            if emptyFolders.isEmpty {
+                tip = "没有可导入的新文件"
+            } else {
+                let names = emptyFolders.prefix(2).joined(separator: "、")
+                tip = "「\(names)」里没找到视频（支持 mp4 / mov / mkv / ts）"
+            }
+            Diag.shared.add("本地影片 · \(tip)")
+            return
+        }
+
+        tip = "正在读取 \(files.count) 个文件…"
         var ok = 0
         var failed: [String] = []
-        for u in urls {
+        for u in files {
             let r = await absorb(u)
             switch r {
             case .added: ok += 1
@@ -172,6 +212,32 @@ final class LocalVault: ObservableObject {
         }
         importing = false
         tips(ok: ok, failed: failed)
+    }
+
+    /// 把一个目录（含子目录，最深 5 层）里的视频全找出来（1.10.135 / 186）。
+    ///
+    /// 现场：用户把一整季按文件夹下好，放进「文件」App，点导入时选的是那个文件夹。
+    /// 老逻辑只认文件，目录直接判失败 —— 这就是「打开文件夹不显示视频」。
+    private func expandFolder(_ dir: URL) -> [URL] {
+        // 权限由 `add` 统一持有到整批导完，这里不再自己 start/stop
+        var out: [URL] = []
+        let keys: Set<URLResourceKey> = [.isRegularFileKey]
+        if let en = fm.enumerator(at: dir,
+                                  includingPropertiesForKeys: Array(keys),
+                                  options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+            while let u = en.nextObject() as? URL {
+                // 再深就是在往里挖别人的备份目录了，五层够放「剧名/季/集」
+                if en.level > 5 { en.skipDescendants(); continue }
+                guard Self.exts.contains(u.pathExtension.lowercased()) else { continue }
+                if (try? u.resourceValues(forKeys: keys).isRegularFile) == true {
+                    out.append(u)
+                }
+            }
+        }
+        // 按文件名排：剧集按集号顺，不会每次导入顺序乱跳
+        return out.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
     }
 
     private enum Absorb { case added, duplicate, failed(String) }
@@ -314,8 +380,11 @@ final class LocalVault: ObservableObject {
                 if (try? u.resourceValues(forKeys: Set(keys)).isRegularFile) == true {
                     found.append(u)
                 }
-                // 只往下一层：Documents/movies/*.mp4 这种收，再深就不管了
-                if en.level > 2 { en.skipDescendants() }
+                // **185 起不再卡「只往下一层」。**
+                // 用户把剧集按文件夹放：Documents/剧名/第一季/01.mp4 是第 3 层，
+                // 老判断 `level > 2` 直接跳过 → 打开本地区一部都没有（「文件夹不显示视频」）。
+                // 放到 6 层，跳的还是隐藏文件和包，不会去翻下载专区和别人的目录。
+                if en.level > 6 { en.skipDescendants() }
             }
         }
         guard !found.isEmpty else { return }
