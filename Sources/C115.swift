@@ -73,10 +73,16 @@ enum C115 {
     /// 2. 清单里这一部标了 4K（pickcode 在 `Prefs.pick4Ks` 名单里）→ 只给它 4K
     /// 3. 其余一律 1080
     static func want4K(for url: String) -> Bool {
-        if Prefs.cloud4K { return true }
-        let list = Prefs.pick4Ks
-        guard !list.isEmpty, let mine = pickcode(from: url) else { return false }
-        return list.contains(mine)
+        // **2027-01-01（184）：单片 4K 名单停用，只认设置里的总开关。**
+        //
+        // 真机 183 日志里唯一播不出来的 115 片，全是「这部片指定 4K 档」那几条：
+        // 4K 子清单的分片单张 8~10MB，而内核是串行取片、一片下完才要下一片，
+        // iPad 上取一片就要好几秒 —— 缓冲一空就 reconnect，表现就是「点了黑屏 /
+        // 播两下就停」。1080 那档单张 2~4MB，同样的网络能连播。
+        //
+        // 用户真正要的是「点开能播」，不是「一定要 4K」。想看 4K 就在设置里
+        // 明着打开「走 4K 档」，他自己知道代价；默认一律 1080，别再拿名单偷偷抬档。
+        return Prefs.cloud4K
     }
 
     /// 把一个 HLS master 清单裁到「只留一档」。

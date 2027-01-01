@@ -945,8 +945,17 @@ final class PlaylistRelay {
             }
             // 115 的分片认 Cookie + 它自己的 UA；MissAV 的分片认 Referer + 浏览器 UA。
             // 两家都是「内核直连必 403」，都得由中继替它带对头。
+            //
+            // **2027-01-01（184）：115 分片改走 serveSegment，不再走 serveCloudFile。**
+            //
+            // 以前 115 每一片都新开一条 URLSession、下完才回给内核，没有缓存也没有预取：
+            // · mpv 对同一片会重复请求（analyze / 重连 / 回退），每重复一次就是再下 3.7MB，
+            //   iPad 那点带宽被反复吃干 —— 这就是「播一播就停」；
+            // · 内核要下一片时才去取，取片那几秒没有任何数据进来，缓冲一空就 reconnect。
+            // serveSegment 这条路本来就带着「内存缓存 + 命中后立刻预取下一片 + 403 退避」，
+            // 直播分片一直靠它跑得稳，115 只是没接上。
             if C115.isCloudHost(cu.absoluteString) {
-                serveCloudFile(fd, url: cu, req: req)
+                serveSegment(fd, id: String(bits[0]), seqNo: n)
             } else if AppConfig.isMissavCDN(cu.host) {
                 // **162：MissAV 的分片必须边收边发。**
                 // 161 真机日志里「清单拿到了（71896 字节）、画面一个都不出、19 秒超时」就是卡在这一跳：
@@ -2069,6 +2078,16 @@ final class PlaylistRelay {
                                type: "application/vnd.apple.mpegurl", status: 200, redirect: nil)
         lock.unlock()
         clearFailId(id)
+        // **起播预热（184）**：内核拿到清单后第一件事就是要第 1 片。
+        // 以前这一片只能等内核来要、中继才去 115 取，取完 3~4MB 才出第一帧 ——
+        // 真机上「点开先黑两秒、网一慢直接判死」就是这一段。先替它把前两片抢进缓存。
+        prefetch(id: id, seq: 1)
+        prefetch(id: id, seq: 2)
+        // 交给内核的到底是什么（排查「内核说认不出格式」时这一行最有用）：
+        // 只记头两行 + 总字节，不带分片签名。
+        let headLines = payloadText.split(separator: "\n").prefix(2).joined(separator: " / ")
+        Diag.shared.addThrottled("115 清单交给内核 · \(payload.count) 字节 · \(n) 片 · 头 \(String(headLines.prefix(72)))",
+                                 key: "relay.c115hand.\(id)", seconds: 20)
         // 点播清单唯一的健康判据：分片地址数 ≥ #EXTINF 数（一一对应才说明整表都拿到了）
         let rate = keptDur > 0 ? "\(n)/\(keptDur)" : "\(n)"
         let podName = Self.podName(base)
@@ -3449,7 +3468,10 @@ final class PlaylistRelay {
         // 直连路径先试「边收边发」：首字节立刻进内核，不用等整片下完。
         // 走隧道的主机不在这儿试（那批要经用户的节点，另有通路）；
         // 刚被源站拒过的也不试，省掉 2.5 秒白等。
-        if let h = u.host, !Tunnel.shared.isForcedHost(h), !recentlyFailed(u.absoluteString),
+        // 115 的分片必须带 Cookie + 它自己的 UA，裸 socket 这条不带任何头，直取必被拒；
+        // 让它直接落到下面 fetchSegment（走 decorate，登录态齐）。
+        if let h = u.host, !Tunnel.shared.isForcedHost(h),
+           !C115.isCloudHost(u.absoluteString), !recentlyFailed(u.absoluteString),
            case .done(let pumped, let complete) = streamSegment(fd, u: u, id: id, deadline: deadline) {
             if complete, !pumped.isEmpty {
                 lock.lock()
@@ -3586,7 +3608,11 @@ final class PlaylistRelay {
             // 115 的分片绝不 302 交回内核：内核没有 Cookie / 不带 115 的 UA，去了就是 403。
             // 直接 502 让内核重试同一条，中继下一轮再代取（这片的连接有时只是抖一下）。
             if C115.isCloudHost(u.absoluteString) {
-                Diag.shared.addThrottled("115 分片这轮没取到 · 让内核重试（不交内核直连） · \(res.error ?? "HTTP \(res.status)")",
+                // **184：先重取一份清单换新签名，别拿老地址让内核反复重试。**
+                // 115 的签名会过期 / 换边缘，403 是常态而不是「源站封我们」；
+                // 重取一次通常就通了，比让内核重试 3 次老地址强得多。
+                if retryCloudSeg(id: id, seq: seqNo, fd: fd) { return }
+                Diag.shared.addThrottled("115 分片这轮没取到（已重取名一次）· 让内核重试（不交内核直连） · \(res.error ?? "HTTP \(res.status)")",
                                          key: "seg.c115fail.\(id).\(seqNo)", seconds: 20)
                 reply(fd, 502, "text/plain", Data("cloud segment retry".utf8))
                 return
@@ -3661,6 +3687,75 @@ final class PlaylistRelay {
     /// 1. 只抢「下一片」，不贪多 —— 抢多了就是跟正在播的那片抢跨境带宽，反而更卡。
     /// 2. 抢失败**不判死源**（markFailId 不在这条路上），预取是加分项，不该影响选源。
     /// 3. 全程后台线程 + 同一片去重，绝不阻塞内核的请求。
+    /// **115 分片重签名后再取一次（2027-01-01 / 184）。**
+    /// 返回 true = 这一片的字节已经回给内核了，调用方直接 return。
+    /// 返回 false = 重取也没成，让调用方照旧报错。
+    private func retryCloudSeg(id: String, seq: Int, fd: Int32) -> Bool {
+        guard let fresh = refreshCloudSegMap(id: id), let ns = fresh[seq],
+              let nu = URL(string: ns) else { return false }
+        let again = fetchSegment(nu, budget: Date().addingTimeInterval(16))
+        guard (200..<400).contains(again.status), !again.body.isEmpty else { return false }
+        lock.lock()
+        var m = segBody[id] ?? [:]
+        m[seq] = SegBody(at: Date(), body: again.body)
+        _ = Self.trimChannel(&m, keepSeq: seq)
+        segBody[id] = m
+        Self.trimSegmentCache(&segBody)
+        lock.unlock()
+        Diag.shared.addThrottled("115 分片签名过期 → 重取清单换新地址拿到（第 \(seq) 片 · \(again.body.count) 字节）",
+                                 key: "seg.c115refresh.\(id)", seconds: 20)
+        reply(fd, 200, "video/mp2t", again.body)
+        prefetchNext(id: id, after: seq)
+        return true
+    }
+
+    /// **重新取一份 115 清单的分片地图（2027-01-01 / 184）。**
+    ///
+    /// 115 的分片地址是带签名的，签在「签发时那台 CDN 边缘 + 那一刻」上：
+    /// 播到一半地址过期、或者 CDN 换了边缘，老地址就一律 403。
+    /// 以前这里只回一条 502 让内核重试 —— 内核手里还是同一条老地址，重试几次照样 403，
+    /// 于是判这条候选死、跳下一部，用户看到的就是「播到一半自己跳了 / 直接黑屏」。
+    ///
+    /// 现在由中继重走一遍 master → 子清单，拿到一批新签名的地址写回 `segURL[id]`。
+    /// 拿不到就返回 nil，调用方照旧报错，不影响别的通路。
+    private func refreshCloudSegMap(id: String) -> [Int: String]? {
+        lock.lock()
+        let upStr = upstream[id]
+        lock.unlock()
+        guard let upStr, C115.isCloudHost(upStr), let base = URL(string: upStr) else { return nil }
+        guard let got = cloudGet(upStr, seconds: 12), (200..<400).contains(got.status),
+              let t0 = Self.decodeText(got.body) else { return nil }
+        let text = C115.normalize(t0)
+
+        var listText = text
+        var listURL = base
+        if !text.contains("#EXTINF") {
+            guard let v = C115.bestVariant(text, want4K: C115.want4K(for: upStr)) else { return nil }
+            let vurl = absolute(v, base: base) ?? v
+            guard let vu = URL(string: vurl),
+                  let sub = cloudGet(vurl, seconds: 12), (200..<400).contains(sub.status),
+                  let st = Self.decodeText(sub.body) else { return nil }
+            listText = st
+            listURL = vu
+        }
+        var map: [Int: String] = [:]
+        var n = 0
+        for raw in listText.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw).trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            guard let abs = absolute(line, base: listURL) else { continue }
+            n += 1
+            map[n] = abs
+        }
+        guard !map.isEmpty else { return nil }
+        lock.lock()
+        segURL[id] = map
+        lock.unlock()
+        Diag.shared.addThrottled("115 清单已重取 · \(map.count) 片新签名",
+                                 key: "seg.c115remark.\(id)", seconds: 30)
+        return map
+    }
+
     private func prefetchNext(id: String, after seq: Int) {
         // 2026-12-24：一次抢**两片**。YouTube 那批一片 5 秒 / 2.5~3.6MB，
         // 跨境抖一下就是 1~2 秒，只备一片顶不住；而 1 秒一片的薄源（华视）
