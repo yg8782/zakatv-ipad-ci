@@ -443,10 +443,72 @@ final class LiveStore: ObservableObject {
     /// 当前分组。`__section` = 大区聚合视图（成人A片区跨分区搜片）。
     var currentGroup: GroupDTO? {
         if groupId == Self.sectionGroupId, let sec = sectionScope {
-            let chs = groups.filter { $0.section == sec }.flatMap { $0.channels }
+            let chs = Self.dedupeSection(groups.filter { $0.section == sec }.flatMap { $0.channels })
             return GroupDTO(id: Self.sectionGroupId, name: sec, channels: chs, section: sec)
         }
         return groups.first { $0.id == groupId }
+    }
+
+    /// **187 · 大区聚合去重（用户原话：「成人A片区封面还是全是重复和错误」）**
+    ///
+    /// 真因不在渲染、也不在内存：A 区是把 19 个分区**摊平**成一页（8 大系列 + 8 位女优
+    /// + LTX + 欧美中文 + MissAV），同一部片本来就会同时属于「厂牌区」和「女优区」，
+    /// 于是同一条片、同一张内置封面在聚合页里出现两次 —— 实测 3015 条里 80 张封面
+    /// 被 160 条条目共用，全都是这种「一片两挂」。用户看到的就是一片重复。
+    ///
+    /// 这里按片名做一层归并：同一部片只留第一条（优先留带内置封面的那条），
+    /// 各分区内部照旧一条不少，只有聚合视图不再重复。
+    static func dedupeSection(_ list: [ChannelDTO]) -> [ChannelDTO] {
+        var best: [String: Int] = [:]
+        var out: [ChannelDTO] = []
+        out.reserveCapacity(list.count)
+        for c in list {
+            let k = sectionKey(c)
+            if k.isEmpty {
+                out.append(c)
+                continue
+            }
+            if let i = best[k] {
+                // 已经有了：只有「新这条带内置封面、旧那条没有」才换掉，其余一律跳过
+                if out[i].cover == nil, c.cover != nil { out[i] = c }
+                continue
+            }
+            best[k] = out.count
+            out.append(c)
+        }
+        return out
+    }
+
+    /// 聚合页的归并键。
+    ///
+    /// 优先用**内置封面文件名**：A 区这批官方海报一部片一张，文件名跟片子一一对应。
+    /// 实测这样能精确抓到同一部片的两次挂载（各分区里片名写法不一样：
+    /// 「Transfixed 26 09 23 …」和「Narcos-tfx-26-09-23-…」、「SONE-930 [4K60F].restored」
+    /// 和「SONE-930-LTX」，靠片名怎么归一都合不到一起，靠封面文件一次就准）。
+    /// 没有内置封面的条目退回片名归一，按画质/修复/水印后缀合。
+    static func sectionKey(_ c: ChannelDTO) -> String {
+        if let cov = c.cover, cov.hasPrefix("bundle:") {
+            return "cov:" + String(cov.dropFirst("bundle:".count)).lowercased()
+        }
+        return "t:" + filmKey(c.name)
+    }
+
+    /// 片名归一：去掉画质 / 修复 / 水印这类「同一部片的不同版本」后缀，只留片名本身。
+    static func filmKey(_ name: String) -> String {
+        let stop: Set<String> = ["4k", "2k", "8k", "hd", "fhd", "uhd", "sd",
+                                 "1080p", "720p", "2160p", "1080", "720", "2160",
+                                 "ltx", "restored", "restore", "wm", "watermark",
+                                 "uncensored", "uncen", "sub", "unc", "fix", "reup"]
+        var buf = ""
+        for ch in name.lowercased().unicodeScalars {
+            if CharacterSet.alphanumerics.contains(ch) {
+                buf.unicodeScalars.append(ch)
+            } else {
+                buf.append(" ")
+            }
+        }
+        let kept = buf.split(separator: " ").map(String.init).filter { !stop.contains($0) }
+        return kept.joined(separator: "")
     }
 
     /// 大区聚合视图的假分组 id
