@@ -36,9 +36,15 @@ enum SelfCheck {
         case cloudOK       = "115 云盘 通"
         case cloudDead     = "115 云盘 断"
         /// 磁力条目（`vmg:`）要等 peer，根本不走 HTTP，自检不测它。
-        case magnet        = "磁力片(不测)"
+        case magnet      = "磁力片(不测)"
         /// 同区同批（同一个 115 文件夹同一账号），已抽查过，这一台没单独测。
-        case skipped       = "同批抽样未测"
+        case skipped      = "同批抽样未测"
+        /// 本机导入的文件（`localv:<id>`）：不走网络，查文件在不在、读不读得到。
+        case localOK      = "本机文件 在"
+        case localDead    = "本机文件 找不到"
+        /// MissAV 那类片源：静态清单必须带「取票」那套身份才给，直连 403 是常态，
+        /// 不能算「这台坏了」——真播的时候走取票/中继那条路。
+        case ticket       = "片源需取票(不判死)"
 
         /// 一句话说清这条该怎么理解 —— 自检报告里直接给用户看的是这句，不是错误码。
         var explain: String {

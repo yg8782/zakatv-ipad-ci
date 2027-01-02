@@ -445,6 +445,16 @@ final class MPVEngine: ObservableObject {
         mpv_set_option_string(h, "stream-lavf-o",
                               "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
 
+        // 188：用户「播一播就卡」的直接原因。mpv 对网络直播默认只留约 1 秒缓存，
+        // 而组播转单播这类源带宽抖动极大（同一条源实测 30 秒内从 1MB/s 掉到 80KB/s），
+        // 抖一下就把缓存吃干 → 画面定住等数据。给 12 秒缓存吸收抖动。
+        // cache-pause-initial=no：起播不等缓存填满，仍然是点开就出画面，只是开播后把余量攒起来。
+        mpv_set_option_string(h, "cache", "yes")
+        mpv_set_option_string(h, "cache-secs", "12")
+        mpv_set_option_string(h, "cache-pause-initial", "no")
+        mpv_set_option_string(h, "demuxer-max-bytes", "64MiB")
+        mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB")
+
         // 台湾/成人区那批网关源是 302 跳到 https，但证书名跟域名对不上（CDN 前置），
         // mpv 默认 tls-verify=yes 会直接拒绝 → 台全黑。这类转发站证书普遍不规范，关掉校验才能解。
         mpv_set_option_string(h, "tls-verify", "no")

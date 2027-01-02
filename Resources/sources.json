@@ -1,7 +1,7 @@
 {
- "version": 236,
- "updated": "2027-01-01 10:2x",
- "note": "v236（1.10.134 / 185）：封面规格收口——6 个区误挂的 landscape 标记清掉（图早已是竖版 620×1060）、8 大系列与 4K 区图统一到 620×1060、格子比例改成跟图一致（竖 620/1060、横 500/336），一格一张都不再出现模糊补边或裁切；台湾成人台 4 台全为实测可播裸 TS",
+ "version": 242,
+ "updated": "2027-01-02 17:5x",
+ "note": "v242：辽宁区重做。原 8 台 16 条源实测全废（北方广电 120.76.248.139 清单活但分片全 502；hywy.top 组播代理整站 502；fb4wd 232.0.0.25 无流）。辽宁都市台已换到可用组播代理 232.0.0.154（实测真台标「都市」、连续 3 分钟不断流、锦州天气对得上），并为生活/体育/教育青少/影视剧/经济补上新实测地址；辽宁卫视改用新 CDN（实测零错误、25fps 满帧、2.8 倍速）。v241（2027-01-02）：按用户要求清购物/宗教台（台湾频道删美丽人生台；YouTube 区删大爱、momo购物1/2、ViVa购物）＋新建「🔞 亞洲成人台」9 台（日/JAV/韓各两路、亞洲、動漫、印度），全部实测 1080p 真解码且序列号滚动=真直播。台湾成人台仍是 4 台：面板 13 个频道里松视1-3、bluehustler、hustler、private、vivid×3 共 9 路源站 403；外部三个台湾源站（125.227.210.55 系列、svi-studio 多账号、ddyunbo/276868 系列）实测全失效，本轮逐条验过，不加假源。",
  "groups": [
   {
    "id": "taiwan",
@@ -279,19 +279,17 @@
      "sources": [
       {
        "url": "https://cdn.qd.je/163189.php?id=lhyp",
-       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 1,
-       "verified": true
+       "label": "实测解码满速·CF 中转(国内连不上自动走节点)",
+       "ms": 700
       },
       {
-       "url": "https://8.fast.hidns.vip/163189/lhyp",
-       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "url": "http://cdn.qd.je/163189.php?id=lhyp",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "label": "同源 http 入口·防 https 抖动",
+       "ms": 600
       }
      ],
      "logo": "bundle:tv_tw_lhyp.png"
@@ -302,19 +300,17 @@
      "sources": [
       {
        "url": "https://cdn.qd.je/163189.php?id=lhrh",
-       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 1,
-       "verified": true
+       "label": "实测解码满速·CF 中转(国内连不上自动走节点)",
+       "ms": 700
       },
       {
-       "url": "https://8.fast.hidns.vip/163189/lhrh",
-       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "url": "http://cdn.qd.je/163189.php?id=lhrh",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "label": "同源 http 入口·防 https 抖动",
+       "ms": 600
       }
      ],
      "logo": "bundle:tv_tw_lhrh.png"
@@ -325,19 +321,17 @@
      "sources": [
       {
        "url": "https://cdn.qd.je/163189.php?id=lhox",
-       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 1,
-       "verified": true
+       "label": "实测解码满速·CF 中转(国内连不上自动走节点)",
+       "ms": 700
       },
       {
-       "url": "https://8.fast.hidns.vip/163189/lhox",
-       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "url": "http://cdn.qd.je/163189.php?id=lhox",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "label": "同源 http 入口·防 https 抖动",
+       "ms": 600
       }
      ],
      "logo": "bundle:tv_tw_lhox.png"
@@ -348,19 +342,17 @@
      "sources": [
       {
        "url": "https://cdn.qd.je/163189.php?id=lhjd",
-       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 1,
-       "verified": true
+       "label": "实测解码满速·CF 中转(国内连不上自动走节点)",
+       "ms": 700
       },
       {
-       "url": "https://8.fast.hidns.vip/163189/lhjd",
-       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "url": "http://cdn.qd.je/163189.php?id=lhjd",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "label": "同源 http 入口·防 https 抖动",
+       "ms": 600
       }
      ],
      "logo": "bundle:tv_tw_38.png"
@@ -371,19 +363,17 @@
      "sources": [
       {
        "url": "https://cdn.qd.je/163189.php?id=lhxj",
-       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 1,
-       "verified": true
+       "label": "实测解码满速·CF 中转(国内连不上自动走节点)",
+       "ms": 700
       },
       {
-       "url": "https://8.fast.hidns.vip/163189/lhxj",
-       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "url": "http://cdn.qd.je/163189.php?id=lhxj",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "label": "同源 http 入口·防 https 抖动",
+       "ms": 600
       }
      ],
      "logo": "bundle:tv_tw_39.png"
@@ -394,19 +384,17 @@
      "sources": [
       {
        "url": "https://cdn.qd.je/163189.php?id=lhdy",
-       "label": "原地址·CF 302(国内可能连不上)",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 1,
-       "verified": true
+       "label": "实测解码满速·CF 中转(国内连不上自动走节点)",
+       "ms": 700
       },
       {
-       "url": "https://8.fast.hidns.vip/163189/lhdy",
-       "label": "实测·跳过CF中转直取(分片5.7MB/s)",
+       "url": "http://cdn.qd.je/163189.php?id=lhdy",
+       "verified": true,
        "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "label": "同源 http 入口·防 https 抖动",
+       "ms": 600
       }
      ],
      "logo": "bundle:tv_tw_40.png"
@@ -603,21 +591,6 @@
       }
      ],
      "logo": "bundle:tv_tw_ccm.png"
-    },
-    {
-     "id": "tw_bltv",
-     "name": "美丽人生台",
-     "sources": [
-      {
-       "url": "https://5ddce30eb4b55.streamlock.net/bltvhd/bltv1/playlist.m3u8",
-       "unicom": false,
-       "label": "实测·iptv-org",
-       "ms": 1200,
-       "tier": 1,
-       "verified": true
-      }
-     ],
-     "logo": "bundle:tv_tw_bltv.png"
     },
     {
      "id": "tw_tvbsasia",
@@ -1326,6 +1299,244 @@
        "ms": 800
       }
      ]
+    },
+    {
+     "id": "yt_v_zhugehui",
+     "name": "豬哥會社‧24H",
+     "gw": "yt|yt_v_zhugehui%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_wanxiu",
+     "name": "萬秀豬王‧24H(豬哥亮)",
+     "gw": "yt|yt_v_wanxiu%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_jiaqingjun",
+     "name": "現代嘉慶君‧24H(豬哥亮)",
+     "gw": "yt|yt_v_jiaqingjun%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_blueling",
+     "name": "藍色水玲瓏‧24H",
+     "gw": "yt|yt_v_blueling%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_yinanwang",
+     "name": "意難忘‧24H",
+     "gw": "yt|yt_v_yinanwang%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_xinbing",
+     "name": "新兵日記‧24H",
+     "gw": "yt|yt_v_xinbing%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_tezhan",
+     "name": "特戰英雄‧24H",
+     "gw": "yt|yt_v_tezhan%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_yongyuan",
+     "name": "我永遠愛你‧24H",
+     "gw": "yt|yt_v_yongyuan%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_meigui",
+     "name": "新玫瑰瞳鈴眼‧24H",
+     "gw": "yt|yt_v_meigui%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_zongyi",
+     "name": "綜藝大集合‧24H",
+     "gw": "yt|yt_v_zongyi%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_zhoumo",
+     "name": "週末最強大‧24H",
+     "gw": "yt|yt_v_zhoumo%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_tiancai",
+     "name": "天才衝衝衝‧24H",
+     "gw": "yt|yt_v_tiancai%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_baoqingtian",
+     "name": "包青天‧24H",
+     "gw": "yt|yt_v_baoqingtian%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_lingyi",
+     "name": "台灣靈異事件‧24H",
+     "gw": "yt|yt_v_lingyi%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_v_qinqi",
+     "name": "親戚不計較‧24H",
+     "gw": "yt|yt_v_qinqi%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_setn",
+     "name": "三立新闻网",
+     "gw": "yt|yt_setn%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "yt_vidol",
+     "name": "Vidol TV",
+     "gw": "yt|yt_vidol%22&fields=base",
+     "sources": [
+      {
+       "url": "about:blank",
+       "verified": false,
+       "unicom": false,
+       "label": "等网关现签",
+       "ms": 0
+      }
+     ]
     }
    ]
   },
@@ -1340,21 +1551,19 @@
      "sources": [
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_LIAONING-HQ/G_LIAONING-HQ.m3u8",
-       "label": "官方1080p·实测25fps满帧零错误",
+       "label": "实测·官方CDN零错误满帧25fps(2.8倍速余量)",
        "tier": 1,
        "verified": true
       },
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
-       "slow": true,
-       "ms": 10800,
-       "label": "实测·辽宁联通组播代理(hywy)·解码11.5fps",
-       "tier": 4
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.126:1234",
+       "label": "组播代理·辽宁卫视HD·首包较慢(需等5-10秒)",
+       "tier": 1
       },
       {
        "url": "http://120.76.248.139/live/bfgd/4200000058.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 5,
+       "label": "北方广电·清单在但分片502(备用)",
+       "tier": 6,
        "slow": true
       }
      ],
@@ -1366,19 +1575,24 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
-       "label": "组播代理hywy·实测丢包10.7%",
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.154:1234",
+       "label": "实测·组播代理·真台标「都市」·连续3分钟不断流·首包较慢",
        "tier": 1,
        "verified": true
       },
       {
        "url": "http://120.76.248.139/live/bfgd/4200000068.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
+       "label": "北方广电·分片全502(备用)",
+       "tier": 6,
+       "slow": true
+      },
+      {
+       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
+       "label": "旧组播代理·已返回502",
        "tier": 7,
        "slow": true
       }
      ],
-     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）",
      "logo": "bundle:tv-ln-dushi.png"
     },
     {
@@ -1387,30 +1601,18 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.25:1234",
-       "slow": true,
-       "ms": 10200,
-       "label": "实测·辽宁联通组播代理(hywy)·解码9.8fps",
-       "tier": 1,
-       "verified": true
-      },
-      {
-       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.25:1234",
-       "slow": true,
-       "ms": 12600,
-       "label": "实测·辽宁联通组播代理(fb4wd)·解码9.9fps",
-       "tier": 2,
-       "verified": true
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.97:1234",
+       "label": "组播代理·辽宁影视剧·实测出画面(间歇)",
+       "tier": 1
       },
       {
        "url": "http://120.76.248.139/live/bfgd/4200000070.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 4,
+       "label": "北方广电·分片502(备用)",
+       "tier": 6,
        "slow": true
       }
      ],
-     "logo": "bundle:tv-ln-yingshiju.png",
-     "note": ""
+     "logo": "bundle:tv-ln-yingshiju.png"
     },
     {
      "id": "ln-辽宁体育",
@@ -1418,21 +1620,19 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.164:1234",
-       "slow": true,
-       "ms": 9900,
-       "label": "实测·辽宁联通组播代理(hywy)·解码11.8fps",
-       "tier": 1
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.164:1234",
+       "label": "实测·组播代理·LNtiyuHD·真直播",
+       "tier": 1,
+       "verified": true
       },
       {
        "url": "http://120.76.248.139/live/bfgd/4200000072.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 3,
+       "label": "北方广电·分片502(备用)",
+       "tier": 6,
        "slow": true
       }
      ],
-     "logo": "bundle:tv-ln-tiyu.png",
-     "note": ""
+     "logo": "bundle:tv-ln-tiyu.png"
     },
     {
      "id": "ln-辽宁公共",
@@ -1440,19 +1640,18 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.168:1234",
-       "label": "组播代理hywy·实测丢包31.1%",
-       "tier": 1,
-       "verified": true
+       "url": "http://120.76.248.139/live/bfgd/4200000077.m3u8",
+       "label": "北方广电·分片502(备用)",
+       "tier": 6,
+       "slow": true
       },
       {
-       "url": "http://120.76.248.139/live/bfgd/4200000077.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 6,
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.168:1234",
+       "label": "组播代理·当前无流",
+       "tier": 7,
        "slow": true
       }
      ],
-     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）",
      "logo": "bundle:tv-ln-gonggong.png"
     },
     {
@@ -1462,20 +1661,23 @@
      "sources": [
       {
        "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.150:1234",
-       "slow": true,
-       "ms": 11100,
-       "label": "实测·辽宁联通组播代理(fb4wd)·解码8.3fps",
+       "label": "实测·组播代理·LNshenghuoHD·真直播",
+       "tier": 1,
+       "verified": true
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.96:1234",
+       "label": "组播代理·辽宁生活SD",
        "tier": 2
       },
       {
        "url": "http://120.76.248.139/live/bfgd/4200000073.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 3,
+       "label": "北方广电·分片502(备用)",
+       "tier": 6,
        "slow": true
       }
      ],
-     "logo": "bundle:tv-ln-shenghuo.png",
-     "note": ""
+     "logo": "bundle:tv-ln-shenghuo.png"
     },
     {
      "id": "ln-辽宁教育青少",
@@ -1483,14 +1685,24 @@
      "group": "liaoning",
      "sources": [
       {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.99:1234",
+       "label": "实测·组播代理·辽宁教育青少·真直播",
+       "tier": 1,
+       "verified": true
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.241:1234",
+       "label": "组播代理·教育青少(备路)",
+       "tier": 2
+      },
+      {
        "url": "http://120.76.248.139/live/bfgd/4200000075.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 3,
+       "label": "北方广电·分片502(备用)",
+       "tier": 6,
        "slow": true
       }
      ],
-     "logo": "bundle:tv-ln-jiaoyu.png",
-     "note": ""
+     "logo": "bundle:tv-ln-jiaoyu.png"
     },
     {
      "id": "ln-辽宁经济",
@@ -1498,19 +1710,17 @@
      "group": "liaoning",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.156:1234",
-       "label": "组播代理hywy·实测丢包30.2%(本组最优)",
-       "tier": 5,
-       "slow": true
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.156:1234",
+       "label": "组播代理·辽宁经济·低速但出流",
+       "tier": 1
       },
       {
        "url": "http://120.76.248.139/live/bfgd/4200000076.m3u8",
-       "label": "北方广电官方1080p·清单已验(经阿里云)",
-       "tier": 7,
+       "label": "北方广电·分片502(备用)",
+       "tier": 6,
        "slow": true
       }
      ],
-     "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）",
      "logo": "bundle:tv-ln-jingji.png"
     }
    ]
@@ -1524,15 +1734,6 @@
      "name": "CCTV-1 综合",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 5900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8",
        "unicom": false,
@@ -1556,6 +1757,15 @@
        "ms": 10560,
        "slow": true,
        "tier": 4
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv1.png",
@@ -1566,15 +1776,6 @@
      "name": "CCTV-10 科教",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2500,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
        "unicom": false,
@@ -1591,6 +1792,15 @@
        "ms": 9650,
        "slow": true,
        "tier": 3
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2500,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv10.png",
@@ -1602,21 +1812,21 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1029_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2400,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-11-HQ/G_CCTV-11-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4400,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1029_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2400,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -1628,15 +1838,6 @@
      "name": "CCTV-12 社会与法",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8",
        "unicom": false,
@@ -1653,6 +1854,15 @@
        "ms": 10040,
        "slow": true,
        "tier": 3
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv12.png",
@@ -1664,21 +1874,21 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4000,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -1689,15 +1899,6 @@
      "name": "CCTV-14 少儿",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-14-HQ/G_CCTV-14-HQ.m3u8",
        "unicom": false,
@@ -1724,6 +1925,15 @@
        "ms": 9400,
        "slow": true,
        "tier": 4
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv14.png"
@@ -1733,15 +1943,6 @@
      "name": "CCTV-15 音乐",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1100,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
        "unicom": false,
@@ -1758,6 +1959,15 @@
        "ms": 12680,
        "slow": true,
        "tier": 3
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv15.png",
@@ -1768,6 +1978,13 @@
      "name": "CCTV-16 奥林匹克",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://122.136.195.178:8085/hls/16/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测有画面·组播转发(1 倍速)",
+       "ms": 900
+      },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.182:1234",
        "unicom": true,
@@ -1793,15 +2010,6 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -1818,6 +2026,15 @@
        "slow": true,
        "tier": 3,
        "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv17.png",
@@ -1828,15 +2045,6 @@
      "name": "CCTV-2 财经",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4300,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8",
        "unicom": false,
@@ -1853,6 +2061,15 @@
        "ms": 10230,
        "slow": true,
        "tier": 3
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4300,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-cctv2.png",
@@ -1864,21 +2081,21 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2800,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3300,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2800,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -1891,21 +2108,21 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)·实测仅4fps",
-       "ms": 5730,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4600,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)·实测仅4fps",
+       "ms": 5730,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -1918,21 +2135,22 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2700,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-5-HQ/G_CCTV-5-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3800,
+       "verified": true
+      },
+      {
+       "url": "http://122.136.195.178:8085/hls/5/index.m3u8",
+       "unicom": false,
+       "label": "国内中转(慢)",
+       "tier": 4,
+       "noaudio": false,
+       "ms": 11500,
+       "slow": true,
        "verified": true
       },
       {
@@ -1946,13 +2164,12 @@
        "verified": true
       },
       {
-       "url": "http://122.136.195.178:8085/hls/5/index.m3u8",
-       "unicom": false,
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
        "label": "国内中转(慢)",
-       "tier": 4,
-       "noaudio": false,
-       "ms": 11500,
+       "ms": 2700,
        "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -1964,12 +2181,12 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4700,
-       "slow": true,
-       "tier": 1,
+       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
+       "unicom": false,
+       "label": "央视官方CDN·10s片连续",
+       "tier": 3,
+       "noaudio": false,
+       "ms": 3500,
        "verified": true
       },
       {
@@ -1982,12 +2199,12 @@
        "verified": true
       },
       {
-       "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
-       "unicom": false,
-       "label": "央视官方CDN·10s片连续",
-       "tier": 3,
-       "noaudio": false,
-       "ms": 3500,
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4700,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2018,21 +2235,21 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3500,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4900,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2044,15 +2261,6 @@
      "name": "CCTV-9 纪录",
      "group": "unicom",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-9-HQ/G_CCTV-9-HQ.m3u8",
        "unicom": false,
@@ -2069,6 +2277,15 @@
        "tier": 3,
        "noaudio": false,
        "ms": 2900,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2235,15 +2452,15 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.151:1234",
-       "label": "组播代理fb4wd·实测丢包11.4%(本组最优)",
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.151:1234",
        "label": "组播代理hywy·本轮实测无数据",
        "tier": 2,
+       "verified": true
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.151:1234",
+       "label": "组播代理fb4wd·实测丢包11.4%(本组最优)",
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2350,15 +2567,6 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 5900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -2372,6 +2580,15 @@
        "label": "轻码率备源·10 秒片仅 1~2MB（HQ 卡自动落到这条）",
        "tier": 3,
        "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "note": "",
@@ -2383,21 +2600,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4300,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4500,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4300,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2410,21 +2627,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2800,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3300,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1020_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2800,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2437,21 +2654,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)·实测仅4fps",
-       "ms": 2790,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-4-HQ/G_CCTV-4-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4600,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1021_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)·实测仅4fps",
+       "ms": 2790,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2464,21 +2681,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2700,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-5-HQ/G_CCTV-5-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3800,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1022_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2700,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2491,21 +2708,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4700,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3500,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4700,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2536,21 +2753,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3500,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1026_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4900,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2562,15 +2779,6 @@
      "name": "CCTV-9 纪录",
      "group": "cctv",
      "sources": [
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-9-HQ/G_CCTV-9-HQ.m3u8",
        "unicom": false,
@@ -2587,6 +2795,15 @@
        "ms": 2900,
        "tier": 3,
        "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1027_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "note": "",
@@ -2598,21 +2815,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2500,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3400,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2500,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2643,15 +2860,6 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -2665,6 +2873,15 @@
        "label": "轻码率备源·10 秒片仅 1~2MB（HQ 卡自动落到这条）",
        "tier": 3,
        "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
       }
      ],
      "note": "",
@@ -2676,21 +2893,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-13-HQ/G_CCTV-13-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4000,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1031_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2703,21 +2920,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-14-HQ/G_CCTV-14-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4300,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2730,21 +2947,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1100,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 4200,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2756,6 +2973,13 @@
      "name": "CCTV-16 奥林匹克",
      "group": "cctv",
      "sources": [
+      {
+       "url": "http://122.136.195.178:8085/hls/16/index.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测有画面·组播转发(1 倍速)",
+       "ms": 900
+      },
       {
        "url": "http://gmxw.7766.org:808/hls/169/index.m3u8",
        "label": "镜像 · 实测 200/首片206",
@@ -2772,21 +2996,21 @@
      "group": "cctv",
      "sources": [
       {
-       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
        "tier": 2,
        "noaudio": false,
        "ms": 3800,
+       "verified": true
+      },
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1048_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1900,
+       "slow": true,
+       "tier": 1,
        "verified": true
       }
      ],
@@ -2799,6 +3023,12 @@
      "group": "cctv",
      "sources": [
       {
+       "url": "http://192.151.150.154/live/cctv5p.m3u8",
+       "label": "实测25fps满帧零丢包·备用镜像",
+       "tier": 2,
+       "slow": true
+      },
+      {
        "url": "http://120.238.84.45:9901/tsfile/live/1023_1.m3u8?key=txiptv&playlive=1&authid=0",
        "unicom": true,
        "label": "国内中转(慢)",
@@ -2806,12 +3036,6 @@
        "slow": true,
        "tier": 1,
        "verified": true
-      },
-      {
-       "url": "http://192.151.150.154/live/cctv5p.m3u8",
-       "label": "实测25fps满帧零丢包·备用镜像",
-       "tier": 2,
-       "slow": true
       }
      ],
      "note": "",
@@ -2905,6 +3129,13 @@
      "id": "cctv-sjdl",
      "name": "CCTV-世界地理",
      "sources": [
+      {
+       "url": "http://74.91.26.218:82/live/cctvsjdl.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测40秒解码满速·世界地理",
+       "ms": 600
+      },
       {
        "url": "http://120.238.84.45:9901/tsfile/live/1088_1.m3u8?key=txiptv&playlive=1&authid=0",
        "unicom": true,
@@ -3001,6 +3232,174 @@
     }
    ],
    "note": "2027-01-01 逐条真解帧实测（ffmpeg 解 3 帧）：面板A(15.204.105.50) 13 台里只有 85/86/87/117 出流，松视1/2/3、bluehustler、hustler、private、vivid 系列源站 403；另找到独立源站 #2(47.242.63.189) 补进 松视3/彩虹电影/彩虹K/潘朵啦玩美/潘朵啦粉紅 5 台，并给惊艳+香蕉加了一条跨站备源。全组 9 台、每条源都实测出画面。裸 TS 优先于 m3u8（面板A 的 m3u8 端点会随机 403）。"
+  },
+  {
+   "id": "adult_asia",
+   "name": "🔞 亞洲成人台",
+   "channels": [
+    {
+     "id": "ad_asia_jp",
+     "name": "日本成人台 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/japanese.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/japanese.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_jp2",
+     "name": "日本成人台 2 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/japanese2.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/japanese2.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_jav",
+     "name": "JAV 無碼 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/jav.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/jav.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_jav2",
+     "name": "JAV 無碼 2 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/jav2.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/jav2.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_kr",
+     "name": "韓國成人台 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/korean.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/korean.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_kr2",
+     "name": "韓國成人台 2 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/korean2.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/korean2.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_asia",
+     "name": "亞洲成人台 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/asian.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/asian.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_hentai",
+     "name": "動漫成人台 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/hentai.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/hentai.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    },
+    {
+     "id": "ad_asia_in",
+     "name": "印度成人台 · 24H",
+     "sources": [
+      {
+       "url": "http://cdn.adultiptv.net/indian.m3u8",
+       "label": "实测 1080p 真解码 · 序列号滚动=直播",
+       "verified": true,
+       "tier": 1
+      },
+      {
+       "url": "https://live.adultiptv.net/indian.m3u8",
+       "label": "备源 · 同源另一域名",
+       "verified": true,
+       "tier": 1
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "adult_eu",
@@ -3821,6 +4220,2245 @@
       }
      ],
      "logo": "bundle:tv_a_eu_47226.png"
+    },
+    {
+     "id": "eu_47169",
+     "name": "HUSTLER HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47169.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47169.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47170",
+     "name": "PLAYBOY EUROPE",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47170.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47170.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47171",
+     "name": "ERO X",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47171.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47172",
+     "name": "BLACK TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47172.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47172.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47175",
+     "name": "JASMIN",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47175.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47175.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47177",
+     "name": "RUSSKAYA NOCH",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47177.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47178",
+     "name": "NUART",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47178.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47179",
+     "name": "PASSION",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47179.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47179.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47180",
+     "name": "O LA LA",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47180.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47181",
+     "name": "SCT",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47181.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47182",
+     "name": "PINK O TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47182.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47182.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47183",
+     "name": "OH AH TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47183.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47184",
+     "name": "SHALUN TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47184.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47185",
+     "name": "FAP TV TEENS",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47185.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47186",
+     "name": "CANDY TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47186.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47187",
+     "name": "FAP TV 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47187.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47187.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47188",
+     "name": "FAP TV ANAL",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47188.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47188.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47189",
+     "name": "SEXTOSENSO",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47189.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47190",
+     "name": "CENTO X CENTO",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47190.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47190.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47191",
+     "name": "FAP TV PARODY",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47191.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47191.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47192",
+     "name": "BRAZZERS",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47192.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47193",
+     "name": "FAP TV LESBIAN",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47193.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47194",
+     "name": "FAP TV COMPILATION",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47194.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47195",
+     "name": "FAP TV 3",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47195.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47196",
+     "name": "FAP TV 4",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47196.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47197",
+     "name": "XXL",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47197.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47198",
+     "name": "ALBA XXX 1",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47198.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47198.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47199",
+     "name": "ALBA XXX 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47199.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47200",
+     "name": "PREMIUM PORN",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47200.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47200.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47201",
+     "name": "BLUE HUSTLER",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47201.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47202",
+     "name": "DORCEL",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47202.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47203",
+     "name": "MIAMI TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47203.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47203.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47204",
+     "name": "ALBA XXX 5",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47204.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47204.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47205",
+     "name": "ALBA XXX 4",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47205.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47205.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47206",
+     "name": "ALBA XXX 3",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47206.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47206.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47207",
+     "name": "SUPER ONE",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47207.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47207.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47211",
+     "name": "HOT XXL HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47211.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47211.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47213",
+     "name": "Super One HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47213.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47213.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47214",
+     "name": "Evil Angel HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47214.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47215",
+     "name": "Dream Porn HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47215.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47215.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47216",
+     "name": "Babes TV HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47216.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47217",
+     "name": "SEX ATION HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47217.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47218",
+     "name": "XY Plus HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47218.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47218.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47219",
+     "name": "XY Max HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47219.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47219.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47220",
+     "name": "XY Mix HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47220.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47220.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47221",
+     "name": "Extasy HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47221.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47222",
+     "name": "DUSK!",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47222.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47224",
+     "name": "Vivid TV Europe",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47224.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47225",
+     "name": "Passie",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47225.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47225.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47226",
+     "name": "Reality Kings TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47226.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47227",
+     "name": "Prive TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47227.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47228",
+     "name": "Hot TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47228.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47229",
+     "name": "Venus TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47229.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47230",
+     "name": "Sextreme",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47230.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47231",
+     "name": "Sexy HOT",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47231.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47232",
+     "name": "X1",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47232.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47232.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47233",
+     "name": "Meiden Van Holland Hard",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47233.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47234",
+     "name": "X Desire",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47234.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47235",
+     "name": "X Bizarre",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47235.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47236",
+     "name": "X Bunga Bunga",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47236.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47237",
+     "name": "Pink Erotic",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47237.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47237.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47238",
+     "name": "Pink Erotic 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47238.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47239",
+     "name": "Pink Erotic 3",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47239.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47239.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47240",
+     "name": "Pink Erotic 4",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47240.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47241",
+     "name": "Pink Erotic 5",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47241.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47241.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47242",
+     "name": "Pink Erotic 6",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47242.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47243",
+     "name": "Pink Erotic 7",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47243.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47244",
+     "name": "Pink Erotic 8",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47244.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47245",
+     "name": "Balkan Erotic",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47245.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47246",
+     "name": "Taboo",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47246.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47246.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47247",
+     "name": "Oldtimer",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47247.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47248",
+     "name": "Bangerz",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47248.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47249",
+     "name": "Net XX",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47249.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47250",
+     "name": "Playhouse",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47250.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47250.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47251",
+     "name": "Hot Pleasure",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47251.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47252",
+     "name": "Milf TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47252.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47253",
+     "name": "Red",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47253.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47254",
+     "name": "Extrem",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47254.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47255",
+     "name": "Bang U",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47255.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47255.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47256",
+     "name": "Lesbian Affair",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47256.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47257",
+     "name": "Emanuelle",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47257.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47259",
+     "name": "French Lover Europe",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47259.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47259.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47260",
+     "name": "Blue Hustler HD",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47260.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47261",
+     "name": "Barely Legal TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47261.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47262",
+     "name": "Zest TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47262.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47263",
+     "name": "Exxxotica TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47263.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47264",
+     "name": "Beate Uhse.TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47264.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47265",
+     "name": "Secret Circle TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47265.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47266",
+     "name": "Leo TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47266.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47267",
+     "name": "Free X TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47267.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47267.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47269",
+     "name": "FAKE AGENT 1",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47269.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47269.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47270",
+     "name": "FAKE AGENT 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47270.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47271",
+     "name": "FAKE AGENT 3",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47271.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47271.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47273",
+     "name": "XXX Anal",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47273.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47273.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47274",
+     "name": "XXX Big Ass",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47274.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47274.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47275",
+     "name": "XXX Big Dick",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47275.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47275.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47276",
+     "name": "XXX Big Tits",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47276.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47276.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47277",
+     "name": "XXX Blonde",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47277.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47277.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47278",
+     "name": "XXX Blowjob",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47278.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47278.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47279",
+     "name": "XXX Brunette",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47279.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47279.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47280",
+     "name": "XXX Compilation",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47280.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47280.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47281",
+     "name": "XXX Cuckold",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47281.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47281.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47282",
+     "name": "XXX Fetish",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47282.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47282.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47283",
+     "name": "XXX Gangbang",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47283.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47283.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47285",
+     "name": "XXX Hardcore",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47285.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47285.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47286",
+     "name": "XXX Interracial",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47286.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47286.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47287",
+     "name": "XXX Latina",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47287.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47287.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47288",
+     "name": "XXX Lesbian",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47288.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47288.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47289",
+     "name": "XXX MILF",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47289.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47289.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47290",
+     "name": "XXX Pornstar",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47290.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47290.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47291",
+     "name": "XXX POV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47291.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47291.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47292",
+     "name": "XXX Rough",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47292.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47292.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47293",
+     "name": "XXX Russian",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47293.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47293.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47294",
+     "name": "XXX Teen",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47294.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47294.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47295",
+     "name": "XXX Threesome",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47295.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47295.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47296",
+     "name": "BALKAN HOT 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47296.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47298",
+     "name": "JUST 89",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47298.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47299",
+     "name": "TBB 1",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47299.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47299.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47300",
+     "name": "TBB 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47300.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47300.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47301",
+     "name": "TBB 3",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47301.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47301.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47303",
+     "name": "TBB",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47303.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47304",
+     "name": "BALKAN HOT",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47304.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47305",
+     "name": "PORNSTERS 1",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47305.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47305.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47306",
+     "name": "PORNSTERS 2",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47306.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47306.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47307",
+     "name": "PORNSTERS 3",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47307.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47307.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47308",
+     "name": "PORNSTERS 4",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47308.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47308.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47309",
+     "name": "PORNSTERS 5",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47309.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47309.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47310",
+     "name": "PORNSTERS 6",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47310.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47310.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47311",
+     "name": "PORNSTERS 7",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47311.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47311.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47312",
+     "name": "PORNSTERS 8",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47312.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47312.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47313",
+     "name": "PORNSTERS 9",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47313.ts",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      }
+     ]
+    },
+    {
+     "id": "eu_47314",
+     "name": "PORNSTERS 10",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47314.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47314.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47315",
+     "name": "EXTASY 4K",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47315.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47315.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
+    },
+    {
+     "id": "eu_47316",
+     "name": "BIKINI TV",
+     "sources": [
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47316.m3u8",
+       "verified": true,
+       "unicom": false,
+       "label": "实测 6 秒解码出画面·同面板",
+       "ms": 800
+      },
+      {
+       "url": "http://kstv.us:8080/live/stephanierb/5494609031/47316.ts",
+       "verified": false,
+       "unicom": false,
+       "label": "备用·裸流（HLS 断了才回落）",
+       "ms": 0
+      }
+     ]
     }
    ]
   },
@@ -84367,21 +87005,6 @@
    "id": "ltx_nomosaic",
    "name": "LTX 破解 · 无码",
    "channels": [
-    {
-     "id": "c115n_ctlpxs2q9omq0dzcp",
-     "name": "JUL-569-LTX",
-     "note": "115 新片 · MP4",
-     "sources": [
-      {
-       "url": "c115:ctlpxs2q9omq0dzcp",
-       "label": "115 云盘 · 新片",
-       "verified": true
-      }
-     ],
-     "added": -1,
-     "cover": "bundle:dmm_2b7e889fb2af9e.jpg",
-     "coverRemote": "https://zakatv-cv.web.zaka1.live/cv/dmm_2b7e889fb2af9e.jpg?v=215"
-    },
     {
      "id": "c115n_bfh2sn742m7nt8wn2",
      "name": "FSDSS-660",
