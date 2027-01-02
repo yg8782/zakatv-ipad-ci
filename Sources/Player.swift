@@ -445,15 +445,22 @@ final class MPVEngine: ObservableObject {
         mpv_set_option_string(h, "stream-lavf-o",
                               "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2")
 
-        // 188：用户「播一播就卡」的直接原因。mpv 对网络直播默认只留约 1 秒缓存，
-        // 而组播转单播这类源带宽抖动极大（同一条源实测 30 秒内从 1MB/s 掉到 80KB/s），
-        // 抖一下就把缓存吃干 → 画面定住等数据。给 12 秒缓存吸收抖动。
-        // cache-pause-initial=no：起播不等缓存填满，仍然是点开就出画面，只是开播后把余量攒起来。
+        // **1.10.137 / 230：这一段曾经把上面 216 的 45 秒缓存整个盖掉。**
+        //
+        // mpv 的 option 是「后写的赢」，而 188 这段排在 216 那段的**后面**：
+        //   cache-secs        45 → 12
+        //   demuxer-max-bytes 256MiB → 64MiB
+        // 也就是说 216 那轮「缓存提到 45 秒吸收 10 秒一片的源」从来没生效过，
+        // 真机一直跑在 12 秒 / 64MiB 上 —— 用户「所有区所有台播一播就卡」，
+        // 缓存这一路的原因根本没被修掉。
+        //
+        // 现在这里只留「起播不攒满」这一条。缓冲深度改由 `performLoad` 按流类型设：
+        //   HLS → 45 秒（10 秒一片的央视/联通源，手里握着 4 片）、256MiB
+        //   裸流 → 28 秒（吸收组播转发带宽抖动）、192MiB
+        // 按类型分开是必须的：裸流没有「片」的概念，缓存深只是多排点字节，不影响出画面；
+        // HLS 缓存再深也没用，卡的是片边界，得靠 live-edge。
         mpv_set_option_string(h, "cache", "yes")
-        mpv_set_option_string(h, "cache-secs", "12")
         mpv_set_option_string(h, "cache-pause-initial", "no")
-        mpv_set_option_string(h, "demuxer-max-bytes", "64MiB")
-        mpv_set_option_string(h, "demuxer-max-back-bytes", "16MiB")
 
         // 台湾/成人区那批网关源是 302 跳到 https，但证书名跟域名对不上（CDN 前置），
         // mpv 默认 tls-verify=yes 会直接拒绝 → 台全黑。这类转发站证书普遍不规范，关掉校验才能解。
@@ -960,6 +967,19 @@ final class MPVEngine: ObservableObject {
                 self.setProp("vd-lavc-fast", "yes")
                 // 软解多给几路线程：坏帧不会堵住整条解码队列
                 self.setProp("vd-lavc-threads", "4")
+                // **1.10.137 / 230（本轮真机日志）：裸流的缓冲按类型单独给。**
+                //
+                // 辽宁都市这条组播转单播（232.0.0.154）本轮实测带宽：
+                // 起播那头 8 秒只给 221KB（≈27KB/s），之后 10 秒给 686KB/s ~ 983KB/s。
+                // 1080p 要 500KB/s 上下，也就是说它会在「够」和「不够」之间来回跳。
+                // 12 秒缓存（188 遗留值）扛不住这种跳 —— 一跳就见底、一见底画面就定住，
+                // 用户看到的就是「播一播就卡，卡完还花屏」。
+                //
+                // 28 秒：够跨两次大抖动。裸流没有片边界，缓存深只是排队的字节多，
+                // 出画面的速度不受影响（起播仍然是 cache-pause-initial=no 直接出图）。
+                self.setProp("cache-secs", "28")
+                self.setProp("demuxer-max-bytes", "192MiB")
+                self.setProp("demuxer-max-back-bytes", "16MiB")
                 // 上一个台若是 HLS，残留的是 hls 专用选项；套到 mpegts 上会报 invalid option。
                 self.setProp("demuxer-lavf-o", "")
             } else {
@@ -988,6 +1008,13 @@ final class MPVEngine: ObservableObject {
                 // YouTube 分片失败时中继回的是 502（让内核重试这一片，不再 302 交回内核），
                 // 多给几次重试，抖一下就自己补回来了。
                 self.setProp("demuxer-lavf-o", "seg_max_retry=6")
+                // **1.10.137 / 230：45 秒 / 256MiB 在这里真正落地。**
+                // 初始化里那段 45 秒一直被 188 的 12 秒盖着（同一 option 后写的赢），
+                // 从没进过内核。上一台若是裸流（设了 28 秒 / 192MiB），换回 HLS 必须改回来，
+                // 否则 10 秒一片的央视源手里只剩两三片，片边界继续卡。
+                self.setProp("cache-secs", "45")
+                self.setProp("demuxer-max-bytes", "256MiB")
+                self.setProp("demuxer-max-back-bytes", "24MiB")
             }
             // 画面「铺满 / 适应 / 拉伸」全部由外层按实测画面矩形来缩放（170），
             // 内核这边永远等比、居中、不裁剪 —— 换台/换源回来也不会被上一档的设置带跑。
@@ -1769,9 +1796,24 @@ final class MPVEngine: ObservableObject {
         avRewinds = avRewinds.filter { now.timeIntervalSince($0) < 60 }
         avRewinds.append(now)
         let n = avRewinds.count
-        Diag.shared.addThrottled("重连回退 \(String(format: "%.1f", max(0, secs))) 秒（HLS 从当前片头重起，内核已自行接住）· 一分钟内第 \(n) 次",
+        // **1.10.137 / 230（本轮真机日志）：裸流的「回退」跟 HLS 不是一回事。**
+        //
+        // 日志里这条螺旋：
+        // ```
+        // 重连回退 0.2 秒（HLS 从当前片头重起…）· 一分钟内第 1 次
+        // ...
+        // 一分钟内重连回退 5 次（这条源一直在断）→ 换下一条
+        // ```
+        // 可这条地址是 `/rtp/232.0.0.154:1234`，裸 TS，**没有片**，谈不上「从片头重起」。
+        // 它退的真正原因是组播代理把连接掐了、续接处要重新对齐时间轴。
+        // 判成「源坏」代价特别大：辽宁这 8 台现在只有这一条活路，
+        // 换出去的 bfgd 那条分片是 502 死的 —— 等于把用户从「有点花」推到「全黑」。
+        // 所以裸流把阈值抬到 60 秒 12 次（真撑不住了才换），文案也按真实原因写。
+        let isRawNow = Net.isRaw(uiURL)
+        let limit = isRawNow ? 12 : 5
+        Diag.shared.addThrottled("重连回退 \(String(format: "%.1f", max(0, secs))) 秒（\(isRawNow ? "裸流上游断开、续接处重新对齐" : "HLS 从当前片头重起")，内核已自行接住）· 一分钟内第 \(n) 次",
                                  key: "rewind", seconds: 6)
-        guard n >= 5, hadPicture else { return }
+        guard n >= limit, hadPicture else { return }
         avRewinds = []
         Diag.shared.add("一分钟内重连回退 \(n) 次（这条源一直在断）→ 换下一条 · \(uiURL)")
         badQuality = true
