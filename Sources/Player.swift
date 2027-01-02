@@ -280,6 +280,16 @@ final class MPVEngine: ObservableObject {
     /// 解码坏帧计数：libavcodec 遇到 corrupt packet / slice header 错误会走 warn 级日志，
     /// 一条流 3 秒里报十几条就是花屏，正常流一条都没有。这是「花屏」唯一可靠的量化指标。
     private var decodeErr = 0
+    /// **231：坏帧要带时刻。**
+    ///
+    /// 只靠一个累加数判花屏，等于「这条流开播以来一共报过几条错」——出画面越久越容易被判死，
+    /// 而真正该看的是「最近这一小段是不是一直在花」。见 applyResolution 里那段说明。
+    /// 写它的线程是内核回调线程、读它在主线程，所以过一把短锁（数组并发读写会直接崩）。
+    private let errLock = NSLock()
+    private var decodeErrAt: [Date] = []
+    /// 裸流花屏的分轮计数：丢包型组播流第一轮命中也只记一笔，隔 20 秒还在花才真换源。
+    private var rawBlurStrikes = 0
+    private var lastRawBlurAt = Date.distantPast
     private var qualityFrom = Date.distantPast
     private var qualityJudged = true
     /// 内核「Will reconnect」计数：有的源回 200 但只给几十字节（CCTV-12 那条回 78 字节），
@@ -774,16 +784,61 @@ final class MPVEngine: ObservableObject {
             }
         }
 
-        // 花屏判定：出画面起算 3.5 秒，坏帧 ≥6 条就是这条源的花屏。
-        // 阈值定在 6：干净源（HLS/flv）实测 0 条，残源实测 3 秒 15~60 条，隔着一条街。
+        // 花屏判定：**按时间窗内的坏帧密度**，不再按「出画面起累积几条」。
+        //
+        // 1.10.137 真机日志（辽宁都市 · `/rtp/232.0.0.154:1234` 组播转单播）：
+        // ```
+        // 21:26:16  辽宁都市：出画面 ✔（第 1/3 条）
+        // 21:27:01  内核 mpegts: Packet corrupt
+        // 21:27:03  这条流花屏（3.5 秒 6 个坏帧），准备换源     ← 播了 46 秒，画面一直是好的
+        // 21:27:04  换下一条（第 2 条，hywy.top:6639 —— 这条其实是死的）
+        // 21:27:41  辽宁都市：所有候选都不通
+        // ```
+        // 老代码的 `qualityFrom` 是「出画面那一刻」，`decodeErr` 一直累加不清，
+        // 于是「3.5 秒 6 个坏帧」实际变成了「46 秒里攒够 6 个」。对丢包 9~31% 的
+        // 组播转单播流这几乎是必中——等于每条组播源播一会儿都会被主动扔掉，
+        // 而换出去的那几条（bfgd 502 / hywy 拉一半断）都是死的，用户从「偶尔糊一块」直接变全黑。
+        //
+        // 现在：干净 HLS 源照旧严（6 秒 / 6 条，实测干净源 0 条、残源 15~60 条，隔着一条街）；
+        // 裸流（组播转单播）按 20 秒 / 45 条，并且要**隔 20 秒两轮都还在花**才换源——
+        // 丢包糊一块是这种源的常态，不该拿它当「这条源坏了」。
         if w > 0 {
             if qualityJudged {
                 qualityJudged = false
                 qualityFrom = Date()
                 decodeErr = 0
-            } else if !badQuality, Date().timeIntervalSince(qualityFrom) > 3.5, decodeErr >= 6 {
-                badQuality = true
-                Diag.shared.add("这条流花屏（3.5 秒 \(decodeErr) 个坏帧），准备换源")
+                errLock.lock(); decodeErrAt.removeAll(); errLock.unlock()
+                rawBlurStrikes = 0
+                lastRawBlurAt = Date.distantPast
+            }
+            let now = Date()
+            let rawNow = Net.isRaw(uiURL)
+            let win: TimeInterval = rawNow ? 20 : 6
+            let need = rawNow ? 45 : 6
+            errLock.lock()
+            let stamps = decodeErrAt
+            errLock.unlock()
+            let recent = stamps.reduce(0) { $0 + (now.timeIntervalSince($1) <= win ? 1 : 0) }
+            // 窗口里一条坏帧都没有 = 刚才那一阵花已经过去了，分轮计数归零
+            if recent == 0, !badQuality { rawBlurStrikes = 0 }
+            if !badQuality, now.timeIntervalSince(qualityFrom) > max(3.5, win), recent >= need {
+                if rawNow {
+                    // 组播流：第一轮只记一笔，隔 20 秒还在花才真换。
+                    // 宁可让用户偶尔糊一下，也不要把唯一活着的那条线换掉。
+                    if now.timeIntervalSince(lastRawBlurAt) >= 20 {
+                        if rawBlurStrikes >= 1 {
+                            badQuality = true
+                            Diag.shared.add("这条组播流持续花屏（\(Int(win)) 秒 \(recent) 个坏帧，两轮都超标），换源")
+                        } else {
+                            rawBlurStrikes = 1
+                            lastRawBlurAt = now
+                            Diag.shared.add("这条组播流在花（\(Int(win)) 秒 \(recent) 个坏帧），先留着播，再花一轮才换源")
+                        }
+                    }
+                } else {
+                    badQuality = true
+                    Diag.shared.add("这条流花屏（\(Int(win)) 秒 \(recent) 个坏帧），准备换源")
+                }
             }
         }
     }
@@ -855,6 +910,9 @@ final class MPVEngine: ObservableObject {
         let softOnly = raw || softOnlySource(url)
         hwActive = !softOnly
         decodeErr = 0
+        errLock.lock(); decodeErrAt.removeAll(); errLock.unlock()
+        rawBlurStrikes = 0
+        lastRawBlurAt = Date.distantPast
         hwFailHits = 0
         hwDowngraded = false
         lastHwFailAt = Date.distantPast
@@ -1489,6 +1547,15 @@ final class MPVEngine: ObservableObject {
                                 || s.contains("error while decoding") || s.contains("concealing")
                                 || s.contains("Invalid data found") {
                                 self.decodeErr += 1
+                                let now = Date()
+                                self.errLock.lock()
+                                self.decodeErrAt.append(now)
+                                // 只留最近 60 秒：判定窗口最长 20 秒，留三倍余量就够。
+                                // 不清的话一场两小时的直播能攒上万条。
+                                if self.decodeErrAt.count > 240 {
+                                    self.decodeErrAt.removeFirst(self.decodeErrAt.count - 120)
+                                }
+                                self.errLock.unlock()
                             }
                             if s.contains("Will reconnect") || s.contains("reconnect") {
                                 // 真流断一下重连是正常的（出过画面就不算死）；

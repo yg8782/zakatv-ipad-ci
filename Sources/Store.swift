@@ -1645,6 +1645,15 @@ final class LiveStore: ObservableObject {
         // 等不来任何东西。日志里那句「90% 播一播就卡」大半是这么来的。
         // 现在：丢掉旧地址、现签一条、把画面重新推到直播边缘（最多 3 次）。
         var ytResigns = 0
+        // **231：换源换到全灭 → 退回刚才真出过画面的那条。**
+        //
+        // 1.10.137 日志（辽宁都市）就是这么黑的：
+        //   组播那条出画面播了 46 秒（画面是好的，只在丢包那几秒糊一块）→ 被判花屏换掉
+        //   → 第 2 条 hywy.top 拉到 52MB 就断 → 第 3 条 bfgd 分片 502 → 「所有候选都不通」。
+        // 用户从「偶尔糊一块」直接被推到全黑，而这个台当时只有第一条是活的。
+        // 现在：谁真出过画面就记在这里，换一圈全灭回来先播它（只回退一次，不会打转）。
+        var qualityFallback: String? = nil
+        var fallbackUsed = false
 
         // 本机验证过能播的那条先上：重开 App、从收藏进、左右换台都一样，点开就有画面
         if let v = Fast.shared.verified(ch.id), !Fast.shared.isBad(v) {
@@ -2199,8 +2208,18 @@ final class LiveStore: ObservableObject {
                 if st == .badQuality {
                     // 花屏：能出画面但画面是烂的。有下一条就换，没有就留着播 ——
                     // 绝不能把用户按在黑屏上，也不能让他一直盯绿块。
-                    Fast.shared.markBad(ch.id, url, kind: "quality")
+                    //
+                    // **231：组播裸流不写黑名单。**
+                    // 这种流（`/rtp/`，家宽转单播）丢包 9~31% 是常态，糊一块说明不了这条源废了。
+                    // 写进黑名单后，换一圈回来它还排在后面，用户下次点开又得从头撞一遍死源。
+                    // 而且它毕竟真出过画面 —— 记成「能播」，下轮直接优先用它。
+                    if Net.isRaw(url) {
+                        Fast.shared.remember(ch.id, url)
+                    } else {
+                        Fast.shared.markBad(ch.id, url, kind: "quality")
+                    }
                     if i + 1 < urls.count {
+                        qualityFallback = url
                         status = "这条画面花 · 自动换下一条"
                         Diag.shared.add("\(ch.name)：第 \(pos)/\(sourceCount) 条花屏 → 换下一条")
                         break
@@ -2269,6 +2288,33 @@ final class LiveStore: ObservableObject {
         }
 
         if gen != playGen { return }
+
+        // **231：换源换到全灭 → 退回刚才真出过画面的那条。**
+        //
+        // 辽宁都市那台只有组播一条活路，换出去的两条都是死的。
+        // 与其让用户对着「这台这会儿源站没给数据」的黑屏，不如退回能出的那条——
+        // 偶尔糊一块，比全黑强得多。只回退一次，不会在两条烂源之间打转。
+        if let fb = qualityFallback, !fallbackUsed {
+            fallbackUsed = true
+            Diag.shared.add("\(ch.name)：换出去的候选都不通 → 退回刚才出过画面的那条")
+            engine.load(url: fb)
+            let w = await waitFirstFrame(gen, url: fb, timeout: 12.0, quickProbe: false)
+            if gen != playGen { return }
+            if w.got {
+                Fast.shared.remember(ch.id, fb)
+                playingURL = fb
+                lockStreamEgress(fb)
+                status = "播放中 · 已退回能出的那条线路"
+                Diag.shared.add("\(ch.name)：退回成功 · 出画面 ✔")
+                let st = await monitor(gen)
+                if gen != playGen { return }
+                if st == .alive { return }
+                status = "播放中 · 这条线路偶尔会糊，但能看"
+                Diag.shared.add("\(ch.name)：退回这条也撑不住，留着继续播（换一圈都是死的）")
+                return
+            }
+            Diag.shared.add("\(ch.name)：退回去也没出画面，按不通处理")
+        }
 
         // 全都不通时，先把这台的网关地址作废、现问一个当前 key 再试一次。
         // 成人台每台只有这一个入口，拿 15 分钟前的地址重试一百次也是同一条死链。
