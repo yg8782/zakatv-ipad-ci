@@ -1,7 +1,7 @@
 {
- "version": 242,
- "updated": "2027-01-02 17:5x",
- "note": "v242：辽宁区重做。原 8 台 16 条源实测全废（北方广电 120.76.248.139 清单活但分片全 502；hywy.top 组播代理整站 502；fb4wd 232.0.0.25 无流）。辽宁都市台已换到可用组播代理 232.0.0.154（实测真台标「都市」、连续 3 分钟不断流、锦州天气对得上），并为生活/体育/教育青少/影视剧/经济补上新实测地址；辽宁卫视改用新 CDN（实测零错误、25fps 满帧、2.8 倍速）。v241（2027-01-02）：按用户要求清购物/宗教台（台湾频道删美丽人生台；YouTube 区删大爱、momo购物1/2、ViVa购物）＋新建「🔞 亞洲成人台」9 台（日/JAV/韓各两路、亞洲、動漫、印度），全部实测 1080p 真解码且序列号滚动=真直播。台湾成人台仍是 4 台：面板 13 个频道里松视1-3、bluehustler、hustler、private、vivid×3 共 9 路源站 403；外部三个台湾源站（125.227.210.55 系列、svi-studio 多账号、ddyunbo/276868 系列）实测全失效，本轮逐条验过，不加假源。",
+ "version": 243,
+ "updated": "2027-01-02 18:2x",
+ "note": "v243：联通IPTV 区里那 8 台辽宁台原来全挂在已整站 502 的组播代理上（与辽宁频道同一批），已换成 v242 实测的新地址；清单里其余 19 条该代理的备源统一降到末位并标注。v242：辽宁区重做。原 8 台 16 条源实测全废（北方广电 120.76.248.139 清单活但分片全 502；hywy.top 组播代理整站 502；fb4wd 232.0.0.25 无流）。辽宁都市台已换到可用组播代理 232.0.0.154（实测真台标「都市」、连续 3 分钟不断流、锦州天气对得上），并为生活/体育/教育青少/影视剧/经济补上新实测地址；辽宁卫视改用新 CDN（实测零错误、25fps 满帧、2.8 倍速）。v241（2027-01-02）：按用户要求清购物/宗教台（台湾频道删美丽人生台；YouTube 区删大爱、momo购物1/2、ViVa购物）＋新建「🔞 亞洲成人台」9 台（日/JAV/韓各两路、亞洲、動漫、印度），全部实测 1080p 真解码且序列号滚动=真直播。台湾成人台仍是 4 台：面板 13 个频道里松视1-3、bluehustler、hustler、private、vivid×3 共 9 路源站 403；外部三个台湾源站（125.227.210.55 系列、svi-studio 多账号、ddyunbo/276868 系列）实测全失效，本轮逐条验过，不加假源。",
  "groups": [
   {
    "id": "taiwan",
@@ -1588,8 +1588,8 @@
       },
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
-       "label": "旧组播代理·已返回502",
-       "tier": 7,
+       "label": "旧组播代理·已返回502〔源站整站502·仅留作恢复后备用〕",
+       "tier": 9,
        "slow": true
       }
      ],
@@ -1735,6 +1735,15 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 5900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -1753,19 +1762,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.27:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅9fps",
+       "label": "组播转发(帧率低)·实测仅9fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 10560,
        "slow": true,
-       "tier": 4
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1018_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 5900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv1.png",
@@ -1776,6 +1776,15 @@
      "name": "CCTV-10 科教",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2500,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-10-HQ/G_CCTV-10-HQ.m3u8",
        "unicom": false,
@@ -1788,19 +1797,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.138:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅10fps",
+       "label": "组播转发(帧率低)·实测仅10fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 9650,
        "slow": true,
-       "tier": 3
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1028_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2500,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv10.png",
@@ -1839,6 +1839,15 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 2900,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -1850,19 +1859,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.139:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅7fps",
+       "label": "组播转发(帧率低)·实测仅7fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 10040,
        "slow": true,
-       "tier": 3
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1030_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 2900,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv12.png",
@@ -1900,6 +1900,15 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 3000,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-14-HQ/G_CCTV-14-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -1921,19 +1930,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.140:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)〔源站整站502·仅留作恢复后备用〕",
        "ms": 9400,
        "slow": true,
-       "tier": 4
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1032_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 3000,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv14.png"
@@ -1943,6 +1943,15 @@
      "name": "CCTV-15 音乐",
      "group": "unicom",
      "sources": [
+      {
+       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 1100,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-15-HQ/G_CCTV-15-HQ.m3u8",
        "unicom": false,
@@ -1955,19 +1964,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.179:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅10fps",
+       "label": "组播转发(帧率低)·实测仅10fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 12680,
        "slow": true,
-       "tier": 3
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1033_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 1100,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv15.png",
@@ -1979,6 +1979,12 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://gmxw.7766.org:808/hls/169/index.m3u8",
+       "label": "镜像 · 实测 200/首片206",
+       "tier": 2,
+       "verified": true
+      },
+      {
        "url": "http://122.136.195.178:8085/hls/16/index.m3u8",
        "verified": true,
        "unicom": false,
@@ -1988,16 +1994,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.182:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅10fps",
+       "label": "组播转发(帧率低)·实测仅10fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 10200,
        "slow": true,
-       "tier": 1,
-       "verified": true
-      },
-      {
-       "url": "http://gmxw.7766.org:808/hls/169/index.m3u8",
-       "label": "镜像 · 实测 200/首片206",
-       "tier": 2,
+       "tier": 9,
        "verified": true
       }
      ],
@@ -2046,6 +2046,15 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4300,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -2057,19 +2066,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.135:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅6fps",
+       "label": "组播转发(帧率低)·实测仅6fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 10230,
        "slow": true,
-       "tier": 3
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1019_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4300,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv2.png",
@@ -2181,6 +2181,15 @@
      "group": "unicom",
      "sources": [
       {
+       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
+       "unicom": true,
+       "label": "国内中转(慢)",
+       "ms": 4700,
+       "slow": true,
+       "tier": 1,
+       "verified": true
+      },
+      {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-6-HQ/G_CCTV-6-HQ.m3u8",
        "unicom": false,
        "label": "央视官方CDN·10s片连续",
@@ -2192,19 +2201,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.172:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅10fps",
+       "label": "组播转发(帧率低)·实测仅10fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 13400,
        "slow": true,
-       "tier": 2,
-       "verified": true
-      },
-      {
-       "url": "http://120.238.84.45:9901/tsfile/live/1024_1.m3u8?key=txiptv&playlive=1&authid=0",
-       "unicom": true,
-       "label": "国内中转(慢)",
-       "ms": 4700,
-       "slow": true,
-       "tier": 1,
+       "tier": 9,
        "verified": true
       }
      ],
@@ -2317,10 +2317,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.51:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)·实测仅4fps",
+       "label": "组播转发(帧率低)·实测仅4fps〔源站整站502·仅留作恢复后备用〕",
        "ms": 10020,
        "slow": true,
-       "tier": 1
+       "tier": 9
       }
      ],
      "logo": "bundle:tv-uni-cctv-nxss.png",
@@ -2387,10 +2387,10 @@
       {
        "url": "http://www.hywy.top:6639/rtp/232.0.0.52:1234",
        "unicom": true,
-       "label": "组播转发(帧率低)",
+       "label": "组播转发(帧率低)〔源站整站502·仅留作恢复后备用〕",
        "ms": 9280,
        "slow": true,
-       "tier": 1
+       "tier": 9
       }
      ],
      "logo": "bundle:tv_uni-CCTV-风云足球.png",
@@ -2420,12 +2420,10 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.164:1234",
-       "unicom": true,
-       "label": "组播转发(帧率低)",
-       "ms": 11490,
-       "slow": true,
-       "tier": 1
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.164:1234",
+       "label": "实测·组播代理·LNtiyuHD·真直播",
+       "tier": 1,
+       "verified": true
       }
      ],
      "logo": "bundle:tv-uni-ln-tiyu.png",
@@ -2437,10 +2435,10 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.168:1234",
-       "label": "组播代理hywy·实测丢包31.1%",
-       "tier": 1,
-       "verified": true
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.168:1234",
+       "label": "组播代理·当前无流",
+       "tier": 6,
+       "slow": true
       }
      ],
      "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）",
@@ -2452,14 +2450,8 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.151:1234",
-       "label": "组播代理hywy·本轮实测无数据",
-       "tier": 2,
-       "verified": true
-      },
-      {
        "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.151:1234",
-       "label": "组播代理fb4wd·实测丢包11.4%(本组最优)",
+       "label": "实测·组播代理·Liaoningbeifang-HD",
        "tier": 1,
        "verified": true
       }
@@ -2474,16 +2466,13 @@
      "sources": [
       {
        "url": "http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_LIAONING-HQ/G_LIAONING-HQ.m3u8",
-       "label": "官方1080p·实测25fps满帧零错误",
+       "label": "实测·官方CDN零错误满帧25fps",
        "tier": 1,
        "verified": true
       },
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.126:1234",
-       "unicom": true,
-       "label": "组播转发(帧率低)",
-       "ms": 10800,
-       "slow": true,
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.126:1234",
+       "label": "组播代理·辽宁卫视HD·首包较慢",
        "tier": 2
       }
      ],
@@ -2496,13 +2485,9 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.25:1234",
-       "unicom": true,
-       "label": "组播转发(帧率低)",
-       "ms": 10520,
-       "slow": true,
-       "tier": 1,
-       "verified": true
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.97:1234",
+       "label": "组播代理·辽宁影视剧·实测出画面",
+       "tier": 1
       }
      ],
      "logo": "bundle:tv-uni-ln-yingshiju.png",
@@ -2514,12 +2499,15 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.150:1234",
-       "label": "实测·同源备用入口",
-       "unicom": false,
-       "ms": null,
-       "tier": 2,
-       "slow": true
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.150:1234",
+       "label": "实测·组播代理·LNshenghuoHD·真直播",
+       "tier": 1,
+       "verified": true
+      },
+      {
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.96:1234",
+       "label": "组播代理·辽宁生活SD",
+       "tier": 2
       }
      ],
      "logo": "bundle:tv-uni-ln-shenghuo.png",
@@ -2531,10 +2519,9 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.156:1234",
-       "label": "组播代理hywy·实测丢包30.2%(本组最优)",
-       "tier": 4,
-       "slow": true
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.156:1234",
+       "label": "组播代理·辽宁经济·低速但出流",
+       "tier": 1
       }
      ],
      "note": "本组实测丢包 9~31%%：组播转单播上游丢包，客户端无法完全消除；已按丢包率从低到高排序，末尾是省内网关（仅辽宁本地可达）",
@@ -2546,8 +2533,8 @@
      "group": "unicom",
      "sources": [
       {
-       "url": "http://www.hywy.top:6639/rtp/232.0.0.154:1234",
-       "label": "组播代理hywy·实测丢包10.7%",
+       "url": "http://fb4wd00001.f3322.net:1111/rtp/232.0.0.154:1234",
+       "label": "实测·组播代理·真台标「都市」·连续3分钟不断流",
        "tier": 1,
        "verified": true
       }

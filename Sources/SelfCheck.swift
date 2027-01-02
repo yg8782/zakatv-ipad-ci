@@ -67,6 +67,9 @@ enum SelfCheck {
             case .cloudDead: return "115 云盘这条链断了，具体断在哪一段见说明"
             case .magnet:    return "磁力片要等 peer，不走 HTTP，这次没测"
             case .skipped:   return "同一个区同一个 115 文件夹，本区已抽几部实测过，这台没单独测"
+            case .localOK:   return "本机文件在，直接能放"
+            case .localDead: return "本机文件找不到了（被删或没下载下来）"
+            case .ticket:    return "片源要取票才给，直连 403 是正常的，不算这台坏"
             }
         }
 
